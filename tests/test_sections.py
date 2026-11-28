@@ -423,16 +423,46 @@ def test_player_buttons_repeat_and_no_pop_out(info):
     html = yt2html.render_page(info, None, {}, dt.date(2026, 11, 6))
     row = html[html.index('<div class="buttons">'):html.index('<div class="buttons speed">')]
     assert re.findall(r'data-do="(\w+)"', row) == ["start", "back", "repeat", "toggle", "forward", "end"]
-    assert ">↺</button>" in row and "Shift+←" in row
+    assert ">↺</button>" in row and "Shift+←" in row and 'aria-label="Repeat sentence"' in row
     assert 'data-do="pip"' not in html and "requestPictureInPicture" not in yt2html.PLAYER_JS
     # the browser's own picture-in-picture still switches the page's layout
     assert "enterpictureinpicture" in yt2html.PLAYER_JS
 
 
-def test_repeat_goes_to_the_previous_sentence_or_5_seconds_back():
+def player_function(name):
+    """A function of the page's player, as its source text (they end with
+    "  }" on a line of its own), to run in the browser on its own."""
     js = yt2html.PLAYER_JS
-    assert "var target = i > 0 ? source.times[i - 1] : -1;" in js
-    assert "jump(target >= 0 && t - target <= 20 ? target : t - 5);" in js
+    start = js.index(f"  function {name}(")
+    return js[start:js.index("\n  }\n", start) + 4]
+
+
+@pytest.mark.browser
+def test_repeat_goes_to_the_current_sentence_and_at_once_to_the_previous(chromium):
+    """↺ (the user, 29.11.2026): the start of the current sentence; in its
+    first second the previous one, so clicks in a row go back one by one;
+    more than 20 s back or before the first sentence: 5 s back."""
+    times = [10, 13, 17, 50]
+    cases = [(15.5, 13),     # in the middle of a sentence: its start
+             (13.0, 10),     # just after a jump to its start: the previous one
+             (12.97, 10),    # the jump landed a little early
+             (13.9, 10),     # in its first second
+             (14.0, 13),     # a second in: the current one again
+             (10.4, 10),     # the first sentence: its start, there is no previous
+             (30.0, 17),     # 13 s since the sentence began (a pause after it): its start
+             (37.0, 17),     # exactly 20 s since it began: still its start
+             (40.0, 35),     # 23 s since it began: 5 s back
+             (50.5, 45.5),   # first second after a long pause: the previous one is too far, 5 s back
+             (5.0, 0)]       # before the first sentence: 5 s back
+    page = chromium.new_page()
+    try:
+        got = page.evaluate("(cases) => {" + player_function("indexAt") + player_function("repeatTarget")
+                            + f"return cases.map(c => repeatTarget({times}, c[0])); }}", cases)
+    finally:
+        page.close()
+    assert got == [target for _, target in cases]
+    assert ("repeat: function () {\n      var t = video.currentTime;\n"
+            "      jump(source ? repeatTarget(source.times, t) : t - 5);") in yt2html.PLAYER_JS
 
 
 def test_keys_of_the_player():

@@ -6,6 +6,7 @@ All notable changes to this project. Versions before 1.0: the third number for f
 
 ### Changed
 
+- **Player: ↺ repeats the current sentence** (the one *Follow* marks and the subtitles show) instead of going to the previous one; within the sentence's first second it goes to the previous one, so quick clicks in a row still go back sentence by sentence. `Shift+←` the same; the button's hint is *Repeat sentence*.
 - **README is a short guide for everyday use; the full guide is [docs/USAGE.md](docs/USAGE.md).** README keeps what the program makes, installation, the options with their common tasks, list files, the player and the basics of saved data; every parameter, message and case in detail is in the full guide, which has what README had.
 
 ## [0.13.3] - 2026-11-27

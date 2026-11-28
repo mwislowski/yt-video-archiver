@@ -3289,8 +3289,8 @@ def render_player(video_names: list[str], video_files: list[str] | None = None,
         'aria-label="To the start">|◀</button>'
         '<button type="button" data-do="back" title="10 s back (←)" '
         'aria-label="10 seconds back">−10 s</button>'
-        '<button type="button" data-do="repeat" title="Previous sentence (Shift+←); '
-        'click again for one more" aria-label="Previous sentence">↺</button>'
+        '<button type="button" data-do="repeat" title="Repeat sentence (Shift+←); '
+        'twice quickly: previous" aria-label="Repeat sentence">↺</button>'
         '<button type="button" data-do="toggle" class="main" title="Play / pause (space)" '
         'aria-label="Play">▶</button>'
         '<button type="button" data-do="forward" title="10 s forward (→)" '
@@ -3395,6 +3395,16 @@ PLAYER_JS = r"""
       if (times[mid] <= t + 0.05) { found = mid; low = mid + 1; } else { high = mid - 1; }
     }
     return found;
+  }
+  // ↺ (the user, 29.11.2026): to the start of the current sentence; within
+  // its first second (just after a jump, or a sentence that has only begun)
+  // to the previous one, so clicks in a row go back sentence by sentence. A
+  // jump of more than 20 s (a long pause, music) or no sentence yet: 5 s back.
+  function repeatTarget(times, t) {
+    var i = indexAt(times, t);
+    if (i < 0) return t - 5;
+    var target = t - times[i] < 1 && i > 0 ? times[i - 1] : times[i];
+    return t - target <= 20 ? target : t - 5;
   }
 
   // Timestamps (chapters, info cards, transcripts, description, summary,
@@ -3618,12 +3628,10 @@ PLAYER_JS = r"""
     start: function () { video.pause(); jump(0); },  // always stopped at the start
     end: function () { jump(video.duration); },
     back: function () { jump(video.currentTime - 10); },
-    // To the start of the previous sentence; pressed again, one more. A jump
-    // of more than 20 s (a long pause, music) or no transcript: 5 s back.
+    // The sentence again (repeatTarget()); without a transcript 5 s back.
     repeat: function () {
-      var t = video.currentTime, i = source ? indexAt(source.times, t) : -1;
-      var target = i > 0 ? source.times[i - 1] : -1;
-      jump(target >= 0 && t - target <= 20 ? target : t - 5);
+      var t = video.currentTime;
+      jump(source ? repeatTarget(source.times, t) : t - 5);
     },
     forward: function () { jump(video.currentTime + 10); },
     toggle: function () { if (video.paused) video.play(); else video.pause(); },
@@ -3768,7 +3776,7 @@ PLAYER_JS = r"""
   document.addEventListener('keydown', function (e) {
     if (!isOpen() || e.altKey || e.metaKey
         || /^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test(e.target.tagName)) return;
-    // Space play/pause, arrows 10 s, Shift+left the previous sentence,
+    // Space play/pause, arrows 10 s, Shift+left the sentence again,
     // Ctrl+arrows the start and the end.
     var key = (e.ctrlKey ? 'Ctrl+' : '') + (e.shiftKey ? 'Shift+' : '') + e.key;
     var action = {' ': 'toggle', 'ArrowLeft': 'back', 'ArrowRight': 'forward',
