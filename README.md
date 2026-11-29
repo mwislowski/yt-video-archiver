@@ -126,7 +126,7 @@ Options combine, e.g. `yt2html --index series.txt -o "D:\Videos" --page comments
 | `plain:pl`, `timed:de` | the transcript in another language only |
 | `srt` | each version also as an SRT file next to the page, for a player such as VLC |
 
-Another language comes from your own translation (see *Saved data*), else YouTube's machine translation, else the author's own subtitles in that language. **YouTube often refuses machine translations** (`HTTP 429`): the program waits 70 to 100 seconds before asking (the wait is shown), and a translation refused even then is left out with a note; the page is made all the same. Add it later with `--json write` and the same `--transcript`, or translate the subtitles yourself and merge them. If YouTube shows the original language wrongly (it happens with automatically dubbed videos), set it: `--olang CODE`.
+Another language comes from your own translation (see *Saved data*), else YouTube's machine translation, else the author's own subtitles in that language. **YouTube often refuses machine translations** (`HTTP 429`): the program waits 70 to 100 seconds before asking for each one (the wait is shown), and a translation refused even then is left out with a note; the page is made all the same. Add it later with `--json write` and the same `--transcript`, or translate the subtitles yourself and merge them. If YouTube shows the original language wrongly (it happens with automatically dubbed videos), set it: `--olang CODE`.
 
 ### Downloading the video: `--video`
 

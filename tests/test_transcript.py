@@ -182,13 +182,35 @@ class TestFetching:
         assert gaps["transcript pl"]["reason"] == "the download failed (offline)"
         assert gaps["transcript pl"]["again"] is True
 
-    def test_waits_for_the_first_translation_only(self, fake_ydl, monkeypatch, capsys):
-        monkeypatch.setattr(yt2html.time, "monotonic", lambda: 100.0)
+    @pytest.fixture
+    def clock(self, monkeypatch):
+        """A clock that moves only by waiting: time.monotonic() and time.sleep()."""
+        now = [100.0]
+        monkeypatch.setattr(yt2html.time, "monotonic", lambda: now[0])
+        monkeypatch.setattr(yt2html.time, "sleep", lambda seconds: now.__setitem__(0, now[0] + seconds))
+        monkeypatch.setattr(yt2html, "translation_wait", lambda: 75.0)
+        return now
+
+    def test_each_translation_waits_after_the_one_before(self, fake_ydl, clock, capsys):
+        # the first until not_before (80 s after the video's data here), each next
+        # one 75 s after the one before (the user, 29.11.2026); the original does not wait
         yt2html.fetch_transcript(fake_ydl(), english_info(), {}, ["pl", "de"], not_before=180.0)
         out = capsys.readouterr().out
-        assert out.count("Waiting 80 s (YouTube refuses translations requested too soon)") == 2
+        assert out.count("Waiting 80 s (YouTube refuses translations requested too soon)") == 1
+        assert out.count("Waiting 75 s (YouTube refuses translations requested too soon)") == 1
+        assert clock[0] == 255.0
         yt2html.fetch_transcript(fake_ydl(), english_info(), {}, ["pl", "de"], not_before=180.0)
         assert "Waiting" not in capsys.readouterr().out      # downloaded already: no wait
+
+    def test_the_next_video_s_translation_waits_after_this_one_s(self, fake_ydl, clock, capsys):
+        # in one run (a list): the wait counts from the last translation asked for,
+        # refused ones too, when that ends later than the video's own wait
+        yt2html.fetch_transcript(fake_ydl(fail_translations=1), english_info(), {}, ["pl"],
+                                 not_before=100.0)
+        assert clock[0] == 100.0 and "Waiting" not in capsys.readouterr().out
+        yt2html.caption_cache.clear()                        # another video
+        yt2html.fetch_transcript(fake_ydl(), english_info(), {}, ["de"], not_before=130.0)
+        assert "Waiting 75 s" in capsys.readouterr().out and clock[0] == 175.0
 
     def test_wait_is_random_within_the_range(self, monkeypatch):
         monkeypatch.setattr(yt2html.random, "uniform", lambda a, b: (a, b))

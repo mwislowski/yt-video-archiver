@@ -1368,19 +1368,32 @@ def translation_wait() -> float:
     return random.uniform(*TRANSLATION_WAIT)
 
 
+# When YouTube was last asked for a translation in this run (time.monotonic());
+# the next one waits translation_wait() after it, not only after the video's
+# data (the user, 29.11.2026: worth trying, as YouTube's side is unknown).
+last_translation = None
+
+
 def caption_data(url: str, fetch, not_before: float = 0.0) -> dict:
     """A caption track's json3 data, downloaded with `fetch(url) -> bytes`
     once per run ({} when YouTube sends nothing). The first download waits
-    until `not_before` (a time.monotonic() value); a failure is kept and
-    raised again for the same track."""
+    until `not_before` (a time.monotonic() value), and a translation also a
+    while after the one asked for before it (sent or refused); a failure is
+    kept and raised again for the same track."""
+    global last_translation
     key = caption_key(url)
     if key not in caption_cache:
+        translation = bool(dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(url).query)).get("tlang"))
+        if translation and last_translation is not None:
+            not_before = max(not_before, last_translation + translation_wait())
         wait(not_before - time.monotonic(), "YouTube refuses translations requested too soon")
         try:
             raw = fetch(with_query(url, fmt="json3")).decode("utf-8", errors="replace")
             caption_cache[key] = json.loads(raw) if raw.strip() else {}
         except Exception as error:
             caption_cache[key] = error
+        if translation:
+            last_translation = time.monotonic()
     found = caption_cache[key]
     if isinstance(found, Exception):
         raise found

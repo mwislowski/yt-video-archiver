@@ -74,6 +74,7 @@ REAL_CONNECTED = yt2html.connected   # (the tests of it: test_connection.py)
 def offline(monkeypatch, request):
     """Images are never downloaded and time.sleep does not wait."""
     monkeypatch.setattr(yt2html, "caption_cache", {})   # each test downloads afresh
+    monkeypatch.setattr(yt2html, "last_translation", None)   # no translation asked for yet
     if "online" in request.keywords:
         return
     monkeypatch.setattr(yt2html, "fetch_image", lambda url: None)

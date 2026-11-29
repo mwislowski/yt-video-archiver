@@ -188,7 +188,7 @@ What YouTube does not have or does not send is left out with a note, the page is
 
 - a video without captions at all;
 - subtitles or a translation the video does not have (the message lists what it has);
-- a translation YouTube refuses to send (`HTTP 429`, which happens often) or whose download fails. Each translation is asked for once, a random 70 to 100 seconds after the video's data was fetched (YouTube refuses translations asked for sooner; the wait is shown on screen), and not again in that run. To add it later: `--json write` with the same `--transcript` (only the translation is fetched, the comments and the copy's date stay; see *Saved data*), or `--page ovr` (everything downloaded again); or translate the subtitles yourself and merge the translation (`--json merge`).
+- a translation YouTube refuses to send (`HTTP 429`, which happens often) or whose download fails. Each translation is asked for once, a random 70 to 100 seconds after the video's data was fetched and as long after the translation asked for before it, sent or refused, also of the previous video in a list (YouTube refuses translations asked for sooner; the wait is shown on screen), and not again in that run. Five translations thus take some six to eight minutes. To add it later: `--json write` with the same `--transcript` (only the translation is fetched, the comments and the copy's date stay; see *Saved data*), or `--page ovr` (everything downloaded again); or translate the subtitles yourself and merge the translation (`--json merge`).
 
 Only when the transcript itself cannot be downloaded is nothing saved for that video, so the next run tries again.
 
