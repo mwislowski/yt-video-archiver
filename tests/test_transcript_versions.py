@@ -1042,4 +1042,52 @@ def test_a_dub_s_own_subtitles_follow_its_audio(info, chromium, tmp_path):
     assert page.evaluate("document.querySelector('[data-do=follow]').getAttribute('aria-pressed')") == "false"
     audio("de-DE")
     assert current() == "Weiter geht's" and follow() == "Follow"   # at 0.1 s since ↺
+    # turned on while the dub plays: its transcript, as at a switch; then the original
+    page.click("[data-do=follow]")
+    assert follow() == "Follow 3/6"
+    page.click('[data-audio=""]')
+    assert follow() == "Follow 1/6"
+    # followed last: pl (Follow ended by scrolling, which keeps it); on during the dub, back to pl
+    page.click("[data-do=follow]")
+    assert follow() == "Follow 2/6"
+    page.wait_for_timeout(1700)
+    page.mouse.move(900, 400)
+    page.mouse.wheel(0, 3000)
+    page.wait_for_timeout(1200)
+    assert follow() == "Follow"
+    audio("de-DE")
+    page.click("[data-do=follow]")
+    assert follow() == "Follow 3/6"
+    page.click("[data-do=follow]")                 # on to the next while the dub plays
+    assert follow() == "Follow 4/6"
+    page.click('[data-audio=""]')
+    assert follow() == "Follow 2/6"
+    # the original playing: Follow starts where it did before
+    for _ in range(5):
+        page.click("[data-do=follow]")
+    page.click("[data-do=follow]")
+    assert follow() == "Follow 1/6"
+
+    def scroll_off():
+        page.wait_for_timeout(1700)
+        page.mouse.wheel(0, -3000 if page.evaluate("scrollY") > 3000 else 3000)
+        page.wait_for_timeout(1200)
+        assert follow() == "Follow"
+    # switched with Follow on, ended by scrolling, on again during the dub: back to pl
+    page.click("[data-do=follow]")
+    audio("de-DE")
+    assert follow() == "Follow 3/6"
+    scroll_off()
+    page.click("[data-do=follow]")
+    assert follow() == "Follow 3/6"
+    page.click('[data-audio=""]')
+    assert follow() == "Follow 2/6"
+    # followed last a dub's transcript, on during the dub: back to the original's
+    page.click("[data-do=follow]")
+    assert follow() == "Follow 3/6"                # the original plays: by pressing
+    scroll_off()
+    audio("de-DE")
+    page.click("[data-do=follow]")
+    page.click('[data-audio=""]')
+    assert follow() == "Follow 1/6"
     page.close()

@@ -3687,7 +3687,17 @@ PLAYER_JS = r"""
     // starting with the one used last; pressed again it moves on to the next
     // transcript, and after the last one it is off.
     follow: function () {
-      if (follow < 0) setFollow(lastFollow);
+      if (follow < 0 && source !== originalSource) {
+        // turned on while a dub with its own sentences plays: its transcript,
+        // as at a switch; the original playing again brings back the one it
+        // would have started with (the user, 29.11.2026)
+        if (followBefore < 0) {
+          followBefore = lists[lastFollow] && !lists[lastFollow].section.hasAttribute('data-dub')
+            ? lastFollow : Math.max(0, lists.indexOf(originalSource));
+        }
+        setFollow(lists.indexOf(source));
+      }
+      else if (follow < 0) setFollow(lastFollow);
       else if (follow + 1 < lists.length) setFollow(follow + 1);
       else { setFollow(-1); lastFollow = 0; }
     },
