@@ -4,6 +4,8 @@ All notable changes to this project. Versions before 1.0: the third number for f
 
 ## [Unreleased]
 
+## [0.13.5] - 2026-11-29
+
 ### Added
 
 - **Player: a dub's own subtitles follow its audio.** While a dub plays whose speech has YouTube's automatic subtitles on the page (`--transcript timed:de.auto-generated` with `--video audio:de`), the lines under the video and ↺ go by the dub's own sentences, *Follow* moves to its transcript (also when turned on while the dub plays; back when the original plays again), and the translation buttons are greyed out, since translations follow the original's lines. The author's subtitles in another language, which follow the original, stay as they were.
@@ -418,7 +420,8 @@ First release.
 - Themes with `--theme`: `auto` (follows the device), `dark`, `light`.
 - `--save-json` and `--from-json` to keep the data and rebuild pages without downloading.
 
-[Unreleased]: https://github.com/mwislowski/yt-video-archiver/compare/v0.13.4...HEAD
+[Unreleased]: https://github.com/mwislowski/yt-video-archiver/compare/v0.13.5...HEAD
+[0.13.5]: https://github.com/mwislowski/yt-video-archiver/compare/v0.13.4...v0.13.5
 [0.13.4]: https://github.com/mwislowski/yt-video-archiver/compare/v0.13.3...v0.13.4
 [0.13.3]: https://github.com/mwislowski/yt-video-archiver/compare/v0.13.2...v0.13.3
 [0.13.2]: https://github.com/mwislowski/yt-video-archiver/compare/v0.13.1...v0.13.2
