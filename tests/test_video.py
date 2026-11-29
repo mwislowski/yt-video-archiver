@@ -493,12 +493,12 @@ def test_player_audio_switches(info):
     row_html = re.search(r'<div class="buttons audio">(.*?)</div>', html).group(1)
     # codes on the buttons; the language and role only as the spoken name (aria-label)
     assert row_html == (
-        '<button type="button" class="original" data-audio="" aria-pressed="true" '
+        '<button type="button" class="original" data-audio="" data-lang="en-US" aria-pressed="true" '
         'aria-label="English (US), original">en-US</button>'
-        '<button type="button" data-audio="T [id].pl.auto-dubbed.m4a" '
+        '<button type="button" data-audio="T [id].pl.auto-dubbed.m4a" data-lang="pl" '
         'data-found="01 T [id].pl.auto-dubbed.m4a" data-suffix=".pl.auto-dubbed.m4a" '
         'aria-pressed="false" aria-label="Polish, auto-dubbed">pl</button>'
-        '<button type="button" data-audio="a&amp;b.m4a" data-found="" '
+        '<button type="button" data-audio="a&amp;b.m4a" data-lang="de-DE" data-found="" '
         'data-suffix=".de-DE.auto-dubbed.m4a" aria-pressed="false" '
         'aria-label="German (DE), auto-dubbed">de-DE</button>')
     # the buttons' rows first, the sentences under the last one (the user, 29.11.2026)
@@ -514,9 +514,9 @@ def test_player_audio_switches(info):
     info[yt2html.VIDEO_KEY] = {"date": "2026-11-12", "parameters": "audio:pl", "extra_audio": [
         {"audio": "pl", "role": "dubbed", "file": "T.pl.dubbed.m4a", "size": 1, "audio_format": "140-1"}]}
     page_html = render_page(info)
-    assert ('<button type="button" class="original" data-audio="" aria-pressed="true" '
+    assert ('<button type="button" class="original" data-audio="" data-lang="en" aria-pressed="true" '
             'aria-label="en, original">en</button>'
-            '<button type="button" data-audio="T.pl.dubbed.m4a" data-found="" '
+            '<button type="button" data-audio="T.pl.dubbed.m4a" data-lang="pl" data-found="" '
             'data-suffix=".pl.dubbed.m4a" aria-pressed="false" '
             'aria-label="pl, dubbed">pl</button>' in page_html)   # names: the table's (here codes)
     # with names in the data (yt-dlp's format note), the table's language name
@@ -734,7 +734,7 @@ def test_renamed_files_are_found_and_described(tmp_path, youtube, capsys):
     assert html_path.name.startswith("01 ")                   # the page keeps its name
     html = html_path.read_text("utf-8")
     track = html_path.stem + ".pl.dubbed.m4a"
-    assert f'data-audio="{track}" data-found="{track}"' in html
+    assert f'data-audio="{track}" data-lang="pl" data-found="{track}"' in html
     assert row(html, "Video file").startswith("next to the page: video 01 ")   # ovr: from scratch
     assert sorted(p.name[:3] for p in tmp_path.iterdir()) == ["01 "] * 4   # html, json, mp4, m4a
 
@@ -747,11 +747,11 @@ def test_a_rebuild_finds_renamed_tracks(tmp_path, youtube):
     assert yt2html.main(["--json", "load", "TESTVIDEO01", "-o", str(tmp_path)]) == 0
     html = page(tmp_path).read_text("utf-8")
     # the saved name stays as the last try; the file found by id and ending comes first
-    assert f'data-audio="{old}.pl.dubbed.m4a" data-found="02 {old}.pl.dubbed.m4a"' in html
+    assert f'data-audio="{old}.pl.dubbed.m4a" data-lang="pl" data-found="02 {old}.pl.dubbed.m4a"' in html
     # gone: nothing found, the page's own name and the saved one are still tried
     (tmp_path / f"02 {old}.pl.dubbed.m4a").unlink()
     yt2html.main(["--json", "load", "TESTVIDEO01", "-o", str(tmp_path)])
-    assert f'data-audio="{old}.pl.dubbed.m4a" data-found="" ' in page(tmp_path).read_text("utf-8")
+    assert f'data-audio="{old}.pl.dubbed.m4a" data-lang="pl" data-found="" ' in page(tmp_path).read_text("utf-8")
 
 
 def test_files_found_without_saved_data(tmp_path, youtube):
@@ -1283,7 +1283,7 @@ def test_the_record_of_a_file_gone_stays(tmp_path, youtube, capsys):
     html = page(tmp_path).read_text("utf-8")
     stem = page(tmp_path).stem
     # its switch stays, greyed out until the file is back (data-found empty)
-    assert f'data-audio="{stem}.pl.dubbed.m4a" data-found=""' in html
+    assert f'data-audio="{stem}.pl.dubbed.m4a" data-lang="pl" data-found=""' in html
     assert f'data-found="{stem}.de-DE.auto-dubbed.m4a"' in html
 
 

@@ -4,6 +4,10 @@ All notable changes to this project. Versions before 1.0: the third number for f
 
 ## [Unreleased]
 
+### Added
+
+- **Player: a dub's own subtitles follow its audio.** While a dub plays whose speech has YouTube's automatic subtitles on the page (`--transcript timed:de.auto-generated` with `--video audio:de`), the lines under the video and ↺ go by the dub's own sentences, *Follow* moves to its transcript (and back when the original plays again), and the translation buttons are greyed out, since translations follow the original's lines. The author's subtitles in another language, which follow the original, stay as they were.
+
 ### Changed
 
 - **Player: the buttons stay put.** The extra audio tracks' switches come right after the other rows, and the lines under the video (*Subtitles*, *Chapters*) show under the last row, so turning them on no longer moves the switches.

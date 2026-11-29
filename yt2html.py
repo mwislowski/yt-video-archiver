@@ -2878,6 +2878,7 @@ def track_transcript(track: dict) -> dict:
     """Subtitles of their own in another language as a transcript (plain:pl
     from the author's Polish subtitles): their lines and times."""
     return {"language": track.get("language"), "track": True, "cues": track.get("cues") or [],
+            "speech": track.get("kind") != "author",
             "name": f'{track.get("name") or track.get("language")}, '
                     + ("by the author" if track.get("kind") == "author" else "auto-generated")}
 
@@ -3051,7 +3052,11 @@ def render_transcript(transcript: dict, chapters: list[dict], video_id: str,
         attributes = (f' data-lang="{esc(transcript.get("language") or "")}"'
                       + (" data-own" if transcript.get("own") else ""))
     elif transcript.get("track"):   # other lines than the original's: no language button
-        attributes = f' data-track="{esc(transcript.get("language") or "")}"'
+        # data-dub: YouTube's automatic subtitles, made from the speech of the
+        # audio track in that language, so the player shows them under the
+        # video while that track plays (the user, 29.11.2026)
+        attributes = (f' data-track="{esc(transcript.get("language") or "")}"'
+                      + (" data-dub" if transcript.get("speech") else ""))
     else:
         css += " original"
         attributes = " hidden" if hidden else ""
@@ -3312,9 +3317,11 @@ def render_player(video_names: list[str], video_files: list[str] | None = None,
         # the buttons' rows stay put (the user, 29.11.2026): the extra audio
         # tracks' row comes before the sentences, which show under the last row
         + (('<div class="buttons audio">'
-            f'<button type="button" class="original" data-audio="" aria-pressed="true" '
+            f'<button type="button" class="original" data-audio="" data-lang="{esc(language or "")}" '
+            'aria-pressed="true" '
             f'aria-label="{esc(original_label or "Original audio")}">{esc(language or "orig")}</button>'
-            + "".join(f'<button type="button" data-audio="{esc(file)}" data-found="{esc(found)}" '
+            + "".join(f'<button type="button" data-audio="{esc(file)}" data-lang="{esc(code)}" '
+                      f'data-found="{esc(found)}" '
                       f'data-suffix="{esc(suffix)}" aria-pressed="false" '
                       f'aria-label="{esc(label)}">{esc(code)}</button>'
                       for code, file, label, found, suffix in audio_tracks)
@@ -3438,6 +3445,19 @@ PLAYER_JS = r"""
     return l.section.classList.contains('original') || l.section.classList.contains('bilingual');
   });
   var source = originals.filter(timed)[0] || originals[0];
+  // The sentences under the video and ↺ follow the audio that plays (the user,
+  // 29.11.2026): a dub whose own speech has automatic subtitles on the page
+  // (data-dub, the same language without its region: de-DE plays with de)
+  // gives their sentences, and the translations, which follow the original's
+  // lines, are off; any other audio keeps the original's.
+  var originalSource = source;
+  function base(code) { return (code || '').split('-')[0].toLowerCase(); }
+  function dubList(code) {
+    var found = lists.filter(function (l) {
+      return l.section.hasAttribute('data-dub') && base(l.section.dataset.track) === base(code);
+    });
+    return found.filter(timed)[0] || found[0] || null;
+  }
   // Translations by language, in page order (a dual transcript's in its second
   // column), chosen by the language buttons (none at first). A language with
   // more than one (one's own and YouTube's) gets a small index on its button
@@ -3523,7 +3543,7 @@ PLAYER_JS = r"""
     subtitlesButton.setAttribute('aria-pressed', String(mode > 0));
     subtitlesButton.querySelector('.dots').innerHTML =
       ['', '<i></i>', '<i class="full"></i>', '<i class="full"></i><i class="full"></i>'][mode];
-    langButtons.forEach(function (b) { b.disabled = !mode; });
+    langButtons.forEach(function (b) { b.disabled = !mode || source !== originalSource; });
     if (!mode) setLanguage(-1);
     showBox();
     update(true);
@@ -3594,7 +3614,8 @@ PLAYER_JS = r"""
       boxPart.current.textContent = subtitles ? cue(i) : '';  // Chapters alone: no sentence
       boxPart.next.textContent = context >= 1 ? cue(i + 1) : '';
       boxPart.next2.textContent = context >= 2 ? cue(i + 2) : '';
-      var translation = language >= 0 ? bilinguals[language].variants[bilinguals[language].chosen]
+      var translation = language >= 0 && source === originalSource
+        ? bilinguals[language].variants[bilinguals[language].chosen]
                                        : null;
       var j = translation ? indexAt(translation.times, t) : -1;
       boxPart.translation.textContent = j >= 0 ? textOf(translation.els[j], column(translation)) : '';
@@ -3752,6 +3773,25 @@ PLAYER_JS = r"""
     all('[data-audio]', panel).forEach(function (other) {
       other.setAttribute('aria-pressed', String(other === button));
     });
+    useSource(button.dataset.audio ? dubList(button.dataset.lang) : null);
+  }
+  // A dub's sentences, or the original's (null). Follow on at that moment goes
+  // to the dub's transcript, and back to the one followed before when the
+  // original plays again; in between it goes where it is pressed to.
+  var followBefore = -1;
+  function useSource(list) {
+    var next = list || originalSource;
+    if (!next || next === source) return;
+    source = next;
+    langButtons.forEach(function (b) { b.disabled = !subtitles || source !== originalSource; });
+    if (follow >= 0 && list) {
+      if (followBefore < 0) followBefore = follow;
+      setFollow(lists.indexOf(list));
+    } else if (!list) {
+      if (follow >= 0 && followBefore >= 0) setFollow(followBefore);
+      followBefore = -1;
+    }
+    update(true);
   }
   all('[data-audio]', panel).forEach(function (button) {
     button.addEventListener('click', function () { setAudio(button); button.blur(); });

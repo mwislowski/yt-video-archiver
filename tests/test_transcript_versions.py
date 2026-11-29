@@ -965,3 +965,81 @@ def test_follow_s_own_long_scroll_is_not_scrolling_by_hand(info, chromium, tmp_p
     page.wait_for_timeout(2500)
     assert page.evaluate("document.querySelector('[data-do=follow]').getAttribute('aria-pressed')") == "true"
     page.close()
+
+
+@pytest.mark.browser
+def test_a_dub_s_own_subtitles_follow_its_audio(info, chromium, tmp_path):
+    """While a dub plays whose speech has automatic subtitles on the page, the
+    sentences under the video and ↺ are its own (its timed transcript before
+    its plain one), the translations (lines of the original) are off, and
+    Follow on at the switch goes to its transcript, and back to the one
+    followed before when the original plays again. A dub without them, or
+    with the author's subtitles only, keeps the original's (the user,
+    29.11.2026)."""
+    auto = lambda code, *texts: {"language": code, "name": code, "kind": "auto-generated",
+                                 "cues": [{"start": i / 10, "text": x} for i, x in enumerate(texts)]}
+    info[yt2html.TRANSCRIPT_KEY]["tracks"] = {
+        "de.auto-generated": auto("de", "Hallo", "Weiter geht's"),
+        "it.auto-generated": auto("it", "Ciao"),
+        "fr.author": {"language": "fr", "name": "French", "kind": "author",
+                      "cues": [{"start": 0.0, "text": "Bonjour"}]}}
+    codes = ("de-DE", "es-US", "fr-FR", "it")
+    info[yt2html.VIDEO_KEY] = {"extra_audio": [
+        {"audio": code, "file": f"Title [TESTVIDEO01].{code}.auto-dubbed.m4a", "role": "auto-dubbed",
+         "size": 1} for code in codes]}
+    for code in codes:
+        shutil.copy(SHORT, tmp_path / f"Title [TESTVIDEO01].{code}.auto-dubbed.m4a")
+    # Follow's transcripts: 1 original, 2 pl, 3 de timed, 4 de plain, 5 it, 6 fr (author)
+    html = render(info, [("timed", None), ("dual", "pl"), ("timed", "de.auto-generated"),
+                         ("plain", "de.auto-generated"), ("timed", "it.auto-generated"),
+                         ("timed", "fr.author")])
+    assert html.count(" data-dub>") == 3                           # only the dubs' own speech
+    page = open_player(chromium, tmp_path, html)
+    page.evaluate("(v => { v.pause(); v.currentTime = 0; })(document.querySelector('video'))")
+    current = lambda: page.inner_text(".now-playing .current")
+    translation = lambda: page.inner_text(".now-playing .translation")
+    follow = lambda: page.inner_text("[data-do=follow]")
+    audio = lambda code: page.click(f'[data-audio][data-lang="{code}"]')
+    pl = page.locator(".langs .lang")
+    page.click("[data-do=subtitles]")
+    pl.click()
+    page.click("[data-do=follow]")
+    assert (current(), translation(), follow()) == ("Hello and welcome", "pl: hello", "Follow 1/6")
+    # the German dub: its sentences, no translation, Follow on its timed transcript
+    audio("de-DE")
+    assert (current(), translation(), follow()) == ("Hallo", "", "Follow 3/6")
+    assert pl.is_disabled() and "Hallo" in page.inner_text("section[data-dub] .now")
+    for _ in range(4):                                  # Subtitles round again: still off
+        page.click("[data-do=subtitles]")
+    assert pl.is_disabled() and current() == "Hallo"
+    # ↺ goes by the dub's sentences: 1.3 s into "Weiter geht's", its start
+    page.evaluate("document.querySelector('video').currentTime = 1.4")
+    page.wait_for_function("document.querySelector('.now-playing .current').textContent.includes('Weiter')")
+    page.click("[data-do=repeat]")
+    assert abs(page.evaluate("document.querySelector('video').currentTime") - 0.1) < 0.02
+    # another dub with its own subtitles, then the original: Follow back to the first one
+    audio("it")
+    assert (current(), follow()) == ("Ciao", "Follow 5/6")
+    page.click('[data-audio=""]')
+    assert (current(), translation(), follow()) == ("Hello and welcome", "", "Follow 1/6")
+    assert not pl.is_disabled()             # the translation was turned off with Subtitles
+    # Spanish, no subtitles of its own; French, the author's: the original's
+    audio("es-US")
+    assert follow() == "Follow 1/6" and not pl.is_disabled()
+    pl.click()
+    assert translation() == "pl: hello"
+    audio("fr-FR")
+    assert (translation(), follow()) == ("pl: hello", "Follow 1/6")
+    # pressed to another transcript while the dub plays, then the original
+    audio("de-DE")
+    page.click("[data-do=follow]")
+    assert follow() == "Follow 4/6"
+    page.click('[data-audio=""]')
+    assert follow() == "Follow 1/6"
+    # Follow off at the switch stays off
+    for _ in range(6):
+        page.click("[data-do=follow]")
+    assert page.evaluate("document.querySelector('[data-do=follow]').getAttribute('aria-pressed')") == "false"
+    audio("de-DE")
+    assert current() == "Weiter geht's" and follow() == "Follow"   # at 0.1 s since ↺
+    page.close()
