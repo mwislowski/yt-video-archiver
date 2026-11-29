@@ -757,10 +757,11 @@ def test_video_formats_describe_image_audio_subtitles_and_the_default(info):
         ["code", "language", "audio", "aac", "opus", *SUBS],
         ["en", "en", "original", "~9 MB", "~8 MB", "en", "en"],
         ["pl", "pl", "dubbed", "~9 MB", "–", "–", "–"]])
-    # the subtitles the transcript takes are not marked (no subtitles file by default)
-    assert "<td>en</td><td>en</td></tr>" in render(info) and "<span" not in formats_section(render(info))[1]
+    # the subtitles the transcript was made from are this copy's: yellow (29.11.2026),
+    # and so is YouTube's translation in its data (pl)
+    assert '<td>en</td><td><span class="chosen">en</span></td></tr>' in render(info)
     assert translation(info) == ("machine-translated subtitles: possible in 2 other languages "
-                                 "for each row with subtitles")   # pl, fr
+                                 'for each row with subtitles; saved: <span class="chosen">pl</span>')
     # the best quality up to 1080p first (here 50 fps, only in h264), then its codec
     assert planned(info) == "1080p, 50 fps (1080p50) h264 + en aac, mp4, ~609 MB"
     # the row says what is there, not the plan
@@ -775,6 +776,7 @@ def test_video_formats_describe_image_audio_subtitles_and_the_default(info):
 
 
 def test_video_formats_without_an_original_language_or_runtime(info):
+    del info[yt2html.TRANSCRIPT_KEY]
     info["formats"] = [vfmt("137", 1080, "avc1.640028", None, tbr=1000),   # size from bitrate
                        afmt("140", "mp4a.40.2", 5 * MB, language=None, preference=None)]
     info["duration"] = 600   # 1000 kbit/s * 600 s = 75 MB
@@ -1348,6 +1350,7 @@ def test_languages_table_joins_subtitles_to_audio(info):
     the language (not an audio description); automatic ones: the row of their
     audio's language. Otherwise rows of their own, in their language's place
     when it has audio, else at the end, alphabetically."""
+    del info[yt2html.TRANSCRIPT_KEY]
     info[yt2html.TRANSLATIONS_KEY] = {code: name for code, name in (
         ("en", "English"), ("pl", "Polish"), ("de", "German"), ("fr", "French"),
         ("es", "Spanish"), ("es-MX", "Spanish (Mexico)"))}
@@ -1445,3 +1448,34 @@ def test_languages_table_edge_cases(info):
     assert [r[:2] for r in rows()] == [["en", "original"], ["ar", "auto-dubbed"], ["de", "dubbed"]]
     assert picked(info)["languages"] == ["~12 MB"]
 
+
+def test_the_subtitles_the_copy_holds_are_yellow(info):
+    """In the languages table, the subtitles this copy holds (the user,
+    29.11.2026): those the transcript was made from and the subtitles of their
+    own in its data, each in its kind's column; YouTube's translations in the
+    data in the line under it, as one's own beside them."""
+    info["formats"] = [afmt("140", "mp4a.40.2", 9 * MB, "en", format_note="English original (default)"),
+                       afmt("140-1", "mp4a.40.2", 9 * MB, "de-DE", -1, **kind("dubbed-auto", "de-DE")),
+                       afmt("140-2", "mp4a.40.2", 9 * MB, "fr-FR", -1, **kind("dubbed-auto", "fr-FR"))]
+    info["subtitles"] = {"fr": [{}], "es": [{}]}
+    info["automatic_captions"] = {"en-orig": [{}], "de-orig": [{}], "fr-orig": [{}], "en": [{}],
+                                  "pl": [{}]}
+    transcript = info[yt2html.TRANSCRIPT_KEY]
+    transcript["tracks"] = {
+        "de.auto-generated": {"language": "de", "kind": "auto", "cues": [{"start": 0.0, "text": "Hallo"}]},
+        "fr.author": {"language": "fr", "kind": "author", "cues": [{"start": 0.0, "text": "Salut"}]},
+        "es.author": {"language": "es", "kind": "author", "cues": []}}      # none came: not held
+    transcript["own"] = {"it": {"language": "it", "cues": [{"start": 0.0, "text": "Ciao"}],
+                                "own": {"file": "x.it.own.srt", "date": "2026-11-29"}}}
+    html = formats_section(render(info))[1]
+    cells = {row: re.findall(r'<span class="chosen">([^<]*)</span>', tr)
+             for row, tr in re.findall(r"<tr><td>([^<]*)</td>(.*?)</tr>", html)}
+    assert cells["en"] == ["en"]                     # the transcript's own captions
+    assert cells["de-DE"] == ["de"]                  # automatic, from the dub's speech
+    fr = re.findall(r"<td[^>]*>(.*?)</td>", re.search(r"<tr><td>fr-FR</td>(.*?)</tr>", html).group(1))
+    assert fr[-2:] == ['<span class="chosen">fr</span>', "fr"]   # the author's held, the automatic not
+    assert "es" not in sum(cells.values(), [])       # asked for, none came
+    assert translation(info).endswith('; saved: <span class="chosen">pl</span>')   # YouTube's, not one's own
+    # nothing in the data: nothing yellow
+    del info[yt2html.TRANSCRIPT_KEY]
+    assert 'class="chosen"' not in formats_section(render(info))[1].split('<div class="translation">')[0]

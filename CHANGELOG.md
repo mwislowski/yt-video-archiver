@@ -10,6 +10,7 @@ All notable changes to this project. Versions before 1.0: the third number for f
 
 ### Changed
 
+- **Video formats: the subtitles this copy holds are yellow.** In the languages table, the subtitles the transcript was made from and the subtitles of their own in the saved data, as already the downloaded video and tracks; YouTube's translations in the data in the line under it (`saved: pl`). Before, only subtitle files of the old `--video sub:` were marked.
 - **Translations are asked for one at a time with a pause:** each translation waits a random 70 to 100 seconds after the one asked for before it (sent or refused, also of the previous video in a list), not only after the video's data, as YouTube refuses translations asked for too soon. Five translations take some six to eight minutes.
 - **yt-dlp 2026.11.23** in `uv.lock` (the version `uv run` uses in the repository; 2026.10.26 before).
 - **Player: the buttons stay put.** The extra audio tracks' switches come right after the other rows, and the lines under the video (*Subtitles*, *Chapters*) show under the last row, so turning them on no longer moves the switches.

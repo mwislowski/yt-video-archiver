@@ -4849,9 +4849,20 @@ def video_overview(info: dict) -> dict | None:
         return base not in with_audio_languages, base != original_base, base, rank, code
 
     table_rows = sorted(rows_of + list(alone.values()), key=language_order)
-    # subtitles --video downloaded (yellow): (kind of cell, code)
+    # subtitles this copy holds (yellow; the user, 29.11.2026): (kind of cell,
+    # code) of those the transcript was made from and of the subtitles of
+    # their own in its data, and the files --video sub: took before 0.12.0
+    transcript = info.get(TRANSCRIPT_KEY) or {}
     taken_subs = {("author" if s["kind"] == "author" else "auto", s["code"])
                   for s in downloaded.get("subtitles") or [] if s["kind"] != "translated"}
+    if transcript.get("language") and transcript.get("cues"):
+        taken_subs.add(("auto" if transcript.get("kind") == "auto" else "author",
+                        transcript["language"]))
+    for key, saved_track in (transcript.get("tracks") or {}).items():
+        code, kind = split_code(key)
+        if saved_track.get("cues"):
+            taken_subs.add(("author" if kind == "author" else "auto",
+                            saved_track.get("language") or code))
 
     def codes_cell(row, kind):
         return ", ".join(f'<span class="chosen">{esc(code)}</span>' if (kind, code) in taken_subs
@@ -4891,6 +4902,11 @@ def video_overview(info: dict) -> dict | None:
         else "none (no subtitles to translate)" if not (manual or auto)
         else "unknown (not read from YouTube; make the page again later)" if listed is None
         else "unknown (YouTube listed no translation languages)")
+    # YouTube's translations in the data (yellow, as one's own below)
+    saved = [code for code, entry in translations_of(transcript).items() if entry.get("cues")]
+    if saved:
+        translation += "; saved: " + ", ".join(f'<span class="chosen">{esc(code)}</span>'
+                                               for code in saved)
     translations = [s for s in downloaded.get("subtitles") or [] if s["kind"] == "translated"]
     if translations:   # "; downloaded: de, pl (from en)": always one source, the transcript's
         sources = [s["source"] for s in translations if s.get("source")]

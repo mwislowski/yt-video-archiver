@@ -210,7 +210,7 @@ Chrome, Edge and Firefox play the mp4 that `--video` downloads (Safari plays its
 
 ### Video formats and About this copy
 
-**Video formats** lists what YouTube offered: qualities with sizes, audio tracks (original, dubs, audio description) and subtitles; what `--video` takes by default is in blue, what it downloaded in yellow. **About this copy** says, row by row, when and how this copy was made, the command that makes an equivalent copy again, and what is missing and why; two copies of one video can be compared that way.
+**Video formats** lists what YouTube offered: qualities with sizes, audio tracks (original, dubs, audio description) and subtitles; what `--video` takes by default is in blue; what this copy holds (the downloaded video and tracks, the subtitles and translations in its data) in yellow. **About this copy** says, row by row, when and how this copy was made, the command that makes an equivalent copy again, and what is missing and why; two copies of one video can be compared that way.
 
 ## Good to know
 
