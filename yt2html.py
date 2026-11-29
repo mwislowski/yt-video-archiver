@@ -3309,10 +3309,8 @@ def render_player(video_names: list[str], video_files: list[str] | None = None,
         'title="Show the current sentence under the video; again: with one line before '
         'and after, with two, off">Subtitles<span class="dots"></span></button>'
         '<span class="langs"></span></div>'
-        '<div class="now-playing" title="Show in the transcript"><div class="chapter"></div>'
-        '<div class="line prev2"></div><div class="line prev"></div><div class="line current"></div>'
-        '<div class="line translation"></div><div class="line next"></div>'
-        '<div class="line next2"></div></div>'
+        # the buttons' rows stay put (the user, 29.11.2026): the extra audio
+        # tracks' row comes before the sentences, which show under the last row
         + (('<div class="buttons audio">'
             f'<button type="button" class="original" data-audio="" aria-pressed="true" '
             f'aria-label="{esc(original_label or "Original audio")}">{esc(language or "orig")}</button>'
@@ -3321,7 +3319,11 @@ def render_player(video_names: list[str], video_files: list[str] | None = None,
                       f'aria-label="{esc(label)}">{esc(code)}</button>'
                       for code, file, label, found, suffix in audio_tracks)
             + '</div>') if audio_tracks else '')
-        + '</aside>')
+        + '<div class="now-playing" title="Show in the transcript"><div class="chapter"></div>'
+        '<div class="line prev2"></div><div class="line prev"></div><div class="line current"></div>'
+        '<div class="line translation"></div><div class="line next"></div>'
+        '<div class="line next2"></div></div>'
+        '</aside>')
 
 
 # The only script of a page: it adds the player when a video file with the
@@ -3538,6 +3540,9 @@ PLAYER_JS = r"""
   // the last transcript Follow is off and starts again with the first
   var follow = -1, lastFollow = 0, followButton = panel.querySelector('[data-do=follow]');
   var autoScroll = false, autoTimer = null;
+  // Scrolling by hand: when it began and last moved (0 = not scrolling); it
+  // ends after 0.5 s without moving.
+  var handStart = 0, handLast = 0, handTimer = null;
   function scrollToCue(el) {
     autoScroll = true;
     clearTimeout(autoTimer);
@@ -3551,12 +3556,15 @@ PLAYER_JS = r"""
     if (el) el.classList.add('now');
     return true;
   }
+  // While the page is scrolled by hand the mark moves on, the page does not.
   function placeFollow(force) {
     var list = lists[follow];
     var i = Math.max(0, indexAt(list.times, video.currentTime));
-    if (mark(list.els[i]) || force) scrollToCue(list.els[i]);
+    if ((mark(list.els[i]) && !handStart) || force) scrollToCue(list.els[i]);
   }
   function setFollow(n) {
+    handStart = 0;
+    clearTimeout(handTimer);
     follow = n;
     if (n >= 0) lastFollow = n;
     if (followButton) {
@@ -3606,8 +3614,27 @@ PLAYER_JS = r"""
     clearTimeout(autoTimer);
     autoTimer = setTimeout(function () { autoScroll = false; }, 100);
   });
-  window.addEventListener('scroll', function () {  // scrolling by hand ends Follow
-    if (follow >= 0 && !autoScroll) setFollow(-1);
+  // Scrolling by hand (the user, 29.11.2026): a short scroll (under 1 s, its
+  // pauses under 0.5 s) that leaves the marked sentence at least partly in
+  // view keeps Follow, and 0.5 s after it the page goes back to the sentence;
+  // a longer one, or one that takes the sentence out of view, ends Follow and
+  // the page stays where it was left.
+  function inView(el) {
+    var r = el.getBoundingClientRect();
+    return r.bottom > 0 && r.top < window.innerHeight && r.right > 0 && r.left < window.innerWidth;
+  }
+  function handScrollEnded() {
+    var brief = handLast - handStart < 1000;
+    handStart = 0;
+    if (follow < 0) return;
+    if (brief && marked && inView(marked)) scrollToCue(marked); else setFollow(-1);
+  }
+  window.addEventListener('scroll', function () {
+    if (follow < 0 || autoScroll) return;
+    handLast = Date.now();
+    if (!handStart) handStart = handLast;
+    clearTimeout(handTimer);
+    handTimer = setTimeout(handScrollEnded, 500);
   }, {passive: true});
   // Only the buttons that have something to show: no transcript, no Follow and
   // Subtitles; no chapters, no Chapters; neither, no row at all.

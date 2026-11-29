@@ -4,6 +4,11 @@ All notable changes to this project. Versions before 1.0: the third number for f
 
 ## [Unreleased]
 
+### Changed
+
+- **Player: the buttons stay put.** The extra audio tracks' switches come right after the other rows, and the lines under the video (*Subtitles*, *Chapters*) show under the last row, so turning them on no longer moves the switches.
+- **Player: Follow survives a short accidental scroll.** A scroll by hand under a second that leaves the marked sentence on the screen keeps *Follow*, and half a second later the page goes back to the sentence; a longer scroll, or one that takes the sentence off the screen, ends *Follow* and the page stays where you left it.
+
 ## [0.13.4] - 2026-11-29
 
 ### Changed

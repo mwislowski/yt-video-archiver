@@ -204,7 +204,7 @@ When the video lies next to the page, the page shows a turquoise **▶ Play** ti
 - **Buttons:** to the start, 10 seconds back, **↺ repeat sentence** (the current one; clicked twice quickly, the previous one), play/pause, 10 seconds forward, to the end, speeds from 0.25× to 2×, and a switch for each extra audio track.
 - **Keys:** `Space` play/pause, `←` / `→` 10 seconds, `Shift`+`←` repeat sentence, `Ctrl`+`←` / `Ctrl`+`→` start / end.
 - **Timestamps play your copy:** chapters, cards, the transcript, the description and comments; `Ctrl`+click opens YouTube.
-- **With a transcript:** *Subtitles* shows the current sentence under the video (with one or two sentences of context, and a translation by its language button), *Chapters* the current chapter, and *Follow* keeps the current sentence in view in the transcript.
+- **With a transcript:** *Subtitles* shows the current sentence under the video (with one or two sentences of context, and a translation by its language button), *Chapters* the current chapter, and *Follow* keeps the current sentence in view in the transcript (a short accidental scroll does not stop it).
 
 Chrome, Edge and Firefox play the mp4 that `--video` downloads (Safari plays its AV1 only with a hardware decoder); `.webm`, `.m4v` and `.mkv` work as far as the browser plays them.
 

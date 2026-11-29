@@ -501,7 +501,8 @@ def test_player_audio_switches(info):
         '<button type="button" data-audio="a&amp;b.m4a" data-found="" '
         'data-suffix=".de-DE.auto-dubbed.m4a" aria-pressed="false" '
         'aria-label="German (DE), auto-dubbed">de-DE</button>')
-    assert html.index('class="now-playing"') < html.index('class="buttons audio"')   # the last row
+    # the buttons' rows first, the sentences under the last one (the user, 29.11.2026)
+    assert html.index('class="buttons audio"') < html.index('class="now-playing"') < html.index('</aside>')
     # an original of an unknown language
     assert 'aria-label="Original audio">orig</button>' in yt2html.render_player(
         ["x"], audio_tracks=[("pl", "p.m4a", "Polish, dubbed", "", ".pl.dubbed.m4a")])

@@ -862,3 +862,106 @@ def test_follow_goes_through_subtitles_of_their_own_in_the_browser(info, chromiu
     page.wait_for_function("(document.querySelector('section[data-track] .now') || {})"
                            ".textContent?.includes('Dalej')", timeout=3000)
     page.close()
+
+
+# The player's panel and Follow (the user, 29.11.2026) -----------------------------------------
+
+def open_player(chromium, tmp_path, html, viewport=None):
+    page_path = tmp_path / "Title [TESTVIDEO01].html"
+    page_path.write_text(html, encoding="utf-8")
+    shutil.copy(SHORT, tmp_path / "Title [TESTVIDEO01].webm")
+    page = chromium.new_page(viewport=viewport or {"width": 1280, "height": 800})
+    page.goto(page_path.as_uri())
+    page.click(".fact.play")
+    page.wait_for_function("document.querySelector('video').readyState >= 1")
+    return page
+
+
+@pytest.mark.browser
+def test_the_buttons_stay_put_when_the_sentences_show(info, chromium, tmp_path):
+    """The extra audio tracks' row comes before the sentences: Subtitles and
+    Chapters show under the last row of buttons and move none of them."""
+    info[yt2html.VIDEO_KEY] = {"extra_audio": [
+        {"audio": "pl", "file": "Title [TESTVIDEO01].pl.auto-dubbed.m4a", "role": "auto-dubbed",
+         "size": 16_000_000}]}
+    page = open_player(chromium, tmp_path, render(info, [("timed", None)]))
+    rows = ("Array.from(document.querySelectorAll('.player .buttons'))"
+            ".map(r => [r.className, r.getBoundingClientRect().top])")
+    before = page.evaluate(rows)
+    assert [name for name, _ in before] == ["buttons", "buttons speed", "buttons follow", "buttons audio"]
+    for _ in range(3):                             # the sentence with two lines around it
+        page.click("[data-do=subtitles]")
+    page.click("[data-do=chapters]")
+    assert page.inner_text(".now-playing .current") == "Hello and welcome"
+    assert page.evaluate(rows) == before
+    last, box = page.locator(".buttons.audio").bounding_box(), page.locator(".now-playing").bounding_box()
+    assert box["y"] >= last["y"] + last["height"]
+    page.close()
+
+
+@pytest.mark.browser
+def test_follow_survives_a_short_scroll_and_ends_with_a_long_one(info, chromium, tmp_path):
+    """A short scroll (under 1 s) that leaves the marked sentence in view keeps
+    Follow: the mark moves on, the page does not, and 0.5 s after the scroll
+    the page goes back to the sentence. A longer scroll, or one that takes the
+    sentence out of view, ends Follow and the page stays."""
+    info[yt2html.TRANSCRIPT_KEY]["cues"] = (
+        [{"start": 0.0, "text": "The first sentence"}, {"start": 1.0, "text": "The second sentence"}]
+        + [{"start": 10.0 + i, "text": f"Sentence {i}"} for i in range(300)])
+    page = open_player(chromium, tmp_path, render(info, [("timed", None)]))
+    page.evaluate("(v => { v.pause(); v.currentTime = 0; })(document.querySelector('video'))")
+    pressed = "document.querySelector('[data-do=follow]').getAttribute('aria-pressed')"
+    centred = ("(() => { const r = document.querySelector('.transcript .now').getBoundingClientRect();"
+               " return Math.abs(r.top + r.height / 2 - innerHeight / 2) < 5; })()")
+    page.click("[data-do=follow]")
+    page.wait_for_timeout(1700)                    # Follow's own scroll is over
+    assert page.evaluate(centred) and "first" in page.inner_text(".transcript .now")
+    page.mouse.move(900, 400)
+    # short, the sentence still in view; meanwhile the next sentence is marked
+    page.mouse.wheel(0, 150)
+    page.wait_for_timeout(250)
+    scrolled = page.evaluate("scrollY")
+    page.evaluate("document.querySelector('video').currentTime = 1.2")
+    page.wait_for_function("document.querySelector('.transcript .now').textContent.includes('second')")
+    page.wait_for_timeout(100)
+    assert page.evaluate("scrollY") == scrolled    # the mark moved, the page did not
+    page.wait_for_timeout(1600)                    # 0.5 s, then the smooth way back
+    assert page.evaluate(pressed) == "true" and page.evaluate(centred)
+    # long (about 1.4 s, pauses under 0.5 s), the sentence in view all the time
+    for _ in range(8):
+        page.mouse.wheel(0, 25)
+        page.wait_for_timeout(200)
+    page.wait_for_timeout(900)
+    assert page.evaluate(pressed) == "false"
+    left = page.evaluate("scrollY")
+    page.wait_for_timeout(700)
+    assert page.evaluate("scrollY") == left        # the page stays where it was left
+    # short, but out of view
+    page.click("[data-do=follow]")
+    page.wait_for_timeout(1700)
+    page.mouse.wheel(0, 3000)
+    page.wait_for_timeout(1200)
+    assert page.evaluate(pressed) == "false"
+    left = page.evaluate("scrollY")
+    page.wait_for_timeout(700)
+    assert page.evaluate("scrollY") == left
+    # short, out of view upwards (the sentence below the window)
+    page.click("[data-do=follow]")
+    page.wait_for_timeout(1700)
+    page.mouse.wheel(0, -1500)
+    page.wait_for_timeout(1200)
+    assert page.evaluate(pressed) == "false"
+    page.close()
+
+
+@pytest.mark.browser
+def test_follow_s_own_long_scroll_is_not_scrolling_by_hand(info, chromium, tmp_path):
+    """Follow's own smooth scroll to a sentence far down the page does not
+    count as scrolling by hand, however long it takes: Follow stays on."""
+    info[yt2html.TRANSCRIPT_KEY]["cues"] = [{"start": i / 1000, "text": f"Sentence {i}"} for i in range(1000)]
+    page = open_player(chromium, tmp_path, render(info, [("timed", None)]))
+    page.evaluate("document.querySelector('video').currentTime = 1.4")   # the last sentence
+    page.click("[data-do=follow]")
+    page.wait_for_timeout(2500)
+    assert page.evaluate("document.querySelector('[data-do=follow]').getAttribute('aria-pressed')") == "true"
+    page.close()
