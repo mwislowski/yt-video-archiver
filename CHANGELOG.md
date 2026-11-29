@@ -4,6 +4,8 @@ All notable changes to this project. Versions before 1.0: the third number for f
 
 ## [Unreleased]
 
+## [0.13.4] - 2026-11-29
+
 ### Changed
 
 - **Player: ↺ repeats the current sentence** (the one *Follow* marks and the subtitles show) instead of going to the previous one; within the sentence's first second it goes to the previous one, so quick clicks in a row still go back sentence by sentence. `Shift+←` the same; the button's hint is *Repeat sentence*.
@@ -404,7 +406,8 @@ First release.
 - Themes with `--theme`: `auto` (follows the device), `dark`, `light`.
 - `--save-json` and `--from-json` to keep the data and rebuild pages without downloading.
 
-[Unreleased]: https://github.com/mwislowski/yt-video-archiver/compare/v0.13.3...HEAD
+[Unreleased]: https://github.com/mwislowski/yt-video-archiver/compare/v0.13.4...HEAD
+[0.13.4]: https://github.com/mwislowski/yt-video-archiver/compare/v0.13.3...v0.13.4
 [0.13.3]: https://github.com/mwislowski/yt-video-archiver/compare/v0.13.2...v0.13.3
 [0.13.2]: https://github.com/mwislowski/yt-video-archiver/compare/v0.13.1...v0.13.2
 [0.13.1]: https://github.com/mwislowski/yt-video-archiver/compare/v0.13.0...v0.13.1
