@@ -4,6 +4,10 @@ All notable changes to this project. Versions before 1.0: the third number for f
 
 ## [Unreleased]
 
+### Fixed
+
+- **`--json show`: the command to try a refused translation again asks for it** also when the data have your own translation into that language: it gives `dual:pl.translated`, since `dual:pl` takes yours and asks YouTube for nothing.
+
 ## [0.13.5] - 2026-11-29
 
 ### Added

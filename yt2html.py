@@ -5594,13 +5594,18 @@ def show_transcript(info: dict) -> list[str]:
 
 
 def show_hints(info: dict) -> list[str]:
-    """The commands that ask again for what is noted with `again`."""
+    """The commands that ask again for what is noted with `again`. A
+    translation into a language of one's own translation is named
+    `.translated`: without a kind the version takes one's own (source_keys())."""
     hints = []
+    own = own_of(info.get(TRANSCRIPT_KEY) or {})
     for key, entry in sorted((info.get(NOT_SAVED_KEY) or {}).items()):
         kind, _, source = key.partition(" ")
         if entry.get("again") and source and kind == "transcript":
+            version = (f"plain:{source}" if "." in source else
+                       f"dual:{source}.translated" if source in own else f"dual:{source}")
             hints.append(f"to try again: yt2html {info.get('id')} --json write --transcript "
-                         f"plain," + (f"plain:{source}" if "." in source else f"dual:{source}"))
+                         f"plain,{version}")
         elif entry.get("again") and kind == "audio":
             hints.append(f"to try again: yt2html {info.get('id')} --json write --video "
                          f"audio:{source}")

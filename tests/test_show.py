@@ -261,6 +261,30 @@ def test_data_of_0_12_3_are_shown_in_today_s_form(capsys, tmp_path, saved):
     assert f"(to try again: yt2html {ID} --json write --transcript plain,dual:fr)" in out
 
 
+def test_the_hint_asks_for_youtube_s_translation_beside_an_own_one(capsys, tmp_path, saved,
+                                                                    youtube):
+    """With one's own translation into the language, a version without a kind
+    takes it and asks YouTube for nothing, so the hint names YouTube's (the
+    user's data jG0yYHfa6s4, 28.11.2026): the command it gives fetches it."""
+    data = json.loads(saved.read_text(encoding="utf-8"))
+    transcript = data[yt2html.TRANSCRIPT_KEY]
+    transcript["own"] = {"fr": {"language": "fr", "name": "French", "cues": transcript["cues"],
+                                "own": {"file": f"Title [{ID}].fr.own.srt", "date": "2026-11-23"}}}
+    data[yt2html.NOT_SAVED_KEY] = {
+        "transcript fr": {"reason": "YouTube refused to send it (HTTP 429)", "date": "2026-11-28",
+                          "again": True}}
+    saved.write_text(json.dumps(data), encoding="utf-8")
+    code, out = run(capsys, ID, "-o", str(tmp_path), "--json", "show")
+    hint = f"yt2html {ID} --json write --transcript plain,dual:fr.translated"
+    assert f"(to try again: {hint})" in out
+    code, out = run(capsys, *hint.split()[1:], "-o", str(tmp_path))
+    assert code == 0
+    after = json.loads(saved.read_text(encoding="utf-8"))
+    assert after[yt2html.TRANSCRIPT_KEY]["translations"]["fr"]["cues"]
+    assert after[yt2html.TRANSCRIPT_KEY]["own"]["fr"]["own"]["date"] == "2026-11-23"
+    assert "transcript fr" not in (after.get(yt2html.NOT_SAVED_KEY) or {})
+
+
 def test_a_page_not_made_from_its_data(capsys, tmp_path, saved):
     (tmp_path / f"Title [{ID}].html").write_text(
         '<meta name="yt2html:data" content="000000000000"><title>x</title>', encoding="utf-8")
