@@ -87,14 +87,14 @@ def test_the_old_options_are_gone(capsys, option):
 
 
 def test_ovr_and_the_saved_data_are_opposites(capsys):
-    for parameter in ("load", "refresh"):
+    for parameter in ("keep", "refresh"):
         with pytest.raises(SystemExit):
             yt2html.parse_args(["x.info.json", "--json", parameter, "--page", "ovr"])
         assert (f"--page ovr downloads everything again from YouTube and --json {parameter} "
                 "uses the saved data; use one of them") in capsys.readouterr().err
-    # with --json write the fresh data replace the saved ones: fine
-    args = yt2html.parse_args(["URL", "--json", "write", "--page", "ovr"])
-    assert args.overwrite and args.write_json and not args.update_json
+    # with --json fill the fresh data replace the saved ones: fine
+    args = yt2html.parse_args(["URL", "--json", "fill", "--page", "ovr"])
+    assert args.overwrite and args.fill_json and not args.update_json
 
 
 # The download -----------------------------------------------------------------------
@@ -149,7 +149,7 @@ def build(capsys, tmp_path, info, *options):
     out_dir.mkdir()
     saved = out_dir / "x.info.json"
     saved.write_text(json.dumps(info), encoding="utf-8")
-    assert yt2html.main(["--json", "load", str(saved), "-o", str(out_dir), *options]) == 0
+    assert yt2html.main(["--json", "keep", str(saved), "-o", str(out_dir), *options]) == 0
     capsys.readouterr()
     return next(out_dir.glob("*.html")).read_text("utf-8")
 

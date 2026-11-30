@@ -270,7 +270,7 @@ def test_a_saved_data_file_after_its_playlist_is_a_duplicate(tmp_path, capsys, y
     import json
     data = tmp_path / "Episode [TESTVIDEO01].info.json"
     data.write_text(json.dumps({**info, "id": "TESTVIDEO01"}), encoding="utf-8")
-    assert yt2html.main([PLAYLIST, str(data), "-o", str(tmp_path), "--json", "write"]) == 0
+    assert yt2html.main([PLAYLIST, str(data), "-o", str(tmp_path), "--json", "fill"]) == 0
     out = capsys.readouterr().out
     assert out.count(f"Reading {data}") == 1
     assert f"Ignored duplicate: {data} (already in a playlist above)" in out
@@ -348,8 +348,8 @@ def test_taking_counts_a_video_once():
     (["--take", "-3"], "'-3': --take is how many"),
     (["--take", "2.5"], "'2.5': --take is how many"),
     (["--take", "2", "--take", "3"], "--take is given more than once"),
-    (["--take", "5", "--json", "load"], "--take counts the videos that need YouTube, and "
-                                        "--json load asks YouTube for nothing; leave --take out"),
+    (["--take", "5", "--json", "keep"], "--take counts the videos that need YouTube, and "
+                                        "--json keep asks YouTube for nothing; leave --take out"),
     (["--take", "5", "--json", "merge"], "and --json merge asks YouTube for nothing"),
 ])
 def test_take_errors(capsys, argv, message):

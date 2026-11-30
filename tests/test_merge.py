@@ -78,8 +78,8 @@ def test_merge_adds_the_translation_and_leaves_the_page(capsys, tmp_path, saved)
     assert f"Merging {srt.name} into {saved}" in out
     assert f"Updated metadata: {saved} (own translation into 'de', 3 lines)" in out
     assert (f'The page is unchanged; to show the translation: yt2html "{saved.name}" '
-            f'-o "{tmp_path}" --json load --transcript plain,dual:de') in out
-    # --json write then asks YouTube for nothing in that language, unless asked
+            f'-o "{tmp_path}" --json keep --transcript plain,dual:de') in out
+    # --json fill then asks YouTube for nothing in that language, unless asked
     # for its translation by name
     args = argparse.Namespace(transcript=[("plain", None), ("dual", "de"), ("plain", "de")])
     assert yt2html.missing_for_update(after, args) == (False, [])
@@ -88,10 +88,10 @@ def test_merge_adds_the_translation_and_leaves_the_page(capsys, tmp_path, saved)
 
 
 def test_the_page_then_from_the_data(capsys, tmp_path, saved):
-    # --json merge makes no page; --json load shows the translation
+    # --json merge makes no page; --json keep shows the translation
     srt = own_srt(tmp_path, "de")
     assert run(capsys, "--json", "merge", str(srt), "-o", str(tmp_path))[0] == 0
-    code, out = run(capsys, saved.name, "-o", str(tmp_path), "--json", "load",
+    code, out = run(capsys, saved.name, "-o", str(tmp_path), "--json", "keep",
                     "--transcript", "plain,dual:de")
     assert code == 0 and "Saved page:" in out
     html = page(tmp_path)
@@ -105,7 +105,7 @@ def test_the_page_then_from_the_data(capsys, tmp_path, saved):
     assert command.endswith("--transcript")
     assert "bilingual" not in command
     # a page without dual:de does not show it
-    run(capsys, saved.name, "-o", str(tmp_path), "--json", "load",
+    run(capsys, saved.name, "-o", str(tmp_path), "--json", "keep",
         "--transcript", "plain,dual:pl")
     html = page(tmp_path)
     assert "own translation" not in html and "Polish, auto-translated" in html
@@ -173,7 +173,7 @@ def test_data_without_a_transcript(capsys, tmp_path, saved):
         code, out = run(capsys, "--json", "merge", str(own_srt(tmp_path, "de")),
                         "-o", str(tmp_path))
         assert code == 1 and ("the saved data have no transcript to translate (download it "
-                              "with --json write --transcript first)") in out
+                              "with --json fill --transcript first)") in out
 
 
 def test_srt_files_as_editors_write_them(tmp_path):
@@ -286,7 +286,7 @@ def test_own_beside_youtube_s_translation(capsys, tmp_path, saved):
     assert code == 0
     transcript = data(saved)[yt2html.TRANSCRIPT_KEY]
     assert "pl" in transcript["translations"] and "pl" in transcript["own"]
-    run(capsys, saved.name, "-o", str(tmp_path), "--json", "load", "--transcript",
+    run(capsys, saved.name, "-o", str(tmp_path), "--json", "keep", "--transcript",
         "dual:pl,dual:pl.translated,plain:pl")
     html = page(tmp_path)
     # without a kind: one's own first; by name: YouTube's
@@ -322,7 +322,7 @@ def test_youtube_s_translation_does_not_drop_an_own_one_saved_before(capsys, tmp
         "own": {"file": "x.pl.own.srt", "date": "2026-11-20"}}}
     old.pop(yt2html.NOT_SAVED_KEY, None)
     saved.write_text(json.dumps(old), encoding="utf-8")
-    code, out = run(capsys, "TESTVIDEO01", "-o", str(tmp_path), "--json", "write",
+    code, out = run(capsys, "TESTVIDEO01", "-o", str(tmp_path), "--json", "fill",
                     "--transcript", "dual:pl.translated")
     assert code == 0
     after = data(saved)[yt2html.TRANSCRIPT_KEY]
@@ -350,9 +350,9 @@ def test_corrections_of_the_transcript(capsys, tmp_path, saved):
                                    "file": srt.name, "date": TODAY.isoformat()}
     assert data(saved)[yt2html.UPDATES_KEY][-1]["added"] == ["own corrections of the transcript"]
     assert f"Updated metadata: {saved} (own corrections of the transcript, 3 lines)" in out
-    assert (f'to show it: yt2html "{saved.name}" -o "{tmp_path}" --json load --transcript'
+    assert (f'to show it: yt2html "{saved.name}" -o "{tmp_path}" --json keep --transcript'
             in out) and not list(tmp_path.glob("*.html"))
-    run(capsys, saved.name, "-o", str(tmp_path), "--json", "load", "--transcript",
+    run(capsys, saved.name, "-o", str(tmp_path), "--json", "keep", "--transcript",
         "plain,dual:pl,srt")
     html = page(tmp_path)
     # on the page: the corrected text everywhere the original is, with a note
@@ -397,17 +397,17 @@ def test_corrections_replaced_and_checked(capsys, tmp_path, saved):
 
 def test_corrections_with_transcript_ovr_and_page_ovr(capsys, tmp_path, saved, youtube):
     run(capsys, "--json", "merge", str(fixed_srt(tmp_path)), "-o", str(tmp_path))
-    code, out = run(capsys, "TESTVIDEO01", "-o", str(tmp_path), "--json", "write",
+    code, out = run(capsys, "TESTVIDEO01", "-o", str(tmp_path), "--json", "fill",
                     "--transcript", "plain,ovr")
     assert code == 0 and data(saved)[yt2html.TRANSCRIPT_KEY]["fixed"]["file"].endswith(".en.fixed.srt")
     # no longer fitting: dropped, with a message
     old = data(saved)
     old[yt2html.TRANSCRIPT_KEY]["fixed"]["cues"][1]["start"] = 7.0
     saved.write_text(json.dumps(old), encoding="utf-8")
-    code, out = run(capsys, "TESTVIDEO01", "-o", str(tmp_path), "--json", "write",
+    code, out = run(capsys, "TESTVIDEO01", "-o", str(tmp_path), "--json", "fill",
                     "--transcript", "plain,ovr")
     assert "Own corrections of the transcript dropped: they no longer fit it (line 2 starts" in out
     assert "fixed" not in data(saved)[yt2html.TRANSCRIPT_KEY]
-    # --page ovr --json write names what is lost
+    # --page ovr --json fill names what is lost
     run(capsys, "--json", "merge", str(fixed_srt(tmp_path)), "-o", str(tmp_path))
     assert "(lost: own corrections of the transcript)" in yt2html.replaced_data_note(saved, data(saved))

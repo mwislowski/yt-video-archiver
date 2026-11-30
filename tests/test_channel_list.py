@@ -119,7 +119,7 @@ def test_not_periods(given, message):
 
 @pytest.mark.parametrize("extra, named", [(["URL"], "a URL"), (["-o", "out"], "-o"),
                                           (["--index", "a.txt"], "--index"),
-                                          (["--json", "write"], "--json")])
+                                          (["--json", "fill"], "--json")])
 def test_it_takes_nothing_else_but_cookies(capsys, tmp_path, extra, named):
     with pytest.raises(SystemExit):
         yt2html.main(["--channel", "@x", str(tmp_path / "x.txt"), "2019", *extra])

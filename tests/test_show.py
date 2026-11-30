@@ -94,7 +94,7 @@ def test_the_block(capsys, tmp_path, info):
         "24.11.2026",
         "              comments            saved: 7 of 9, 1 not on YouTube",
         "              images              unknown: the page was made before this version",
-        "                                  (--json load makes it again and notes them)",
+        "                                  (--json keep makes it again and notes them)",
         "              video file          saved: 720p av1 + en aac, 22.11.2026 "
         "(--video 720p,audio:es)",
         "              subtitle files      saved: en (auto-generated) (--video sub:, before 0.11.0)",
@@ -105,7 +105,7 @@ def test_the_block(capsys, tmp_path, info):
         f"  Next to it: page, mp4 (described), 3 SRTs: Title [{ID}] old.srt, "
         "en (auto-generated), pl (own)",
         f"              missing: Title [{ID}].es.dubbed.m4a",
-        f"  (to try again: yt2html {ID} --json write --transcript plain,dual:fr)"]
+        f"  (to try again: yt2html {ID} --json fill --transcript plain,dual:fr)"]
 
 
 def test_a_plain_block_and_what_is_not_there(capsys, tmp_path, saved, info):
@@ -122,7 +122,7 @@ def test_a_plain_block_and_what_is_not_there(capsys, tmp_path, saved, info):
         "              comments            saved: 7 of 9",
         "  Transcript: possible: plain, timed, dual:pl",
         "  Next to it: no page",
-        f'  (to make the page: yt2html "{saved.name}" --json load --transcript)']
+        f'  (to make the page: yt2html "{saved.name}" --json keep --transcript)']
     # a video file the data do not describe; files the data name that are gone
     data = json.loads(saved.read_text(encoding="utf-8"))
     data[yt2html.VIDEO_KEY] = {"parameters": "", "video": {"file": f"Title [{ID}].mp4", "size": 4}}
@@ -225,7 +225,7 @@ def test_other_states(capsys, tmp_path, saved):
             "                                  turned off on YouTube since 26.11.2026\n") in out
     assert ("              transcript pt.author  not saved: YouTube refused (HTTP 429), "
             "26.11.2026\n") in out
-    assert f"(to try again: yt2html {ID} --json write --transcript plain,plain:pt.author)" in out
+    assert f"(to try again: yt2html {ID} --json fill --transcript plain,plain:pt.author)" in out
     # comments turned on again; a video file of another size than the data say
     data[yt2html.COMMENTS_CLOSED_KEY] = [{"from": "2026-11-26", "until": "2026-11-27"}]
     data[yt2html.VIDEO_KEY] = {"video": {"file": f"Title [{ID}].mp4", "size": 9,
@@ -258,7 +258,7 @@ def test_data_of_0_12_3_are_shown_in_today_s_form(capsys, tmp_path, saved):
     assert code == 0 and saved.read_bytes() == before
     assert ("              transcript fr       not saved: YouTube refused to send it (HTTP 429), "
             "14.11.2026\n") in out
-    assert f"(to try again: yt2html {ID} --json write --transcript plain,dual:fr)" in out
+    assert f"(to try again: yt2html {ID} --json fill --transcript plain,dual:fr)" in out
 
 
 def test_the_hint_asks_for_youtube_s_translation_beside_an_own_one(capsys, tmp_path, saved,
@@ -275,7 +275,7 @@ def test_the_hint_asks_for_youtube_s_translation_beside_an_own_one(capsys, tmp_p
                           "again": True}}
     saved.write_text(json.dumps(data), encoding="utf-8")
     code, out = run(capsys, ID, "-o", str(tmp_path), "--json", "show")
-    hint = f"yt2html {ID} --json write --transcript plain,dual:fr.translated"
+    hint = f"yt2html {ID} --json fill --transcript plain,dual:fr.translated"
     assert f"(to try again: {hint})" in out
     code, out = run(capsys, *hint.split()[1:], "-o", str(tmp_path))
     assert code == 0
@@ -290,7 +290,7 @@ def test_a_page_not_made_from_its_data(capsys, tmp_path, saved):
         '<meta name="yt2html:data" content="000000000000"><title>x</title>', encoding="utf-8")
     code, out = run(capsys, ID, "-o", str(tmp_path), "--json", "show")
     assert "  Next to it: page (not made from these data)\n" in out
-    assert (f'(to make the page from these data: yt2html "{saved.name}" --json load '
+    assert (f'(to make the page from these data: yt2html "{saved.name}" --json keep '
             f'--transcript)') in out
     mark = yt2html.data_mark(saved.read_bytes())
     (tmp_path / f"Title [{ID}].html").write_text(
@@ -317,7 +317,7 @@ def test_not_saved_audio_with_its_own_hint(capsys, tmp_path, saved):
     assert "              extra audio de      not saved: no connection, 26.11.2026\n" in out
     assert ("              extra audio fr      not saved: YouTube offers no such audio track\n"
             "                                  (not asked for again)\n") in out
-    assert f"(to try again: yt2html {ID} --json write --video audio:de)" in out
+    assert f"(to try again: yt2html {ID} --json fill --video audio:de)" in out
     assert "--transcript plain,dual:de" not in out and "audio:fr" not in out
 
 
@@ -335,13 +335,13 @@ def test_the_levels_of_show():
                          ("show:standard", "standard"), ("show: full ", "full")):
         args = yt2html.parse_args([ID, "--json", value])
         assert (args.json, args.show_json, args.show_level) == ("show", True, level)
-    assert yt2html.parse_args([ID, "--json", "write"]).show_level == "standard"
+    assert yt2html.parse_args([ID, "--json", "fill"]).show_level == "standard"
 
 
 @pytest.mark.parametrize("value, message", [
     ("show:short", "'show:short': show takes brief, standard (the default) or full after the colon"),
     ("show:", "'show:': show takes brief"),
-    ("write:full", "'write:full' is not a parameter"),
+    ("fill:full", "'fill:full' is not a parameter"),
 ])
 def test_a_level_it_does_not_know(capsys, value, message):
     with pytest.raises(SystemExit):
@@ -622,7 +622,7 @@ def test_the_images_in_contents(capsys, tmp_path, saved):
     assert "images" not in out
     code, out = run(capsys, ID, "-o", str(tmp_path), "--json", "show")
     assert ("              images              unknown: the page was made before this version\n"
-            "                                  (--json load makes it again and notes them)\n") in out
+            "                                  (--json keep makes it again and notes them)\n") in out
     html.unlink()   # no page: no line
     code, out = run(capsys, ID, "-o", str(tmp_path), "--json", "show:full")
     assert "images" not in out.split("  Next to it:")[0]

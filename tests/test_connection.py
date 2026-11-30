@@ -25,7 +25,7 @@ def page(folder):
 
 def with_page(capsys, saved):
     """The page from the saved data (no YouTube), as a run before left it."""
-    code, _ = run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "load",
+    code, _ = run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "keep",
                   "--transcript", "timed")
     assert code == 0
     return saved.read_bytes(), page(saved.parent).read_bytes()
@@ -47,7 +47,7 @@ def test_a_translation_without_connection_stops_and_writes_nothing(capsys, saved
                                                                    monkeypatch):
     data, html = with_page(capsys, saved)
     failing(monkeypatch, urllib.error.URLError(socket.gaierror(11001, "getaddrinfo failed")))
-    code, out = run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "write",
+    code, out = run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "fill",
                     "--transcript", "timed,dual:pl")
     assert code == 1
     assert (f"FAILED: no connection to YouTube (<urlopen error {DNS}>). The run stops here: "
@@ -62,7 +62,7 @@ def test_a_translation_without_connection_stops_and_writes_nothing(capsys, saved
 def test_the_connection_lost_before_the_page(capsys, saved, youtube, monkeypatch):
     data, html = with_page(capsys, saved)
     monkeypatch.setattr(yt2html, "connected", lambda: False)
-    code, out = run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "write",
+    code, out = run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "fill",
                     "--transcript", "timed,dual:pl")
     assert code == 1 and "Downloading transcript translation (Polish" in out
     assert ("no connection to YouTube (the connection was lost before the page was made "
@@ -71,18 +71,18 @@ def test_the_connection_lost_before_the_page(capsys, saved, youtube, monkeypatch
     # without a page to replace, or from the saved data alone, it is not asked
     asked = []
     monkeypatch.setattr(yt2html, "connected", lambda: asked.append(1) or False)
-    code, out = run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "load",
+    code, out = run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "keep",
                     "--transcript", "timed")
     assert code == 0 and not asked
     page(saved.parent).unlink()
-    code, out = run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "write",
+    code, out = run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "fill",
                     "--transcript", "timed,dual:pl")
     assert code == 0 and not asked and "Saved page: " in out
 
 
 def test_another_failure_is_a_refusal_with_its_own_hint(capsys, saved, youtube, monkeypatch):
     failing(monkeypatch, urllib.error.HTTPError("u", 500, "Internal Server Error", {}, None))
-    code, out = run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "write",
+    code, out = run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "fill",
                     "--transcript", "dual:pl")
     assert code == 0
     assert ("No translation into 'pl': the download failed (HTTP Error 500: Internal Server "
@@ -92,7 +92,7 @@ def test_another_failure_is_a_refusal_with_its_own_hint(capsys, saved, youtube, 
 
 def test_429_keeps_its_hint(capsys, saved, youtube):
     youtube["fail_translations"] = 1
-    code, out = run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "write",
+    code, out = run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "fill",
                     "--transcript", "dual:pl")
     assert code == 0 and yt2html.TRANSLATION_HINT in out
 

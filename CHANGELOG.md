@@ -4,6 +4,12 @@ All notable changes to this project. Versions before 1.0: the third number for f
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-11-30
+
+### Changed
+
+- **`--json` parameters named after what happens to the saved data:** `write` is now **`fill`** (the data are filled: saved with the page for a new video, given what the options ask for and they lack where they are already there) and `load` is now **`keep`** (the data are kept as they are and the page is made again from them); `refresh`, `merge` and `show` stay. The page follows the data: made again when they change (with `keep`, always), left as it is when they do not. The old names are an error. Nothing else changes: the same behaviour, the same data files.
+
 ## [0.14.1] - 2026-11-30
 
 ### Changed
@@ -436,7 +442,8 @@ First release.
 - Themes with `--theme`: `auto` (follows the device), `dark`, `light`.
 - `--save-json` and `--from-json` to keep the data and rebuild pages without downloading.
 
-[Unreleased]: https://github.com/mwislowski/yt-video-archiver/compare/v0.14.1...HEAD
+[Unreleased]: https://github.com/mwislowski/yt-video-archiver/compare/v0.15.0...HEAD
+[0.15.0]: https://github.com/mwislowski/yt-video-archiver/compare/v0.14.1...v0.15.0
 [0.14.1]: https://github.com/mwislowski/yt-video-archiver/compare/v0.14.0...v0.14.1
 [0.14.0]: https://github.com/mwislowski/yt-video-archiver/compare/v0.13.5...v0.14.0
 [0.13.5]: https://github.com/mwislowski/yt-video-archiver/compare/v0.13.4...v0.13.5

@@ -342,7 +342,7 @@ def info() -> dict:
 
 @pytest.fixture
 def info_file(tmp_path, info):
-    """The info dict saved as an .info.json file, as --json write writes it,
+    """The info dict saved as an .info.json file, as --json fill writes it,
     in the folder "pages" the tests make the pages in (data and pages stay
     in one folder)."""
     (tmp_path / "pages").mkdir(exist_ok=True)
@@ -406,13 +406,13 @@ def cards_collection(*cues: tuple[int, str]) -> dict:
 
 
 # --------------------------------------------------------------------------
-# Saved data and a faked YouTube for --json write and --json refresh
+# Saved data and a faked YouTube for --json fill and --json refresh
 # (test_update.py, test_unavailable.py)
 # --------------------------------------------------------------------------
 
 @pytest.fixture
 def saved(tmp_path, info):
-    """Saved data in the output folder (as --json write leaves them), with a
+    """Saved data in the output folder (as --json fill leaves them), with a
     refused Polish translation and German that YouTube does not offer."""
     info[yt2html.CAPTION_KEY] = {"language": "en", "kind": "asr"}
     info[yt2html.TRANSLATIONS_KEY] = {"pl": "Polish", "fr": "French"}

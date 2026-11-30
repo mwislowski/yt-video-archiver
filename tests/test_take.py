@@ -24,12 +24,12 @@ def test_json_refresh_counts(saved, youtube):
 
 def test_json_write_counts_only_with_something_missing(saved, youtube, capsys):
     folder = str(saved.parent)
-    args = exhausted("TESTVIDEO01", "-o", folder, "--json", "write", "--transcript", "dual:pl")
+    args = exhausted("TESTVIDEO01", "-o", folder, "--json", "fill", "--transcript", "dual:pl")
     with pytest.raises(yt2html.TakeReached):    # the refused translation is asked again
         yt2html.archive("TESTVIDEO01", args)
     assert youtube["extracted"] == 0 and not list(saved.parent.glob("*.html"))
     # nothing missing: the page is made from the data, YouTube not asked, nothing counted
-    args = exhausted("TESTVIDEO01", "-o", folder, "--json", "write", "--transcript", "plain")
+    args = exhausted("TESTVIDEO01", "-o", folder, "--json", "fill", "--transcript", "plain")
     assert yt2html.archive("TESTVIDEO01", args)
     assert args.taken == {"OTHERVIDEO1"}
 
