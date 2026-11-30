@@ -74,7 +74,7 @@ def test_every_option_at_most_once(capsys, options, message):
 
 def test_once_leaves_nothing_behind():
     args = yt2html.parse_args(["URL", "--transcript", "timed", "--video", "720p", "-o", "out",
-                               "--olang", "pl", "--json", "fill"])
+                               "--olang", "pl", "--json", "add"])
     assert args.transcript == [("timed", None)] and args.output_dir == "out"
     assert yt2html.ONCE_GIVEN not in vars(args)
 
@@ -265,12 +265,14 @@ def test_load_json_takes_no_playlist_ids(capsys, tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize("options, message", [
-    (["--json", "keep", "--json", "fill"], "--json is given more than once\n"),
+    (["--json", "keep", "--json", "add"], "--json is given more than once\n"),
     (["--json"], "argument --json: expected one argument"),
-    (["--json", "update"], "'update' is not a parameter (use fill, refresh, keep, merge or show)"),
-    # the names before 0.15.0: a plain error, no pointer to the new ones (the user, 30.11.2026)
-    (["--json", "write"], "'write' is not a parameter (use fill, refresh, keep, merge or show)"),
-    (["--json", "load"], "'load' is not a parameter (use fill, refresh, keep, merge or show)"),
+    (["--json", "update"], "'update' is not a parameter (use add, refresh, keep, merge or show)"),
+    # the names before 0.15.0 and 0.15.1: a plain error, no pointer to the new ones
+    # (the user, 30.11.2026)
+    (["--json", "write"], "'write' is not a parameter (use add, refresh, keep, merge or show)"),
+    (["--json", "load"], "'load' is not a parameter (use add, refresh, keep, merge or show)"),
+    (["--json", "fill"], "'fill' is not a parameter (use add, refresh, keep, merge or show)"),
     (["--json", "merge", "--video"], "--json merge only merges SRT files into the saved data "
      "and makes no page, so it cannot be used with --video"),
     (["--json", "merge", "--page", "ovr", "--index", "list.txt"], "so it cannot be used with "
@@ -287,8 +289,8 @@ def test_load_json_takes_no_playlist_ids(capsys, tmp_path, monkeypatch):
     (["--json", "refresh", "--video-formats"], "cannot be used with --json refresh"),
     (["--json", "keep", "--page", "ovr"], "--page ovr downloads everything again from YouTube "
      "and --json keep uses the saved data; use one of them"),
-    (["--json", "fill", "--video-formats"], "--video-formats makes no page, so it cannot be "
-     "used with --json fill"),
+    (["--json", "add", "--video-formats"], "--video-formats makes no page, so it cannot be "
+     "used with --json add"),
     (["--json", "keep", "--video"], "--video needs YouTube, so it cannot be used with --json keep"),
 ])
 def test_one_json_option_at_a_time(capsys, options, message):

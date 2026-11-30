@@ -149,7 +149,7 @@ def test_in_the_browser(info, chromium, tmp_path):
 def test_ovr_needs_json_write_or_refresh(capsys, argv):
     with pytest.raises(SystemExit):
         yt2html.parse_args(["URL", "--transcript", "plain,ovr", *argv])
-    assert ("--transcript ovr downloads the saved transcript again, so it needs --json fill "
+    assert ("--transcript ovr downloads the saved transcript again, so it needs --json add "
             "or --json refresh") in capsys.readouterr().err
 
 
@@ -161,9 +161,9 @@ def test_own_versions_need_saved_data(capsys, spec, message):
     a version without --json is an error before anything is downloaded."""
     with pytest.raises(SystemExit):
         yt2html.parse_args(["URL", "--transcript", spec])
-    assert (f"{message}, kept only in saved data: add --json fill (or --json keep)"
+    assert (f"{message}, kept only in saved data: use --json add (or --json keep)"
             in capsys.readouterr().err)
-    for json_parameter in ("fill", "refresh", "keep"):
+    for json_parameter in ("add", "refresh", "keep"):
         yt2html.parse_args(["URL", "--transcript", spec, "--json", json_parameter])
 
 
@@ -176,7 +176,7 @@ def test_an_own_version_the_data_lack_is_not_available(info):
 
 
 def test_page_ovr_with_an_own_version_makes_the_page(capsys, saved, youtube, monkeypatch, info):
-    """--page ovr --json fill replaces the data with what YouTube has (the
+    """--page ovr --json add replaces the data with what YouTube has (the
     own translation is lost, as the console says): the page follows the new
     data instead of failing after they were saved."""
     data = json.loads(saved.read_text("utf-8"))
@@ -187,7 +187,7 @@ def test_page_ovr_with_an_own_version_makes_the_page(capsys, saved, youtube, mon
     saved.write_text(json.dumps(data), encoding="utf-8")
     monkeypatch.setattr(yt2html, "fetch_info", lambda source, args: json.loads(json.dumps(info)))
     code = yt2html.main(["TESTVIDEO01", "-o", str(saved.parent), "--page", "ovr",
-                         "--json", "fill", "--transcript", "plain,dual:de.own"])
+                         "--json", "add", "--transcript", "plain,dual:de.own"])
     out = capsys.readouterr().out
     assert code == 0 and "(lost: own translation de)" in out and "FAILED" not in out
     page = next(saved.parent.glob("*.html")).read_text("utf-8")
@@ -206,7 +206,7 @@ def test_json_load_with_an_own_version_where_youtube_refused(capsys, saved):
 
 
 def test_ovr_is_not_a_version():
-    args = yt2html.parse_args(["URL", "--transcript", "timed,ovr", "--json", "fill"])
+    args = yt2html.parse_args(["URL", "--transcript", "timed,ovr", "--json", "add"])
     assert args.transcript == [("timed", None)] and args.transcript_ovr
     assert not yt2html.parse_args(["URL", "--transcript"]).transcript_ovr
 
@@ -225,7 +225,7 @@ def test_ovr_downloads_the_transcript_again_and_keeps_own_translations_that_fit(
                                         "own": {"file": "x.it.own.srt", "date": "2026-11-01"}}
     transcript["cues"][0]["text"] = "an old line"
     saved.write_text(json.dumps(data), encoding="utf-8")
-    code = yt2html.main(["TESTVIDEO01", "-o", str(saved.parent), "--json", "fill",
+    code = yt2html.main(["TESTVIDEO01", "-o", str(saved.parent), "--json", "add",
                          "--transcript", "plain,dual:de,dual:pl,ovr"])
     out = capsys.readouterr().out
     assert code == 0
@@ -266,7 +266,7 @@ def test_ovr_without_captions_now_keeps_the_saved_transcript(capsys, saved, yout
     own translations and corrections included, was gone without a word)."""
     before = with_own_work(saved)
     monkeypatch.setattr(yt2html, "choose_caption_track", lambda info: None)
-    code = yt2html.main(["TESTVIDEO01", "-o", str(saved.parent), "--json", "fill",
+    code = yt2html.main(["TESTVIDEO01", "-o", str(saved.parent), "--json", "add",
                          "--transcript", "plain,dual:de,ovr", *olang])
     out = capsys.readouterr().out
     assert code == 0
@@ -290,7 +290,7 @@ def test_ovr_with_another_olang_without_captions_drops_it_and_names_all(capsys, 
     data[yt2html.TRANSCRIPT_KEY]["tracks"] = transcript_tracks
     saved.write_text(json.dumps(data), encoding="utf-8")
     monkeypatch.setattr(yt2html, "choose_caption_track", lambda info: None)
-    code = yt2html.main(["TESTVIDEO01", "-o", str(saved.parent), "--json", "fill",
+    code = yt2html.main(["TESTVIDEO01", "-o", str(saved.parent), "--json", "add",
                          "--transcript", "plain,ovr", "--olang", "de"])
     out = capsys.readouterr().out
     assert code == 0
@@ -311,7 +311,7 @@ def test_ovr_keeps_an_asked_youtube_translation_that_did_not_come(capsys, saved,
     it was refused); not counted as added."""
     before = json.loads(saved.read_text("utf-8"))[yt2html.TRANSCRIPT_KEY]["translations"]["fr"]
     youtube["fail_translations"] = 1
-    code = yt2html.main(["TESTVIDEO01", "-o", str(saved.parent), "--json", "fill",
+    code = yt2html.main(["TESTVIDEO01", "-o", str(saved.parent), "--json", "add",
                          "--transcript", "plain,dual:fr,ovr"])
     out = capsys.readouterr().out
     assert code == 0
@@ -331,7 +331,7 @@ def test_ovr_takes_a_youtube_translation_that_came_now(capsys, saved, youtube):
     for cue in data[yt2html.TRANSCRIPT_KEY]["translations"]["fr"]["cues"]:
         cue["text"] = "an old line"
     saved.write_text(json.dumps(data), encoding="utf-8")
-    assert yt2html.main(["TESTVIDEO01", "-o", str(saved.parent), "--json", "fill",
+    assert yt2html.main(["TESTVIDEO01", "-o", str(saved.parent), "--json", "add",
                          "--transcript", "plain,dual:fr,ovr"]) == 0
     assert "did not come now" not in capsys.readouterr().out
     french = json.loads(saved.read_text("utf-8"))[yt2html.TRANSCRIPT_KEY]["translations"]["fr"]
@@ -344,7 +344,7 @@ def test_ovr_drops_a_saved_youtube_translation_that_no_longer_fits(capsys, saved
     french["cues"] = french["cues"][:1]                      # made from other captions
     saved.write_text(json.dumps(data), encoding="utf-8")
     youtube["fail_translations"] = 1
-    assert yt2html.main(["TESTVIDEO01", "-o", str(saved.parent), "--json", "fill",
+    assert yt2html.main(["TESTVIDEO01", "-o", str(saved.parent), "--json", "add",
                          "--transcript", "plain,dual:fr,ovr"]) == 0
     out = capsys.readouterr().out
     assert ("YouTube's translation into 'fr' did not come now, and the saved one is dropped: "
@@ -357,7 +357,7 @@ def test_ovr_drops_a_saved_youtube_translation_that_no_longer_fits(capsys, saved
 def test_ovr_drops_youtube_translations_not_asked_for(capsys, saved, youtube):
     """plain,ovr: the saved fr is not asked for, so it goes (the user's
     decision 25.11.2026: ovr overwrites; one's own work is what stays)."""
-    assert yt2html.main(["TESTVIDEO01", "-o", str(saved.parent), "--json", "fill",
+    assert yt2html.main(["TESTVIDEO01", "-o", str(saved.parent), "--json", "add",
                          "--transcript", "plain,ovr"]) == 0
     transcript = json.loads(saved.read_text("utf-8"))[yt2html.TRANSCRIPT_KEY]
     assert "fr" not in (transcript.get("translations") or {})
@@ -454,10 +454,10 @@ def test_olang_on_the_page(info):
 def test_olang_with_saved_data(capsys, saved, youtube):
     # recorded, also when the page is there and nothing else is missing; a
     # transcript in another language stays, with a warning
-    assert yt2html.main(["TESTVIDEO01", "-o", str(saved.parent), "--json", "fill",
+    assert yt2html.main(["TESTVIDEO01", "-o", str(saved.parent), "--json", "add",
                          "--transcript"]) == 0
     capsys.readouterr()
-    code = yt2html.main(["TESTVIDEO01", "-o", str(saved.parent), "--json", "fill",
+    code = yt2html.main(["TESTVIDEO01", "-o", str(saved.parent), "--json", "add",
                          "--olang", "pl", "--transcript"])
     out = capsys.readouterr().out
     data = json.loads(saved.read_text("utf-8"))
@@ -466,7 +466,7 @@ def test_olang_with_saved_data(capsys, saved, youtube):
     assert ("  Warning: the saved transcript is in 'en', not in 'pl' (--olang); --transcript ovr "
             "downloads it again in 'pl'.") in out
     # the same again: nothing new, the page stays
-    code = yt2html.main(["TESTVIDEO01", "-o", str(saved.parent), "--json", "fill",
+    code = yt2html.main(["TESTVIDEO01", "-o", str(saved.parent), "--json", "add",
                          "--olang", "pl", "--transcript"])
     assert code == 0 and "the page stays as it is" in capsys.readouterr().out
 
@@ -553,17 +553,17 @@ def test_srt_with_the_page_from_saved_data(capsys, tmp_path, info):
 def test_srt_and_a_page_that_is_there(capsys, saved, youtube):
     # without saved data the page is skipped, and its SRT files with it (said so)
     folder = saved.parent
-    assert yt2html.main(["TESTVIDEO01", "-o", str(folder), "--json", "fill", "--transcript"]) == 0
+    assert yt2html.main(["TESTVIDEO01", "-o", str(folder), "--json", "add", "--transcript"]) == 0
     capsys.readouterr()
     assert yt2html.main(["TESTVIDEO01", "-o", str(folder), "--transcript", "srt"]) == 0
-    assert ("; SRT files are made with the page (--page ovr, or --json fill with saved data)"
+    assert ("; SRT files are made with the page (--page ovr, or --json add with saved data)"
             in capsys.readouterr().out)
     assert not list(folder.glob("*.srt"))
     # with saved data and nothing else missing: a missing SRT file is something missing
-    assert yt2html.main(["TESTVIDEO01", "-o", str(folder), "--json", "fill",
+    assert yt2html.main(["TESTVIDEO01", "-o", str(folder), "--json", "add",
                          "--transcript", "srt"]) == 0
     assert "Saved subtitles:" in capsys.readouterr().out and list(folder.glob("*.srt"))
-    assert yt2html.main(["TESTVIDEO01", "-o", str(folder), "--json", "fill",
+    assert yt2html.main(["TESTVIDEO01", "-o", str(folder), "--json", "add",
                          "--transcript", "srt"]) == 0
     assert "the page stays as it is" in capsys.readouterr().out
 
@@ -677,7 +677,7 @@ def test_json_write_asks_for_the_translation_again_and_keeps_the_fallback(saved)
     transcript.get("translations", {}).pop("pl", None)
     data[yt2html.NOT_SAVED_KEY] = {"transcript pl": {"reason": "refused", "again": True}}
     data["subtitles"] = {"pl": caption_formats("Polish", PL_TT)}
-    args = yt2html.parse_args(["TESTVIDEO01", "--json", "fill", "--transcript", "timed:pl"])
+    args = yt2html.parse_args(["TESTVIDEO01", "--json", "add", "--transcript", "timed:pl"])
     # both missing: the translation, and the subtitles if it does not come
     assert yt2html.missing_for_update(data, args) == (False, ["pl|pl.author"])
     # the subtitles there: only the translation again (the page then takes it)
@@ -740,11 +740,11 @@ def test_json_write_adds_subtitles_of_their_own(capsys, saved, youtube):
     data = json.loads(saved.read_text("utf-8"))
     data["subtitles"] = {"pl": caption_formats("Polish", PL_TT)}
     saved.write_text(json.dumps(data), encoding="utf-8")
-    args = yt2html.parse_args(["TESTVIDEO01", "--json", "fill", "--transcript",
+    args = yt2html.parse_args(["TESTVIDEO01", "--json", "add", "--transcript",
                                "timed:pl.author"])
     assert yt2html.missing_for_update(data, args) == (False, ["pl.author"])
     # YouTube's data now lack them: noted, not asked for again
-    assert yt2html.main(["TESTVIDEO01", "-o", str(saved.parent), "--json", "fill",
+    assert yt2html.main(["TESTVIDEO01", "-o", str(saved.parent), "--json", "add",
                          "--transcript", "timed:pl.author"]) == 0
     after = json.loads(saved.read_text("utf-8"))[yt2html.NOT_SAVED_KEY]
     assert after["transcript pl.author"]["reason"] == "YouTube has no subtitles by the author in 'pl'"

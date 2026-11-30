@@ -95,7 +95,7 @@ def test_playlist_context_is_the_playlist_used(tmp_path, monkeypatch, info):
                                                                   "entries": entries})
     monkeypatch.setattr(yt2html, "fetch_info",
                         lambda source, args: {**info, "id": yt2html.video_id_from_url(source)})
-    assert yt2html.main([playlist, "-o", str(tmp_path), "--json", "fill"]) == 0
+    assert yt2html.main([playlist, "-o", str(tmp_path), "--json", "add"]) == 0
     saved = json.loads(next(tmp_path.glob("*TESTVIDEO02*.info.json")).read_text("utf-8"))
     assert saved[yt2html.PLAYLIST_KEY] == {"id": "PLtest1234567890", "title": "Test playlist",
                                            "position": 2, "count": 3}
@@ -1257,10 +1257,10 @@ def test_video_formats_option_prints_and_makes_no_page(capsys, tmp_path, info):
 
 def test_video_formats_option_excludes_page_options(capsys):
     with pytest.raises(SystemExit):
-        yt2html.main(["u", "--video-formats", "--page", "theme:dark,cards:no", "--json", "fill"])
-    assert ("--video-formats makes no page, so it cannot be used with --page, --json fill"
+        yt2html.main(["u", "--video-formats", "--page", "theme:dark,cards:no", "--json", "add"])
+    assert ("--video-formats makes no page, so it cannot be used with --page, --json add"
             in capsys.readouterr().err)
-    for option in (["--page", "ovr"], ["--index", "a.txt"], ["--index-only", "a.txt"], ["--json", "fill"],
+    for option in (["--page", "ovr"], ["--index", "a.txt"], ["--index-only", "a.txt"], ["--json", "add"],
                    ["--page"], ["--page", "comments:5"], ["--transcript", "timed"]):
         with pytest.raises(SystemExit):
             yt2html.parse_args(["u", "--video-formats", *option])

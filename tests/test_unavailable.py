@@ -110,7 +110,7 @@ class ShellYDL(FakeYDL):
 
 def test_the_first_download_fails_and_writes_nothing(capsys, tmp_path, monkeypatch):
     monkeypatch.setattr(yt2html.yt_dlp, "YoutubeDL", ShellYDL)
-    code, out = run(capsys, "fwjg1F_zdCk", "-o", str(tmp_path), "--json", "fill")
+    code, out = run(capsys, "fwjg1F_zdCk", "-o", str(tmp_path), "--json", "add")
     assert code == 1
     assert f"FAILED: fwjg1F_zdCk: {TERMINATED}" in out
     assert not list(tmp_path.iterdir())

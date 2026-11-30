@@ -182,7 +182,7 @@ def test_an_address_with_an_ip_address_is_left_out_wherever_it_is(capsys):
 
 def test_json_write_writes_old_data_anew(capsys, saved, youtube):
     """Transitional (YT2HTML.local.md 5.4): data of 0.13.1 and before
-    are written anew by --json fill, without asking YouTube, and the page with
+    are written anew by --json add, without asking YouTube, and the page with
     them (it keeps the mark of its data)."""
     data = youtube_data(json.loads(saved.read_text("utf-8")))
     saved.write_text(json.dumps(data), encoding="utf-8")
@@ -190,7 +190,7 @@ def test_json_write_writes_old_data_anew(capsys, saved, youtube):
     assert yt2html.main([str(saved), "-o", folder, "--json", "keep"]) == 0
     page = next(saved.parent.glob("*.html"))
     capsys.readouterr()
-    assert yt2html.main(["TESTVIDEO01", "-o", folder, "--json", "fill"]) == 0
+    assert yt2html.main(["TESTVIDEO01", "-o", folder, "--json", "add"]) == 0
     out = capsys.readouterr().out
     assert youtube["extracted"] == 0
     assert ("Saved data of an older form: written anew without the download addresses and the "
@@ -200,7 +200,7 @@ def test_json_write_writes_old_data_anew(capsys, saved, youtube):
     assert yt2html.UPDATES_KEY not in json.loads(text)        # no run of its own in the history
     assert yt2html.made_from(page, yt2html.data_mark(saved.read_bytes()))
     # once written anew, nothing is missing
-    assert yt2html.main(["TESTVIDEO01", "-o", folder, "--json", "fill"]) == 0
+    assert yt2html.main(["TESTVIDEO01", "-o", folder, "--json", "add"]) == 0
     assert "Nothing missing in the saved data" in capsys.readouterr().out
 
 

@@ -4,6 +4,12 @@ All notable changes to this project. Versions before 1.0: the third number for f
 
 ## [Unreleased]
 
+## [0.15.1] - 2026-11-30
+
+### Changed
+
+- **`--json fill` is now `--json add`:** it adds to the saved data what the options ask for and they lack, and for a new video all of it, so the name says what it does in both cases ("fill" says to fill something up). `fill` is an error, like `write` and `load`. Nothing else changes.
+
 ## [0.15.0] - 2026-11-30
 
 ### Changed
@@ -442,7 +448,8 @@ First release.
 - Themes with `--theme`: `auto` (follows the device), `dark`, `light`.
 - `--save-json` and `--from-json` to keep the data and rebuild pages without downloading.
 
-[Unreleased]: https://github.com/mwislowski/yt-video-archiver/compare/v0.15.0...HEAD
+[Unreleased]: https://github.com/mwislowski/yt-video-archiver/compare/v0.15.1...HEAD
+[0.15.1]: https://github.com/mwislowski/yt-video-archiver/compare/v0.15.0...v0.15.1
 [0.15.0]: https://github.com/mwislowski/yt-video-archiver/compare/v0.14.1...v0.15.0
 [0.14.1]: https://github.com/mwislowski/yt-video-archiver/compare/v0.14.0...v0.14.1
 [0.14.0]: https://github.com/mwislowski/yt-video-archiver/compare/v0.13.5...v0.14.0

@@ -990,7 +990,7 @@ def test_the_index_theme_comes_from_the_list_and_the_pages_theme_from_page(tmp_p
 
 def test_videos_of_a_playlist_know_their_playlist(tmp_path, youtube):
     listing = write_list(tmp_path, f"{PLAYLIST_ID}\n")
-    yt2html.main(["--index", listing, "-o", str(tmp_path), "--json", "fill"])
+    yt2html.main(["--index", listing, "-o", str(tmp_path), "--json", "add"])
     saved = json.loads(next(tmp_path.glob("*TESTVIDEO02*.info.json")).read_text("utf-8"))
     assert saved[yt2html.PLAYLIST_KEY] == {"id": PLAYLIST_ID, "title": "Test playlist",
                                            "position": 2, "count": 2}
@@ -1147,7 +1147,7 @@ def test_a_bad_list_stops_before_anything_is_downloaded(tmp_path, youtube, capsy
 
 def test_index_works_with_the_json_options(tmp_path, youtube):
     listing = write_list(tmp_path, "TESTVIDEO01\n")
-    for parameter in ("fill", "refresh", "keep"):
+    for parameter in ("add", "refresh", "keep"):
         assert yt2html.parse_args(["--index", listing, "--json", parameter]).list.children
 
 

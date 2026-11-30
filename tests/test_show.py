@@ -105,7 +105,7 @@ def test_the_block(capsys, tmp_path, info):
         f"  Next to it: page, mp4 (described), 3 SRTs: Title [{ID}] old.srt, "
         "en (auto-generated), pl (own)",
         f"              missing: Title [{ID}].es.dubbed.m4a",
-        f"  (to try again: yt2html {ID} --json fill --transcript plain,dual:fr)"]
+        f"  (to try again: yt2html {ID} --json add --transcript plain,dual:fr)"]
 
 
 def test_a_plain_block_and_what_is_not_there(capsys, tmp_path, saved, info):
@@ -225,7 +225,7 @@ def test_other_states(capsys, tmp_path, saved):
             "                                  turned off on YouTube since 26.11.2026\n") in out
     assert ("              transcript pt.author  not saved: YouTube refused (HTTP 429), "
             "26.11.2026\n") in out
-    assert f"(to try again: yt2html {ID} --json fill --transcript plain,plain:pt.author)" in out
+    assert f"(to try again: yt2html {ID} --json add --transcript plain,plain:pt.author)" in out
     # comments turned on again; a video file of another size than the data say
     data[yt2html.COMMENTS_CLOSED_KEY] = [{"from": "2026-11-26", "until": "2026-11-27"}]
     data[yt2html.VIDEO_KEY] = {"video": {"file": f"Title [{ID}].mp4", "size": 9,
@@ -258,7 +258,7 @@ def test_data_of_0_12_3_are_shown_in_today_s_form(capsys, tmp_path, saved):
     assert code == 0 and saved.read_bytes() == before
     assert ("              transcript fr       not saved: YouTube refused to send it (HTTP 429), "
             "14.11.2026\n") in out
-    assert f"(to try again: yt2html {ID} --json fill --transcript plain,dual:fr)" in out
+    assert f"(to try again: yt2html {ID} --json add --transcript plain,dual:fr)" in out
 
 
 def test_the_hint_asks_for_youtube_s_translation_beside_an_own_one(capsys, tmp_path, saved,
@@ -275,7 +275,7 @@ def test_the_hint_asks_for_youtube_s_translation_beside_an_own_one(capsys, tmp_p
                           "again": True}}
     saved.write_text(json.dumps(data), encoding="utf-8")
     code, out = run(capsys, ID, "-o", str(tmp_path), "--json", "show")
-    hint = f"yt2html {ID} --json fill --transcript plain,dual:fr.translated"
+    hint = f"yt2html {ID} --json add --transcript plain,dual:fr.translated"
     assert f"(to try again: {hint})" in out
     code, out = run(capsys, *hint.split()[1:], "-o", str(tmp_path))
     assert code == 0
@@ -317,7 +317,7 @@ def test_not_saved_audio_with_its_own_hint(capsys, tmp_path, saved):
     assert "              extra audio de      not saved: no connection, 26.11.2026\n" in out
     assert ("              extra audio fr      not saved: YouTube offers no such audio track\n"
             "                                  (not asked for again)\n") in out
-    assert f"(to try again: yt2html {ID} --json fill --video audio:de)" in out
+    assert f"(to try again: yt2html {ID} --json add --video audio:de)" in out
     assert "--transcript plain,dual:de" not in out and "audio:fr" not in out
 
 
@@ -335,13 +335,13 @@ def test_the_levels_of_show():
                          ("show:standard", "standard"), ("show: full ", "full")):
         args = yt2html.parse_args([ID, "--json", value])
         assert (args.json, args.show_json, args.show_level) == ("show", True, level)
-    assert yt2html.parse_args([ID, "--json", "fill"]).show_level == "standard"
+    assert yt2html.parse_args([ID, "--json", "add"]).show_level == "standard"
 
 
 @pytest.mark.parametrize("value, message", [
     ("show:short", "'show:short': show takes brief, standard (the default) or full after the colon"),
     ("show:", "'show:': show takes brief"),
-    ("fill:full", "'fill:full' is not a parameter"),
+    ("add:full", "'add:full' is not a parameter"),
 ])
 def test_a_level_it_does_not_know(capsys, value, message):
     with pytest.raises(SystemExit):

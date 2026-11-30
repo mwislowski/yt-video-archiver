@@ -1,4 +1,4 @@
-"""--json fill: what the options ask for and the saved data lack, added to them."""
+"""--json add: what the options ask for and the saved data lack, added to them."""
 
 import datetime as dt
 import json
@@ -28,7 +28,7 @@ def row(html, name):
 
 def test_a_refused_translation_is_added(capsys, saved, youtube):
     before = json.loads(saved.read_text("utf-8"))
-    code, out = run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "fill",
+    code, out = run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "add",
                     "--transcript", "dual:pl,dual:de,dual:fr,dual:it")
     assert code == 0 and youtube["extracted"] == 1
     assert "Fetching the video's data (no comments) for what is missing..." in out
@@ -59,7 +59,7 @@ def test_a_refused_translation_is_added(capsys, saved, youtube):
     assert "Snapshot 05.11.2026" in html and 'class="transcript bilingual"' in html
     assert row(html, "Page built").endswith(f"from the saved data, with yt2html {yt2html.__version__}")
     # the same again: all there now, YouTube is not asked
-    code, out = run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "fill",
+    code, out = run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "add",
                     "--transcript", "dual:pl,dual:fr")
     assert code == 0 and youtube["extracted"] == 1
     assert ("Nothing missing in the saved data; the page stays as it is: " in out
@@ -68,10 +68,10 @@ def test_a_refused_translation_is_added(capsys, saved, youtube):
 
 def test_refused_again(capsys, saved, youtube):
     youtube["fail_translations"] = 1
-    code, out = run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "fill",
+    code, out = run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "add",
                     "--transcript", "dual:pl")
     assert code == 0                    # decision C: the page counts as finished
-    assert "to add the translation later: --json fill (keeps the comments)" in out
+    assert "to add the translation later: --json add (keeps the comments)" in out
     data = json.loads(saved.read_text("utf-8"))
     assert data[yt2html.NOT_SAVED_KEY]["transcript pl"]["date"] == dt.date.today().isoformat()
     assert yt2html.UPDATES_KEY not in data                      # nothing added
@@ -83,14 +83,14 @@ def test_refused_again(capsys, saved, youtube):
 
 def test_nothing_missing_asks_youtube_nothing(capsys, saved, youtube):
     # data without a page: the page from the data, YouTube not asked
-    code, out = run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "fill",
+    code, out = run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "add",
                     "--transcript", "timed")
     assert code == 0 and youtube["extracted"] == 0, out
     assert page(saved.parent).exists() and "Saved page: " in out
     assert yt2html.UPDATES_KEY not in json.loads(saved.read_text("utf-8"))
     # data and page: nothing missing, both stay as they are
     data, html = saved.stat().st_mtime_ns, page(saved.parent).stat().st_mtime_ns
-    code, out = run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "fill",
+    code, out = run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "add",
                     "--transcript", "plain,timed", "--page", "theme:dark")
     assert code == 0 and youtube["extracted"] == 0
     assert "Nothing missing in the saved data; the page stays as it is: " in out
@@ -102,7 +102,7 @@ def test_the_whole_transcript_when_the_data_have_none(capsys, saved, youtube):
     data = json.loads(saved.read_text("utf-8"))
     del data[yt2html.TRANSCRIPT_KEY]
     saved.write_text(json.dumps(data), encoding="utf-8")
-    code, _ = run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "fill",
+    code, _ = run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "add",
                   "--transcript", "plain,dual:pl")
     data = json.loads(saved.read_text("utf-8"))
     assert code == 0 and data[yt2html.TRANSCRIPT_KEY]["cues"]
@@ -117,7 +117,7 @@ def test_the_whole_transcript_when_the_data_have_none(capsys, saved, youtube):
                                                       "again": False}}
         saved.write_text(json.dumps(data), encoding="utf-8")
         before = saved.read_bytes()
-        code, out = run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "fill",
+        code, out = run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "add",
                         "--transcript")
         assert code == 0 and youtube["extracted"] == 1 and saved.read_bytes() == before
         assert ("No transcript in the saved data (the video has no captions); not asked for "
@@ -125,7 +125,7 @@ def test_the_whole_transcript_when_the_data_have_none(capsys, saved, youtube):
     # a note to ask again: asked again
     data.pop(yt2html.TRANSCRIPT_KEY)
     data[yt2html.NOT_SAVED_KEY]["transcript"]["again"] = True
-    args = yt2html.parse_args(["TESTVIDEO01", "--json", "fill", "--transcript"])
+    args = yt2html.parse_args(["TESTVIDEO01", "--json", "add", "--transcript"])
     assert yt2html.missing_for_update(data, args) == (True, [])
 
 
@@ -134,7 +134,7 @@ def test_a_video_without_captions_now(capsys, saved, youtube, monkeypatch):
     del data[yt2html.TRANSCRIPT_KEY]
     saved.write_text(json.dumps(data), encoding="utf-8")
     monkeypatch.setattr(yt2html, "choose_caption_track", lambda info: None)
-    assert run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "fill",
+    assert run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "add",
                "--transcript")[0] == 0
     data = json.loads(saved.read_text("utf-8"))
     assert yt2html.TRANSCRIPT_KEY not in data and yt2html.UPDATES_KEY not in data   # its note says
@@ -145,7 +145,7 @@ def test_a_video_without_captions_now(capsys, saved, youtube, monkeypatch):
 def test_the_transcripts_track_gone(capsys, saved, youtube, monkeypatch):
     monkeypatch.setattr(yt2html, "choose_caption_track",
                         lambda info: ("manual", "en", caption_formats("English")))
-    code, out = run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "fill",
+    code, out = run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "add",
                     "--transcript", "dual:pl,dual:it")
     assert code == 0
     reason = "the transcript's captions (English) are not in YouTube's data now"
@@ -156,7 +156,7 @@ def test_the_transcripts_track_gone(capsys, saved, youtube, monkeypatch):
 
 
 def test_the_page_shows_fewer_comments_the_data_keep_all(capsys, saved, youtube):
-    code, _ = run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "fill",
+    code, _ = run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "add",
                   "--transcript", "dual:pl", "--page", "comments:2")
     assert code == 0
     assert len(json.loads(saved.read_text("utf-8"))["comments"]) == 7
@@ -169,7 +169,7 @@ def test_interrupted_comments_in_the_data_do_not_stop_the_run(capsys, saved, you
     data = json.loads(saved.read_text("utf-8"))
     data["comment_count"] = None      # how yt-dlp leaves data after Ctrl+C
     saved.write_text(json.dumps(data), encoding="utf-8")
-    code, out = run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "fill",
+    code, out = run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "add",
                     "--transcript")
     assert code == 0 and "Ctrl+C" not in out      # the saved comments are what they are
 
@@ -178,16 +178,16 @@ def test_a_data_file_is_updated_under_its_name(capsys, saved, youtube, tmp_path)
     renamed = saved.with_name("Old name [TESTVIDEO01].info.json")
     saved.rename(renamed)
     code, out = run(capsys, str(saved.parent / "*.info.json"), "-o", str(saved.parent),
-                    "--json", "fill", "--transcript", "dual:pl")
+                    "--json", "add", "--transcript", "dual:pl")
     assert code == 0 and f"Updated metadata: {renamed}" in out
     assert "translation" in json.loads(renamed.read_text("utf-8"))[yt2html.UPDATES_KEY][0]["added"][0]
     assert page(saved.parent).exists() and list(saved.parent.glob("*.info.json")) == [renamed]
     # a name that leads nowhere fails that source
     code, out = run(capsys, str(saved.parent / "none.info.json"), "-o", str(saved.parent),
-                    "--json", "fill")
+                    "--json", "add")
     assert code == 1 and "no such file: " in out
     code, out = run(capsys, str(saved.parent / "*.nothing.json"), "-o", str(saved.parent),
-                    "--json", "fill")
+                    "--json", "add")
     assert code == 1 and "no file matches " in out
 
 
@@ -196,7 +196,7 @@ def test_files_outside_the_output_folder_are_an_error(capsys, saved, tmp_path):
     before anything is read or written; a bare name is taken in the folder."""
     elsewhere = tmp_path / "data"
     elsewhere.mkdir()
-    for argv in ([str(elsewhere / "x [TESTVIDEO01].info.json"), "--json", "fill"],
+    for argv in ([str(elsewhere / "x [TESTVIDEO01].info.json"), "--json", "add"],
                  [str(elsewhere / "*.info.json"), "--json", "keep"],
                  [str(elsewhere / "Title [TESTVIDEO01].html")],
                  [str(elsewhere / "Title [TESTVIDEO01].pl.own.srt"), "--json", "merge"]):
@@ -216,9 +216,9 @@ def test_files_outside_the_output_folder_are_an_error(capsys, saved, tmp_path):
 
 def test_without_saved_data(capsys, tmp_path, youtube, info, monkeypatch):
     out_dir = tmp_path / "out"
-    # no data, no page: everything downloaded and saved, as with --json fill
+    # no data, no page: everything downloaded and saved, as with --json add
     monkeypatch.setattr(yt2html, "fetch_info", lambda s, a: json.loads(json.dumps(info)))
-    code, out = run(capsys, URL, "-o", str(out_dir), "--json", "fill")
+    code, out = run(capsys, URL, "-o", str(out_dir), "--json", "add")
     assert code == 0, out
     assert f"No saved data for {URL}: downloading everything." in out
     data = page(out_dir).with_suffix(".info.json")
@@ -226,16 +226,16 @@ def test_without_saved_data(capsys, tmp_path, youtube, info, monkeypatch):
     # a page without data: skipped, nothing replaced (no --overwrite hidden in it)
     data.unlink()
     monkeypatch.setattr(yt2html, "fetch_info", lambda s, a: pytest.fail("no download"))
-    code, out = run(capsys, URL, "-o", str(out_dir), "--json", "fill")
+    code, out = run(capsys, URL, "-o", str(out_dir), "--json", "add")
     assert code == 0
     assert ("Skipped (page exists, no saved data to add to): " in out
-            and "Use --page ovr --json fill to download everything again with the data."
+            and "Use --page ovr --json add to download everything again with the data."
             in out)
     # also when only the fetched data show the id (an address without it)
     monkeypatch.setattr(yt2html, "video_id_from_url", lambda url: None)
     monkeypatch.setattr(yt2html, "fetch_info", lambda s, a: json.loads(json.dumps(info)))
     before = page(out_dir).stat().st_mtime_ns
-    code, out = run(capsys, "https://example.com/v", "-o", str(out_dir), "--json", "fill")
+    code, out = run(capsys, "https://example.com/v", "-o", str(out_dir), "--json", "add")
     assert code == 0 and "Skipped (page exists): " in out
     assert page(out_dir).stat().st_mtime_ns == before
 
@@ -244,7 +244,7 @@ def test_update_with_a_list_file(capsys, saved, youtube, tmp_path):
     # the saved data are found by the video's id in the output folder
     (tmp_path / "list.txt").write_text("TESTVIDEO01\n", encoding="utf-8")
     code, out = run(capsys, "--index", str(tmp_path / "list.txt"), "-o", str(saved.parent),
-                    "--json", "fill", "--transcript", "dual:pl")
+                    "--json", "add", "--transcript", "dual:pl")
     assert code == 0 and f"Reading {saved}" in out
     assert yt2html.UPDATES_KEY in json.loads(saved.read_text("utf-8"))
     assert (saved.parent / "list.html").is_file()
@@ -546,7 +546,7 @@ def test_saved_data_survive_an_interrupted_save(capsys, saved, youtube, monkeypa
     def interrupted(source, target):
         raise KeyboardInterrupt
     monkeypatch.setattr(yt2html.os, "replace", interrupted)
-    assert yt2html.main(["TESTVIDEO01", "-o", str(saved.parent), "--json", "fill",
+    assert yt2html.main(["TESTVIDEO01", "-o", str(saved.parent), "--json", "add",
                          "--transcript", "dual:pl"]) == 130  # as after Ctrl+C
     assert saved.read_bytes() == before                       # the old data, whole
 
@@ -562,7 +562,7 @@ def test_refresh_interrupted_does_not_advise_overwrite(capsys, saved, youtube, m
 def test_the_same_video_twice_in_a_list_is_updated_once(capsys, saved, youtube, tmp_path):
     listing = tmp_path / "mine.txt"
     listing.write_text(f"Title [TESTVIDEO01].html\n{URL}\n", encoding="utf-8")
-    code, out = run(capsys, "--index", str(listing), "-o", str(saved.parent), "--json", "fill")
+    code, out = run(capsys, "--index", str(listing), "-o", str(saved.parent), "--json", "add")
     assert code == 0 and out.count(f"Reading {saved}") == 1
     index = (saved.parent / "mine.html").read_text("utf-8")
     assert index.count('<div class="row d0') == 2                 # but shown in both places
@@ -577,7 +577,7 @@ def test_a_failed_update_with_a_list_file(capsys, saved, youtube, tmp_path, monk
     saved.write_text(json.dumps(data), encoding="utf-8")
     listing = tmp_path / "mine.txt"
     listing.write_text("TESTVIDEO01\n", encoding="utf-8")
-    code, out = run(capsys, "--index", str(listing), "-o", str(saved.parent), "--json", "fill",
+    code, out = run(capsys, "--index", str(listing), "-o", str(saved.parent), "--json", "add",
                     "--transcript")
     index = (saved.parent / "mine.html").read_text("utf-8")
     # the reason is only in the console; the index shows what is in the folder
@@ -598,7 +598,7 @@ def test_the_whole_transcript_uses_the_saved_original(capsys, saved, youtube, mo
         seen.append((yt2html.transcript_language(info), info.get(yt2html.CAPTION_KEY)))
         return "auto", "en", caption_formats("English")
     monkeypatch.setattr(yt2html, "choose_caption_track", choose)
-    assert run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "fill",
+    assert run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "add",
                "--transcript")[0] == 0
     assert seen[0] == ("pl", {"language": "en", "kind": "asr"})
 
@@ -658,7 +658,7 @@ def test_json_write_saves_old_data_in_today_s_form(capsys, saved, youtube):
         "pl": {"reason": "refused", "refused": True, "date": "2026-11-05"},
         "de": {"reason": "not offered", "refused": False, "date": "2026-11-05"}}
     saved.write_text(json.dumps(data), encoding="utf-8")
-    code, out = run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "fill",
+    code, out = run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "add",
                     "--transcript", "dual:pl,dual:de")
     assert code == 0
     assert "No translation into 'de' in the saved data (not offered); not asked for again." in out
@@ -678,7 +678,7 @@ def test_ovr_drops_the_transcript_s_notes_and_keeps_the_others(capsys, saved, yo
     data = json.loads(saved.read_text("utf-8"))
     data[yt2html.NOT_SAVED_KEY]["audio de"] = {"reason": "no connection", "again": True}
     saved.write_text(json.dumps(data), encoding="utf-8")
-    code, _ = run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "fill",
+    code, _ = run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "add",
                   "--transcript", "plain,dual:it,ovr")
     assert code == 0
     gaps = json.loads(saved.read_text("utf-8"))[yt2html.NOT_SAVED_KEY]
@@ -687,7 +687,7 @@ def test_ovr_drops_the_transcript_s_notes_and_keeps_the_others(capsys, saved, yo
 
 
 def test_a_translation_that_comes_now_takes_its_note_away(capsys, saved, youtube):
-    code, _ = run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "fill",
+    code, _ = run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "add",
                   "--transcript", "dual:pl")
     assert code == 0
     data = json.loads(saved.read_text("utf-8"))
@@ -696,7 +696,7 @@ def test_a_translation_that_comes_now_takes_its_note_away(capsys, saved, youtube
     data[yt2html.NOT_SAVED_KEY]["transcript de"]["again"] = True
     data[yt2html.TRANSLATIONS_KEY]["de"] = "German"                 # offered now
     saved.write_text(json.dumps(data), encoding="utf-8")
-    assert run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "fill",
+    assert run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "add",
                "--transcript", "dual:de")[0] == 0
     data = json.loads(saved.read_text("utf-8"))
     assert "de" in translations(data) and yt2html.NOT_SAVED_KEY not in data
@@ -708,7 +708,7 @@ def test_only_the_transcript_s_notes_hold_back_its_versions(saved):
     data = json.loads(saved.read_text("utf-8"))
     data[yt2html.NOT_SAVED_KEY] = {"audio pl": {"reason": "no such track", "again": False}}
     data[yt2html.TRANSCRIPT_KEY]["translations"] = {}
-    args = yt2html.parse_args(["TESTVIDEO01", "--json", "fill", "--transcript", "dual:pl"])
+    args = yt2html.parse_args(["TESTVIDEO01", "--json", "add", "--transcript", "dual:pl"])
     assert yt2html.missing_for_update(data, args) == (False, ["pl"])
     assert yt2html.transcript_gaps(data) == {}
 
@@ -755,7 +755,7 @@ def mark_of(page_path):
 def test_an_interrupted_run_leaves_the_data_and_the_page_as_they_were(capsys, saved, youtube,
                                                                     monkeypatch):
     """Ctrl+C while the page's images were downloaded, after a translation
-    came: the data were saved without the page, and every later --json fill
+    came: the data were saved without the page, and every later --json add
     found nothing missing, so the page never showed it (review B1)."""
     assert run(capsys, str(saved), "-o", str(saved.parent), "--json", "keep",
                "--transcript", "plain")[0] == 0
@@ -766,12 +766,12 @@ def test_an_interrupted_run_leaves_the_data_and_the_page_as_they_were(capsys, sa
 
     fetch_images = yt2html.fetch_images
     monkeypatch.setattr(yt2html, "fetch_images", interrupted)
-    code, _ = run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "fill",
+    code, _ = run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "add",
                   "--transcript", "dual:pl")
     assert code == 130
     assert saved.read_bytes() == data and page(saved.parent).read_bytes() == html
     monkeypatch.setattr(yt2html, "fetch_images", fetch_images)
-    assert yt2html.main(["TESTVIDEO01", "-o", str(saved.parent), "--json", "fill",
+    assert yt2html.main(["TESTVIDEO01", "-o", str(saved.parent), "--json", "add",
                          "--transcript", "dual:pl"]) == 0
     assert 'class="transcript bilingual"' in page(saved.parent).read_text("utf-8")
 
@@ -780,12 +780,12 @@ def test_the_page_keeps_the_mark_of_its_data(capsys, saved, youtube):
     assert run(capsys, str(saved), "-o", str(saved.parent), "--json", "keep",
                "--transcript", "plain")[0] == 0
     assert mark_of(page(saved.parent)) == yt2html.data_mark(saved.read_bytes())
-    code, out = run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "fill",
+    code, out = run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "add",
                     "--transcript", "dual:pl")
     assert code == 0 and "translation pl" in saved.read_text("utf-8")
     assert mark_of(page(saved.parent)) == yt2html.data_mark(saved.read_bytes())
     # nothing missing, the page made from these data: nothing said
-    code, out = run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "fill",
+    code, out = run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "add",
                     "--transcript", "dual:pl")
     assert "Nothing missing" in out and "not made from these saved data" not in out
     # the data changed without the page (an edit, --json merge): said, the page left as it is
@@ -793,7 +793,7 @@ def test_the_page_keeps_the_mark_of_its_data(capsys, saved, youtube):
     data["title"] = "Edited by hand"
     saved.write_text(json.dumps(data), encoding="utf-8")
     html = page(saved.parent).read_bytes()
-    code, out = run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "fill",
+    code, out = run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "add",
                     "--transcript", "dual:pl")
     assert code == 0 and page(saved.parent).read_bytes() == html
     assert ("The page was not made from these saved data (after --json merge, an interrupted "
@@ -801,7 +801,7 @@ def test_the_page_keeps_the_mark_of_its_data(capsys, saved, youtube):
     # a page without the mark (made by 0.12.3 or before): counts as made from them
     page(saved.parent).write_text(html.decode("utf-8").replace("yt2html:data", "yt2html:x"),
                                   encoding="utf-8")
-    code, out = run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "fill",
+    code, out = run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "add",
                     "--transcript", "dual:pl")
     assert "not made from these saved data" not in out
 

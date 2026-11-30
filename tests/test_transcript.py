@@ -167,7 +167,7 @@ class TestFetching:
         out = capsys.readouterr().out
         assert ("No translation into 'pl': YouTube refused to send it (HTTP 429 Too Many "
                 "Requests).\n[yt2html]   The page is made without it and counts as finished; "
-                "to add the translation later: --json fill (keeps the comments) or "
+                "to add the translation later: --json add (keeps the comments) or "
                 "--page ovr. YouTube refuses auto-translated captions to downloads at times (HTTP 429); try again "
                 "later.") in out
 

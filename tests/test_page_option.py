@@ -92,9 +92,9 @@ def test_ovr_and_the_saved_data_are_opposites(capsys):
             yt2html.parse_args(["x.info.json", "--json", parameter, "--page", "ovr"])
         assert (f"--page ovr downloads everything again from YouTube and --json {parameter} "
                 "uses the saved data; use one of them") in capsys.readouterr().err
-    # with --json fill the fresh data replace the saved ones: fine
-    args = yt2html.parse_args(["URL", "--json", "fill", "--page", "ovr"])
-    assert args.overwrite and args.fill_json and not args.update_json
+    # with --json add the fresh data replace the saved ones: fine
+    args = yt2html.parse_args(["URL", "--json", "add", "--page", "ovr"])
+    assert args.overwrite and args.add_json and not args.update_json
 
 
 # The download -----------------------------------------------------------------------

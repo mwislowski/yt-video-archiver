@@ -47,7 +47,7 @@ from yt_dlp.cookies import SUPPORTED_BROWSERS, SUPPORTED_KEYRINGS
 from yt_dlp.utils import ISO639Utils
 
 # The program version; pyproject.toml reads it from here (single source).
-__version__ = "0.15.0"
+__version__ = "0.15.1"
 
 # --------------------------------------------------------------------------
 # Configuration
@@ -89,7 +89,7 @@ USER_AGENT = (
 YOUTUBE = "https://www.youtube.com"
 
 # --------------------------------------------------------------------------
-# Keys of yt2html's own data in the info dict (and in --json fill files),
+# Keys of yt2html's own data in the info dict (and in --json add files),
 # next to yt-dlp's fields
 # --------------------------------------------------------------------------
 
@@ -97,7 +97,7 @@ YOUTUBE = "https://www.youtube.com"
 ARCHIVED_KEY = "yt2html_archived"
 
 # Key under which the timestamp lists are stored in the info dict (and in a
-# --json fill file). Not a yt-dlp field.
+# --json add file). Not a yt-dlp field.
 MARKERS_KEY = "yt2html_marker_lists"
 
 # Key for extra description elements (e.g. the AI-generated video summary).
@@ -184,12 +184,12 @@ NOT_SAVED_KEY = "yt2html_not_saved"
 # notes 5.4, to be removed when no saved data have them).
 TRANSCRIPT_MISSING_KEY = "yt2html_transcript_missing"
 
-# What each run of --json fill and --json refresh did to the saved data:
+# What each run of --json add and --json refresh did to the saved data:
 # [{date, time, yt2html, added: [text] ("translation pl", "subtitles pl
 # (translated)"), refreshed: true for --json refresh, comments: {new, gone,
 # back} when the comments were refreshed, unavailable: true for a
 # --json refresh that found the video no longer on YouTube, replaced: the
-# day of the copy before for --page ovr --json fill, which carries the list
+# day of the copy before for --page ovr --json add, which carries the list
 # into the copy made again (carry_history())}]; the copy's date stays. The page names only the runs (Downloaded row); the rest is for the data.
 UPDATES_KEY = "yt2html_updates"
 
@@ -1866,7 +1866,7 @@ def add_tracks(ydl: yt_dlp.YoutubeDL, info: dict, transcript: dict, keys: list[s
     """Subtitles of their own in other languages ("pl.author", "pl.auto-generated"),
     added to the transcript's "tracks"; what does not come is noted in `gaps`
     with the reason (YouTube has none: not asked again; a failed download:
-    asked again by --json fill), what comes leaves them."""
+    asked again by --json add), what comes leaves them."""
     for key in keys:
         code, kind = split_code(key)
         what = ("subtitles by the author" if kind == "author" else "automatic subtitles") \
@@ -1907,7 +1907,7 @@ def add_translations(ydl: yt_dlp.YoutubeDL, info: dict, transcript: dict, url: s
                      targets: list[str], gaps: dict, not_before: float = 0.0) -> None:
     """Translations of the transcript (its track at `url`) into `targets`,
     added to it; what does not come is noted in `gaps` with the reason and
-    whether YouTube refused it (asked for again by --json fill)."""
+    whether YouTube refused it (asked for again by --json add)."""
     translations = transcript.setdefault("translations", {})
     for target in targets:
         try:
@@ -1922,7 +1922,7 @@ def add_translations(ydl: yt_dlp.YoutubeDL, info: dict, transcript: dict, url: s
             log(f"No translation into '{target}': {reason}.")
             if refused:
                 log("  The page is made without it and counts as finished; to add the "
-                    "translation later: --json fill (keeps the comments) or --page ovr."
+                    "translation later: --json add (keeps the comments) or --page ovr."
                     + (TRANSLATION_HINT if "HTTP 429" in str(reason) else " Try again later."))
             note_gap(gaps, gap_key(target), str(reason), again=refused)
 
@@ -3129,7 +3129,7 @@ METADATA_VERSION = "2"
 
 
 def run_moment(update: dict) -> str:
-    """When a run of --json fill / --json refresh was: YYYY-MM-DDTHH:MM."""
+    """When a run of --json add / --json refresh was: YYYY-MM-DDTHH:MM."""
     return f"{update['date']}T{update['time']}"
 
 
@@ -3237,7 +3237,7 @@ def data_mark(content: bytes) -> str:
     return hashlib.sha256(content).hexdigest()[:12]
 
 
-# --json fill or --json show, when a page's yt2html:data is not that of its data
+# --json add or --json show, when a page's yt2html:data is not that of its data
 PAGE_BEHIND_NOTE = ("  The page was not made from these saved data (after --json merge, an "
                     "interrupted run or an edit of the file); --json keep makes it again from "
                     "them.")
@@ -5632,14 +5632,14 @@ def show_hints(info: dict) -> list[str]:
         if entry.get("again") and source and kind == "transcript":
             version = (f"plain:{source}" if "." in source else
                        f"dual:{source}.translated" if source in own else f"dual:{source}")
-            hints.append(f"to try again: yt2html {info.get('id')} --json fill --transcript "
+            hints.append(f"to try again: yt2html {info.get('id')} --json add --transcript "
                          f"plain,{version}")
         elif entry.get("again") and kind == "audio":
-            hints.append(f"to try again: yt2html {info.get('id')} --json fill --video "
+            hints.append(f"to try again: yt2html {info.get('id')} --json add --video "
                          f"audio:{source}")
         elif entry.get("again") and key == VIDEO_GAP:
             parameters = video_parameters(info)
-            hints.append(f"to try again: yt2html {info.get('id')} --json fill --video"
+            hints.append(f"to try again: yt2html {info.get('id')} --json add --video"
                          + (f" {parameters}" if parameters else ""))
     return hints
 
@@ -6140,7 +6140,7 @@ def id_in_name(text: str, playlists: bool = True) -> str | None:
 
 def source_video_id(source: str) -> str | None:
     """The video id of a source: from its address, or for a saved data file
-    (--json fill, --json refresh) from the id in its name."""
+    (--json add, --json refresh) from the id in its name."""
     if source.lower().endswith(".json"):
         return id_in_name(source, playlists=False)
     return video_id_from_url(source)
@@ -6438,7 +6438,7 @@ def data_text(info: dict) -> bytes:
 
 def old_form(info: dict) -> bool:
     """Saved data of 0.13.1 and before (yt-dlp's data whole, download
-    addresses with the IP address among them): --json fill writes them
+    addresses with the IP address among them): --json add writes them
     anew in today's form. Transitional (YT2HTML.local.md 5.4)."""
     return saved_form(info, note=False) != info
 
@@ -6488,7 +6488,7 @@ def narrow_saved_comments(info: dict, args: argparse.Namespace, note: bool = Tru
 
 
 def update_data_path(source: str, output_dir: Path) -> Path | None:
-    """The saved data a --json fill source adds to: a saved data file
+    """The saved data a --json add source adds to: a saved data file
     given as it is, else the ".info.json" file with the video's id in square
     brackets in the output folder; None when there is none. Raises ValueError
     for a file name that leads nowhere."""
@@ -6553,7 +6553,7 @@ def missing_for_update(info: dict, args: argparse.Namespace) -> tuple[bool, list
 def update_transcript(info: dict, args: argparse.Namespace, whole: bool,
                       targets: list[str], fresh: dict | None = None,
                       started: float | None = None) -> list[str]:
-    """--json fill: the transcript (`whole`) or only its translations into
+    """--json add: the transcript (`whole`) or only its translations into
     `targets`, from fresh player data (no comments, no watch page: caption
     addresses expire, and the saved data know the track and the languages);
     --json refresh passes the `fresh` data it fetched at `started`.
@@ -6695,7 +6695,7 @@ def keep_own_translations(transcript: dict, own: dict) -> None:
 
 def note_update(info: dict, record: dict, added: list[str] = (), refreshed: bool = False,
                 comments: dict | None = None, unavailable: bool = False) -> None:
-    """Record what this run of --json fill or --json refresh did in its own
+    """Record what this run of --json add or --json refresh did in its own
     entry of UPDATES_KEY (`record`, empty until something happens): what was
     added, whether the data were refreshed, what changed in the comments,
     whether the video was found no longer on YouTube."""
@@ -6992,7 +6992,7 @@ def merge_own_translation(source: str, args: argparse.Namespace,
     transcript = info.get(TRANSCRIPT_KEY)
     if not transcript:
         raise ValueError("the saved data have no transcript to translate (download it "
-                         "with --json fill --transcript first)")
+                         "with --json add --transcript first)")
     same = base_language(language) == base_language(transcript.get("language"))
     if fix:
         return merge_fixed(path, info, data_path, transcript, language, same)
@@ -7031,13 +7031,13 @@ def archive(source: str, args: argparse.Namespace, playlist: dict | None = None,
 
     Returns the page's path, or None if the video already has a page in the
     output folder and --page ovr was not given (with --json keep the page is
-    always made again; with --json fill and --json refresh too when there
+    always made again; with --json add and --json refresh too when there
     are saved data, which get what the options need and they lack, and are
     saved back). Everything that can fail for a reason the user should know
     (playlist URL, missing translation) is checked before anything is
     written. `outcome` (for --video) gets the page's path ("target"), and for
     a page made now also its data ("info") and "rebuild": a function that
-    saves the data (with --json fill) and the page again from it, with the
+    saves the data (with --json add) and the page again from it, with the
     images already downloaded.
     """
     if getattr(args, "merge_json", False):
@@ -7052,14 +7052,14 @@ def archive(source: str, args: argparse.Namespace, playlist: dict | None = None,
         found = existing_page(output_dir, video_id_from_url(source))
         if found:
             log(f"Skipped (page exists): {found}"
-                + ("; SRT files are made with the page (--page ovr, or --json fill with "
+                + ("; SRT files are made with the page (--page ovr, or --json add with "
                    "saved data)" if getattr(args, "transcript_srt", False) else ""))
             outcome["target"] = found
             return None
 
     if not args.keep_json and is_channel_url(source):
         raise ValueError(CHANNEL_ERROR)
-    fill_json = args.fill_json
+    add_json = args.add_json
     data_path = (saved_data_path(source, output_dir) if args.keep_json else
                  update_data_path(source, output_dir) if adding else None)
     updating = adding and data_path is not None
@@ -7078,11 +7078,11 @@ def archive(source: str, args: argparse.Namespace, playlist: dict | None = None,
             found = existing_page(output_dir, video_id_from_url(source))
             if found:
                 log(f"Skipped (page exists, no saved data to add to): {found}. Use "
-                    "--page ovr --json fill to download everything again with the data.")
+                    "--page ovr --json add to download everything again with the data.")
                 outcome["target"] = found
                 return None
             log(f"No saved data for {source}: downloading everything.")
-            fill_json = True
+            add_json = True
         taking(args, video_id_from_url(source) or source)
         log(f"Fetching {source}")
         info = fetch_info(source, args)
@@ -7135,7 +7135,7 @@ def archive(source: str, args: argparse.Namespace, playlist: dict | None = None,
                                                         started))
     for note in resolve_versions(args.transcript, info.get(TRANSCRIPT_KEY))[1]:
         log(f"  Transcript: {note}.")
-    # --json fill with nothing missing in the data: a page that is there stays
+    # --json add with nothing missing in the data: a page that is there stays
     # as it is (with --video, unless files are added: then it is made again)
     idle = (updating and not args.refresh_json and not (whole or targets) and not record
             and not rewrite)
@@ -7177,9 +7177,9 @@ def archive(source: str, args: argparse.Namespace, playlist: dict | None = None,
         # --video keeps what still holds (without --json, or with --page ovr,
         # saved data are not read: the files are only found next to the page)
         outcome["previous"] = (info.get(VIDEO_KEY) or {}) if data_path else {}
-    # --page ovr --json fill: the fresh data replace the saved ones, in their file
+    # --page ovr --json add: the fresh data replace the saved ones, in their file
     replaced = (file_with_id(output_dir, info.get("id"), (".info.json",), "saved data files")
-                if fill_json and args.overwrite else None)
+                if add_json and args.overwrite else None)
 
     if replaced:
         log(replaced_data_note(replaced, info, args.video is not None))
@@ -7266,11 +7266,11 @@ def archive(source: str, args: argparse.Namespace, playlist: dict | None = None,
 
     def save(verb: str) -> None:
         """The page made first, with everything it downloads; only then the
-        data (with --json fill or refresh) and at once the page, so an
+        data (with --json add or refresh) and at once the page, so an
         interrupted run or a lost connection leaves both as they were (review
         B1: the images were downloaded between the two)."""
         content, mark = None, read_mark   # --json keep: the data read; else none
-        if fill_json or updating:
+        if add_json or updating:
             content = data_text(info)
             mark = data_mark(content)
         page = page_html(mark)
@@ -7417,7 +7417,7 @@ def readable_saved(path: Path) -> dict | None:
 
 
 def replaced_data_note(path: Path, fresh: dict, video: bool = False) -> str:
-    """--page ovr --json fill: the saved data at `path` are replaced by fresh
+    """--page ovr --json add: the saved data at `path` are replaced by fresh
     ones; what only they had is lost and named (review A8; the user,
     27.11.2026), part by part in the order of ELEMENTS: the transcript or what
     the fresh one lacks, the comments and their history, the info cards, the
@@ -7490,7 +7490,7 @@ def replaced_data_note(path: Path, fresh: dict, video: bool = False) -> str:
 
 
 def carry_history(old: dict, fresh: dict) -> None:
-    """--page ovr --json fill (the user, 27.11.2026): the history of the
+    """--page ovr --json add (the user, 27.11.2026): the history of the
     changes on YouTube goes into the fresh data, which YouTube cannot give
     again: the runs (UPDATES_KEY), with this one as the copy made again
     ("replaced": the day of the copy before), and the earlier titles and
@@ -7614,7 +7614,7 @@ def download_video(source: str, args: argparse.Namespace, page: Path,
     log("Video: fetching the current list of formats...")
     notes.add("requested")   # the next video waits a moment first
     not_before = time.monotonic() + translation_wait()   # for translated subtitles
-    # by the id: the source may be a saved data file (--json fill)
+    # by the id: the source may be a saved data file (--json add)
     fresh = fetch_formats(f"{YOUTUBE}/watch?v={ident}", args)
     # the page's data (made now) knows the transcript's track and YouTube's
     # translation languages; the fresh list has neither
@@ -7941,7 +7941,7 @@ class Once(argparse.Action):
         setattr(namespace, self.dest, values)
 
 
-JSON_PARAMETERS = ("fill", "refresh", "keep", "merge", "show")
+JSON_PARAMETERS = ("add", "refresh", "keep", "merge", "show")
 
 DEFAULT_TAKE = 100   # videos that ask YouTube, at most, in one run (--take)
 
@@ -8011,7 +8011,7 @@ def json_parameter(value: str) -> str:
         return f"show:{level.strip()}"
     if text not in JSON_PARAMETERS:
         raise argparse.ArgumentTypeError(
-            f"'{value}' is not a parameter (use fill, refresh, keep, merge or show); the "
+            f"'{value}' is not a parameter (use add, refresh, keep, merge or show); the "
             f"video's address goes before --json")
     return text
 
@@ -8019,15 +8019,16 @@ def json_parameter(value: str) -> str:
 def apply_json_parameter(args: argparse.Namespace) -> None:
     """What --json PARAMETER asks for, as the attributes the program reads.
     Each parameter says what happens to the saved data, and the page follows
-    them (the user, 30.11.2026): fill fills them (fill_json), adding to the
-    saved ones where there are any (update_json; else a download that saves
-    them), or with --page ovr a download that replaces them; keep keeps them
-    as they are and makes the page from them (keep_json)."""
+    them (the user, 30.11.2026): add adds to them what the options ask for and
+    they lack (add_json): to the saved ones where there are any (update_json),
+    else a download that saves them (an addition to nothing), or with --page
+    ovr a download that replaces them; keep keeps them as they are and makes
+    the page from them (keep_json)."""
     mode, _, level = (args.json or "").partition(":")
     args.json = mode or None
     args.show_level = level or "standard"
-    args.fill_json = mode == "fill"
-    args.update_json = mode == "fill" and not args.overwrite
+    args.add_json = mode == "add"
+    args.update_json = mode == "add" and not args.overwrite
     args.refresh_json, args.keep_json, args.merge_json, args.show_json = (
         mode == "refresh", mode == "keep", mode == "merge", mode == "show")
 
@@ -8234,7 +8235,7 @@ def saved_data_path(source: str, output_dir: Path) -> Path:
 
 
 def update_source(source: str) -> str:
-    """A --json fill source: a saved data file stays a file (it may lie
+    """A --json add source: a saved data file stays a file (it may lie
     outside the output folder), any other name with an id becomes its URL."""
     if source.lower().endswith(".json") and Path(source).is_file():
         return source
@@ -8364,11 +8365,12 @@ def parse_args(argv=None) -> argparse.Namespace:
         "--json", type=json_parameter, default=None, action=Once, metavar="PARAMETER",
         help="the saved data next to the page ('Title [ID].info.json': yt-dlp's data and what "
              "yt2html adds); each parameter says what happens to them, and the page follows "
-             "them: fill (fill them: a new video is downloaded and saved with the page; for a "
+             "them: add (add to them what the options ask for: a new video is downloaded and "
+             "saved with the page; for a "
              "video whose page and data are there, add only what the options ask for and the data "
              "lack: the transcript, translations YouTube refused before, --video files; "
              "nothing missing leaves the page as it is; with --page ovr everything is "
-             "downloaded again and replaces them), refresh (as fill, and also refresh what "
+             "downloaded again and replaces them), refresh (as add, and also refresh what "
              "changes: the counts, title and description, the comments merged with the saved "
              "ones, those YouTube no longer has kept and marked; a video gone from YouTube is "
              "recorded), keep (keep them as they are and make the pages only from them, without "
@@ -8396,7 +8398,7 @@ def parse_args(argv=None) -> argparse.Namespace:
                              "named after the file ('series.txt' -> 'series.html'): built from "
                              "the pages and video files in the folder; playlists are read from "
                              "YouTube each time (the index keeps their lists for when YouTube "
-                             "cannot be reached). With --json keep, --json fill or "
+                             "cannot be reached). With --json keep, --json add or "
                              "--json refresh: those, then the index")
     parser.add_argument("--index-only", metavar="FILE", action=Once,
                         help="only make the index page of a list file from what is in the "
@@ -8490,9 +8492,9 @@ def parse_args(argv=None) -> argparse.Namespace:
     if args.take is not None and args.json in ("keep", "merge"):
         parser.error(f"--take counts the videos that need YouTube, and --json {args.json} "
                      f"asks YouTube for nothing; leave --take out")
-    if args.transcript_ovr and args.json not in ("fill", "refresh"):
+    if args.transcript_ovr and args.json not in ("add", "refresh"):
         parser.error("--transcript ovr downloads the saved transcript again, so it needs "
-                     "--json fill or --json refresh (without saved data the transcript is "
+                     "--json add or --json refresh (without saved data the transcript is "
                      "downloaded anyway)")
     own = [version_text(version, token) for version, token in args.transcript
            if token and split_code(token)[1] == "own"]
@@ -8500,10 +8502,10 @@ def parse_args(argv=None) -> argparse.Namespace:
         # one's own translations are only in the saved data (--json merge)
         kind = "is a translation" if len(own) == 1 else "are translations"
         parser.error(f"{', '.join(own)} {kind} of your own, kept only in saved data: "
-                     f"add --json fill (or --json keep)")
+                     f"use --json add (or --json keep)")
     if args.olang and args.json in ("keep", "merge"):
         parser.error(f"--olang chooses what is downloaded, so it cannot be used with --json "
-                     f"{args.json}; use --json fill --transcript ovr to download the "
+                     f"{args.json}; use --json add --transcript ovr to download the "
                      f"transcript again in that language")
     for version, language in args.transcript if args.olang else []:
         if language and base_language(split_code(language)[0]) == base_language(args.olang):
@@ -8691,7 +8693,7 @@ def main(argv=None) -> int:
                else "skipped"] += 1
         changes = result.pop("_gaps", {})
         image_new = result.pop("_image_new", False)
-        if outcome.get("deferred") is not None:   # --json fill, nothing missing in the data
+        if outcome.get("deferred") is not None:   # --json add, nothing missing in the data
             known = outcome["deferred"].get(NOT_SAVED_KEY) or {}
             if not new and video_gaps(known, changes, args.video["ovr"]) == known:
                 return   # nothing added or noted: the page and the data stay as they are
@@ -8701,7 +8703,7 @@ def main(argv=None) -> int:
                 "the new files" + (" and the player has no switch for the new audio tracks"
                                    if result.get("extra_audio") else "")
                 + ". To add them: --page ovr (everything again from YouTube), or --json "
-                "fill if the page has saved data.")
+                "add if the page has saved data.")
         if outcome.get("rebuild"):   # a page made now describes the files, downloaded or found
             info = outcome["info"]
             if formats:
@@ -8722,7 +8724,7 @@ def main(argv=None) -> int:
         info = (outcome["deferred"] if outcome.get("deferred") is not None
                 else outcome.get("info"))
         if not changes or info is None or not outcome.get("rebuild") or not (
-                args.fill_json or args.refresh_json):
+                args.add_json or args.refresh_json):
             return
         known = info.get(NOT_SAVED_KEY) or {}
         gaps = video_gaps(known, changes, args.video["ovr"])
