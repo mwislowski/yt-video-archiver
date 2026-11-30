@@ -47,7 +47,7 @@ from yt_dlp.cookies import SUPPORTED_BROWSERS, SUPPORTED_KEYRINGS
 from yt_dlp.utils import ISO639Utils
 
 # The program version; pyproject.toml reads it from here (single source).
-__version__ = "0.14.0"
+__version__ = "0.14.1"
 
 # --------------------------------------------------------------------------
 # Configuration
@@ -2401,7 +2401,6 @@ h2 .source{color:var(--muted);font-size:12px;font-weight:400;margin-left:6px}
 .transcript .bi-row .time{font-variant-numeric:tabular-nums;font-weight:600}
 .transcript .bi-row .text{overflow-wrap:anywhere}
 .transcript .bi-row .text + .text{border-left:1px solid var(--line);padding-left:12px}
-.transcript .bi-head{color:var(--muted);font-size:12px;line-height:18px;padding-bottom:4px}
 /* Speaker change (">>" in YouTube's captions): grey mark */
 .transcript .speaker{color:var(--muted)}
 /* a speech bubble outline, drawn in the grey text colour through a mask */
@@ -2414,7 +2413,8 @@ h2 .source{color:var(--muted);font-size:12px;font-weight:400;margin-left:6px}
 .comments{margin-top:24px}
 .comments h2{font-size:20px;line-height:28px;font-weight:700;margin:0}
 .comments .note{color:var(--muted);font-size:12px;margin:4px 0 16px}
-.transcript .note{color:var(--muted);font-size:12px;margin:-4px 0 12px}
+.transcript .note{color:var(--muted);font-size:12px;margin:-4px 0 8px}
+.transcript .note + h3{margin-top:4px}
 .comments .note.closed{margin-bottom:0}
 .comment{display:flex;gap:16px;margin-top:16px}
 .comment .body{min-width:0;flex:1}
@@ -3009,9 +3009,7 @@ def render_bilingual_transcript(transcript: dict, translation: dict,
     original_label = transcript_note(transcript)
     target_label = (f'{translation.get("name") or translation.get("language")}, '
                     + ("own translation" if translation.get("own") else "auto-translated"))
-    parts = [f'<div class="bi-row bi-head"><span class="time"></span>'
-             f'<span class="text">{esc(original_label)}</span>'
-             f'<span class="text">{esc(target_label)}</span></div>']
+    parts = []
     for group in group_by_chapters(cues, chapters):
         if group["title"] is not None:
             parts.append(f'<h3>{esc(group["title"])}</h3>')
@@ -3022,11 +3020,13 @@ def render_bilingual_transcript(transcript: dict, translation: dict,
                          f'{time_link(video_id, cue["start"])}</span>'
                          f'<span class="text">{original}</span>'
                          f'<span class="text">{translated_html}</span></div>')
-    # The languages are named in the column headings, not again in the heading.
+    # Both columns in their order, beside the heading like plain and timed
+    # (the user, 30.11.2026).
     language = translation.get("language") or ""
     own = " data-own" if translation.get("own") else ""   # (a variant of its own: the buttons)
+    note = note_html(f"{original_label} \u00b7 {target_label}")
     return (f'<section class="transcript bilingual" data-lang="{esc(language)}"{own}>'
-            f'<h2>Transcript</h2>{"".join(parts)}</section>')
+            f'<h2>Transcript{note}</h2>{"".join(parts)}</section>')
 
 
 def render_transcript(transcript: dict, chapters: list[dict], video_id: str,

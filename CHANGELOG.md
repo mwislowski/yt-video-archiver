@@ -4,6 +4,12 @@ All notable changes to this project. Versions before 1.0: the third number for f
 
 ## [Unreleased]
 
+## [0.14.1] - 2026-11-30
+
+### Changed
+
+- **Transcript headings:** a `dual` transcript names both columns beside *Transcript*, like the other versions (`English, auto-generated · Polish, own translation`), instead of in a row of column headings that stood apart from it; every transcript card has the same space from its heading to the first chapter title, also under the note on an uncertain original language. Pages made before need `--json load` for this.
+
 ## [0.14.0] - 2026-11-30
 
 ### Changed
@@ -430,7 +436,8 @@ First release.
 - Themes with `--theme`: `auto` (follows the device), `dark`, `light`.
 - `--save-json` and `--from-json` to keep the data and rebuild pages without downloading.
 
-[Unreleased]: https://github.com/mwislowski/yt-video-archiver/compare/v0.14.0...HEAD
+[Unreleased]: https://github.com/mwislowski/yt-video-archiver/compare/v0.14.1...HEAD
+[0.14.1]: https://github.com/mwislowski/yt-video-archiver/compare/v0.14.0...v0.14.1
 [0.14.0]: https://github.com/mwislowski/yt-video-archiver/compare/v0.13.5...v0.14.0
 [0.13.5]: https://github.com/mwislowski/yt-video-archiver/compare/v0.13.4...v0.13.5
 [0.13.4]: https://github.com/mwislowski/yt-video-archiver/compare/v0.13.3...v0.13.4

@@ -373,7 +373,8 @@ class TestSpeakerChanges:
 
 def test_bilingual_section_names_its_language(info):
     _, html = sections(info, [("dual", "pl")])
-    assert '<section class="transcript bilingual" data-lang="pl"><h2>Transcript</h2>' in html
+    assert ('<section class="transcript bilingual" data-lang="pl"><h2>Transcript <span '
+            'class="source">English, auto-generated \u00b7 Polish, auto-translated</span></h2>') in html
 
 
 # --------------------------------------------------------------------------

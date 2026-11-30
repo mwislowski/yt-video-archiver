@@ -787,6 +787,53 @@ def with_own(info, language="pl", prefix="own"):
     return transcript
 
 
+def test_the_dual_heading_names_both_columns_beside_transcript(info):
+    """Like plain and timed: the note beside "Transcript", here both columns
+    in their order, with a dot between (the user, 30.11.2026); no row of
+    column headings."""
+    with_own(info)
+    html = render(info, [("dual", "pl"), ("dual", "pl.translated")])
+    assert ('<section class="transcript bilingual" data-lang="pl" data-own><h2>Transcript '
+            '<span class="source">English, auto-generated \u00b7 Polish, own translation</span></h2>'
+            ) in html
+    assert ('<h2>Transcript <span class="source">English, auto-generated \u00b7 Polish, '
+            'auto-translated</span></h2>') in html
+    assert "bi-head" not in html
+
+
+@pytest.mark.browser
+def test_transcript_headings_line_up_in_the_browser(info, chromium, tmp_path):
+    """Every transcript card: the note beside "Transcript" at one height, and
+    8 px from the heading (with the note on an uncertain original language
+    too) to the first chapter heading (the user, 30.11.2026)."""
+    from test_transcript import without_audio_tracks
+    info.update(without_audio_tracks())
+    info[yt2html.TRANSCRIPT_KEY]["original"] = True      # the note on an uncertain language
+    with_own(info)
+    path = tmp_path / "page.html"
+    path.write_text(render(info, [("plain", None), ("timed", None), ("dual", "pl"),
+                                  ("timed", "pl.translated")]), encoding="utf-8")
+    for width in (1280, 360):
+        page = chromium.new_page(viewport={"width": width, "height": 800})
+        page.goto(path.as_uri())
+        cards = page.evaluate("""() => [...document.querySelectorAll('section.transcript')]
+            .filter(s => !s.hidden).map(s => {
+              const top = s.getBoundingClientRect().top, h3 = s.querySelector('h3');
+              const range = document.createRange();
+              range.selectNodeContents(s.querySelector('h2 .source'));
+              return {note: range.getClientRects()[0].top - top,
+                      heading: s.querySelector('h2').getBoundingClientRect().height,
+                      gap: h3.getBoundingClientRect().top
+                           - h3.previousElementSibling.getBoundingClientRect().bottom,
+                      uncertain: !!s.querySelector('.note.uncertain')}; })""")
+        page.close()
+        assert len(cards) == 4 and cards[0]["uncertain"]
+        assert {c["note"] for c in cards} == {cards[0]["note"]}
+        assert [c["gap"] for c in cards] == [8, 8, 8, 8]
+        if width == 1280:   # one line each
+            assert {c["heading"] for c in cards} == {cards[0]["heading"]}
+
+
 def test_own_and_youtube_s_sections(info):
     with_own(info)
     html = render(info, [("dual", "pl"), ("timed", "pl.translated"), ("plain", "pl.own")])
