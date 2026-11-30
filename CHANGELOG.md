@@ -4,6 +4,10 @@ All notable changes to this project. Versions before 1.0: the third number for f
 
 ## [Unreleased]
 
+### Changed
+
+- **Language buttons under the video:** a button with two translations of one language (`pl₁`, `pl₂`) goes round them and no longer turns off with a click; holding any language button for half a second turns its translation off (a button that is off stays off), and a button turned off keeps the translation shown last. Turning *Subtitles* off takes every such button back to `pl₁`; before, it stayed on the one shown last. Pages made before need `--json load` for this.
+
 ### Fixed
 
 - **`--json show`: the command to try a refused translation again asks for it** also when the data have your own translation into that language: it gives `dual:pl.translated`, since `dual:pl` takes yours and asks YouTube for nothing.

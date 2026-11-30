@@ -803,8 +803,11 @@ def test_own_and_youtube_s_sections(info):
 
 
 def test_two_translations_of_one_language_in_the_browser(info, chromium, tmp_path):
-    """pl₁ (one's own, first on the page), pl₂ (YouTube's), off; another
-    language keeps the variant shown last."""
+    """pl₁ (one's own, first on the page) and pl₂ (YouTube's): a click shows the
+    one shown last, on the active one the next, round, never off; another
+    language or a hold of 0.5 s turns it off and keeps it; a hold leaves any
+    button off, and its release is no click; Subtitles off goes back to pl₁
+    (the user, 30.11.2026)."""
     with_own(info)
     with_own(info, "de", "de")
     page_path = tmp_path / "Title [TESTVIDEO01].html"
@@ -820,23 +823,91 @@ def test_two_translations_of_one_language_in_the_browser(info, chromium, tmp_pat
     pl, de = buttons.nth(0), buttons.nth(1)
     assert buttons.count() == 2 and pl.inner_text() == "pl1" and de.inner_text() == "de"
     assert pl.locator("sub").count() == 1 and de.locator("sub").count() == 0
+    assert pl.get_attribute("title") == "Translation: pl (click: next version; hold: off)"
+    assert de.get_attribute("title") == "Translation: de"
 
     def shown():
         return page.inner_text(".now-playing .translation")
+
+    def on(button):
+        return button.get_attribute("aria-pressed") == "true"
+
+    def hold(button, release=True):
+        button.hover()
+        page.mouse.down()
+        page.wait_for_timeout(650)
+        if release:
+            page.mouse.up()
+
     pl.click()
-    assert shown() == "own: Hello and welcome" and pl.get_attribute("aria-pressed") == "true"
+    assert shown() == "own: Hello and welcome" and on(pl)
     pl.click()
     assert shown() == "pl: hello" and pl.inner_text() == "pl2"
-    pl.click()   # after the last: off, the first again next time
-    assert shown() == "" and pl.get_attribute("aria-pressed") == "false" and pl.inner_text() == "pl1"
+    pl.click()   # round: the first again, still on
+    assert shown() == "own: Hello and welcome" and on(pl) and pl.inner_text() == "pl1"
+    pl.click()
+    de.click()   # another language: pl off, keeps pl₂
+    assert shown() == "de: Hello and welcome" and not on(pl) and pl.inner_text() == "pl2"
+    pl.click()
+    assert shown() == "pl: hello" and on(pl) and not on(de)
+    hold(pl, release=False)   # off at the moment of the hold, before the release
+    assert shown() == "" and not on(pl) and pl.inner_text() == "pl2"
+    page.mouse.up()           # the release is no click
+    assert shown() == "" and not on(pl)
+    hold(pl)                  # a hold on one that is off leaves it off
+    assert shown() == "" and not on(pl)
+    pl.evaluate("b => b.click()")   # a click without a press (a screen reader): a click
+    assert shown() == "pl: hello" and on(pl)
+    hold(pl)
+    pl.click()                # and a click shows the one shown last
+    assert shown() == "pl: hello" and pl.inner_text() == "pl2"
+    page.mouse.down()         # a short press is a click, and no hold after it
+    page.wait_for_timeout(100)
+    page.mouse.up()
+    page.wait_for_timeout(650)
+    assert shown() == "own: Hello and welcome" and on(pl)
+    page.mouse.down()         # leaving the button before 0.5 s: no hold, no click
+    page.wait_for_timeout(100)
+    page.mouse.move(0, 0)
+    page.wait_for_timeout(650)
+    page.mouse.up()
+    assert shown() == "own: Hello and welcome" and on(pl)
+    # one variant: a click on or off, a hold off, a hold on one that is off nothing
+    de.click()
+    assert shown() == "de: Hello and welcome" and on(de)
+    de.click()
+    assert shown() == "" and not on(de)
+    de.click()
+    hold(de)
+    assert shown() == "" and not on(de)
+    hold(de)
+    assert shown() == "" and not on(de)
+    # a hold whose release is not on the button, then the keyboard: a click
+    hold(de, release=False)
+    page.mouse.move(0, 0)
+    page.mouse.up()
+    de.focus()
+    page.keyboard.press("Enter")
+    assert shown() == "de: Hello and welcome" and on(de)
+    hold(de, release=False)   # the same, then the mouse: a click
+    page.mouse.move(0, 0)
+    page.mouse.up()
+    de.click()
+    assert shown() == "de: Hello and welcome" and on(de)
+    # no menu on a long touch
+    assert pl.evaluate("""b => { var e = new MouseEvent('contextmenu', {bubbles: true,
+        cancelable: true}); b.dispatchEvent(e); return e.defaultPrevented; }""")
+    # Subtitles off: off and back to pl₁ (pl was on pl₂, de was shown)
     pl.click()
     pl.click()
-    de.click()   # another language: pl keeps pl₂
-    assert shown() == "de: Hello and welcome" and pl.inner_text() == "pl2"
+    assert pl.inner_text() == "pl2"
+    for _ in range(3):
+        page.click("[data-do=subtitles]")
+    assert page.get_attribute("[data-do=subtitles]", "aria-pressed") == "false"
+    assert pl.inner_text() == "pl1" and not on(pl) and not on(de) and pl.is_disabled()
+    page.click("[data-do=subtitles]")
     pl.click()
-    assert shown() == "pl: hello"
-    pl.click()
-    assert shown() == ""
+    assert shown() == "own: Hello and welcome" and pl.inner_text() == "pl1"
     page.close()
 
 

@@ -2498,7 +2498,8 @@ h2 .source{color:var(--muted);font-size:12px;font-weight:400;margin-left:6px}
 /* Follow row: as high as the speeds, both buttons as wide as "Stop following" */
 .player .buttons.follow button{width:116px;padding:4px 0;font-size:12px}
 .player .buttons.follow .langs{display:contents}
-.player .buttons.follow button.lang{width:40px}
+.player .buttons.follow button.lang{width:40px;user-select:none;-webkit-user-select:none;
+  -webkit-touch-callout:none}
 .player .buttons.follow button.lang sub{font-size:.7em;line-height:0}
 .player button:disabled{opacity:.45;cursor:default;filter:none}
 .player .buttons.follow button[aria-pressed=true]{background:var(--accent);color:var(--on-accent)}
@@ -3474,8 +3475,9 @@ PLAYER_JS = r"""
   // Translations by language, in page order (a dual transcript's in its second
   // column), chosen by the language buttons (none at first). A language with
   // more than one (one's own and YouTube's) gets a small index on its button
-  // (pl\u2081): a click on the active one goes to the next, after the last
-  // off; another language keeps the one shown last (the user, 25.11.2026).
+  // (pl\u2081): a click shows the one shown last, on the active one the next,
+  // round, never off; another language or a hold turns it off and keeps the
+  // one shown; Subtitles off goes back to the first (the user, 30.11.2026).
   var bilinguals = [], langAt = {};
   lists.forEach(function (l) {
     var lang = l.section.dataset.lang;
@@ -3518,6 +3520,7 @@ PLAYER_JS = r"""
       button.appendChild(index);
     }
   }
+  var HOLD_MS = 500;  // a hold on a language button
   var langButtons = bilinguals.map(function (group, i) {
     var button = document.createElement('button');
     button.type = 'button';
@@ -3525,18 +3528,40 @@ PLAYER_JS = r"""
     button.disabled = true;
     button.setAttribute('aria-pressed', 'false');
     label(button, group);
-    button.title = 'Translation: ' + group.lang;
-    button.addEventListener('click', function () { setLanguage(i); button.blur(); });
+    button.title = 'Translation: ' + group.lang +
+      (group.variants.length > 1 ? ' (click: next version; hold: off)' : '');
+    // a hold of HOLD_MS turns it off at that moment (or leaves it off); the
+    // release after it is no click
+    var timer = null, held = false;
+    button.addEventListener('pointerdown', function (e) {
+      if (e.button !== 0) return;
+      held = false;
+      clearTimeout(timer);
+      timer = setTimeout(function () {
+        held = true;
+        if (language === i) setLanguage(-1);
+      }, HOLD_MS);
+    });
+    ['pointerup', 'pointerleave', 'pointercancel'].forEach(function (name) {
+      button.addEventListener(name, function () { clearTimeout(timer); });
+    });
+    button.addEventListener('keydown', function () { held = false; });
+    button.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+    button.addEventListener('click', function () {
+      if (held) held = false;
+      else setLanguage(i);
+      button.blur();
+    });
     langs.appendChild(button);
     return button;
   });
   function setLanguage(i) {
-    // another language replaces it (with the variant shown last); the active
-    // one goes to its next variant, after the last (or the only one) off
+    // another language replaces it (which keeps its variant); a click on the
+    // active one: the next variant, round, or with only one off; -1 off
     if (i >= 0 && i === language) {
       var group = bilinguals[i];
-      if (group.chosen + 1 < group.variants.length) group.chosen += 1;
-      else { group.chosen = 0; language = -1; }
+      if (group.variants.length > 1) group.chosen = (group.chosen + 1) % group.variants.length;
+      else language = -1;
     } else {
       language = i;
     }
@@ -3557,7 +3582,10 @@ PLAYER_JS = r"""
     subtitlesButton.querySelector('.dots').innerHTML =
       ['', '<i></i>', '<i class="full"></i>', '<i class="full"></i><i class="full"></i>'][mode];
     langButtons.forEach(function (b) { b.disabled = !mode || source !== originalSource; });
-    if (!mode) setLanguage(-1);
+    if (!mode) {
+      bilinguals.forEach(function (group) { group.chosen = 0; });
+      setLanguage(-1);
+    }
     showBox();
     update(true);
   }
