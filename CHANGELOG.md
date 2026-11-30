@@ -4,6 +4,8 @@ All notable changes to this project. Versions before 1.0: the third number for f
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-11-30
+
 ### Changed
 
 - **Language buttons under the video:** a button with two translations of one language (`pl₁`, `pl₂`) goes round them and no longer turns off with a click; holding any language button for half a second turns its translation off (a button that is off stays off), and a button turned off keeps the translation shown last. Turning *Subtitles* off takes every such button back to `pl₁`; before, it stayed on the one shown last. Pages made before need `--json load` for this.
@@ -428,7 +430,8 @@ First release.
 - Themes with `--theme`: `auto` (follows the device), `dark`, `light`.
 - `--save-json` and `--from-json` to keep the data and rebuild pages without downloading.
 
-[Unreleased]: https://github.com/mwislowski/yt-video-archiver/compare/v0.13.5...HEAD
+[Unreleased]: https://github.com/mwislowski/yt-video-archiver/compare/v0.14.0...HEAD
+[0.14.0]: https://github.com/mwislowski/yt-video-archiver/compare/v0.13.5...v0.14.0
 [0.13.5]: https://github.com/mwislowski/yt-video-archiver/compare/v0.13.4...v0.13.5
 [0.13.4]: https://github.com/mwislowski/yt-video-archiver/compare/v0.13.3...v0.13.4
 [0.13.3]: https://github.com/mwislowski/yt-video-archiver/compare/v0.13.2...v0.13.3
