@@ -4,6 +4,16 @@ All notable changes to this project. Versions before 1.0: the third number for f
 
 ## [Unreleased]
 
+## [0.15.2] - 2026-12-01
+
+### Changed
+
+- **`--json keep` is now `--page load`:** the page made again only from its saved data, as they are, without YouTube. It changes only the page, so it belongs to `--page`, beside `ovr` (the page again from YouTube); the two cannot be used together, and `load` cannot be used with `--json`. `--json` keeps the parameters that change the data (`add`, `refresh`, `merge`) and `show`. `--json keep` is an error.
+
+### Removed
+
+- **`--video-formats` from saved data** (`--video-formats --json keep`): the formats are listed only from YouTube.
+
 ## [0.15.1] - 2026-11-30
 
 ### Changed
@@ -448,7 +458,8 @@ First release.
 - Themes with `--theme`: `auto` (follows the device), `dark`, `light`.
 - `--save-json` and `--from-json` to keep the data and rebuild pages without downloading.
 
-[Unreleased]: https://github.com/mwislowski/yt-video-archiver/compare/v0.15.1...HEAD
+[Unreleased]: https://github.com/mwislowski/yt-video-archiver/compare/v0.15.2...HEAD
+[0.15.2]: https://github.com/mwislowski/yt-video-archiver/compare/v0.15.1...v0.15.2
 [0.15.1]: https://github.com/mwislowski/yt-video-archiver/compare/v0.15.0...v0.15.1
 [0.15.0]: https://github.com/mwislowski/yt-video-archiver/compare/v0.14.1...v0.15.0
 [0.14.1]: https://github.com/mwislowski/yt-video-archiver/compare/v0.14.0...v0.14.1

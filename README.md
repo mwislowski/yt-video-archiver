@@ -94,7 +94,7 @@ Four options say what to make, one for each kind of file next to the page:
 | Also save the data the page is made from | `yt2html "URL" --json add` |
 | Add to saved data what is missing, e.g. a translation YouTube refused before | `yt2html VIDEO_ID --json add --transcript dual:pl` |
 | Refresh counts and comments in the saved data | `yt2html VIDEO_ID --json refresh --transcript` |
-| Make a page again from saved data only, offline | `yt2html VIDEO_ID --json keep --transcript` |
+| Make a page again from saved data only, offline | `yt2html VIDEO_ID --page load --transcript` |
 | Merge a translation of your own into the saved data | `yt2html --json merge "Title [id].pl.own.srt"` |
 | See what the saved data hold and what they lack, offline | `yt2html "*.info.json" --json show` |
 | When YouTube asks to sign in or to confirm you are not a bot | `yt2html "URL" --cookies firefox` |
@@ -107,6 +107,7 @@ Options combine, e.g. `yt2html --index series.txt -o "D:\Videos" --page comments
 | Parameter | Meaning |
 |---|---|
 | `ovr` | make the page again although the video already has one: everything is downloaded again from YouTube |
+| `load` | make the page again only from its saved data, as they are, without YouTube (a newer look after an update, other versions, fewer comments) |
 | `comments:N`, `comments:all` | at most N comments, replies counted (default 1000); all of them (10,000 take a few minutes) |
 | `comments:0`, `comments:no` | no comments, but the section with YouTube's count; no comments section at all |
 | `snap:no`, `cards:no`, `avatars:no` | without the grey date tile; without info cards; letters instead of commenters' avatars (a smaller file) |
@@ -143,13 +144,12 @@ A file already next to the page is kept, also when renamed (it is found by the i
 
 ### Saved data: `--json`
 
-The data a page is made from can be saved next to it as `Title [id].info.json`. They let you make the page again later without YouTube (a newer look after an update), add what is missing, and refresh what changes. They keep no download addresses and no IP address. Each parameter says what happens to the data, and the page follows them: it is made again when the data change (with `keep`, always) and left as it is when they do not.
+The data a page is made from can be saved next to it as `Title [id].info.json`. They let you make the page again later without YouTube (a newer look after an update), add what is missing, and refresh what changes. They keep no download addresses and no IP address. Each parameter says what happens to the data, and the page follows them: it is made again when the data change and left as it is when they do not; a page made again from data that stay as they are is `--page load`.
 
 | Parameter | What happens to the data | Asks YouTube |
 |---|---|---|
 | `add` | added to: what the options ask for and they lack (for a new video, all of it: downloaded and saved with its page; nothing missing: nothing changes) | for what is new or missing |
 | `refresh` | as `add`, and refreshed: counts, title, description and comments (new ones added, removed ones kept and marked) | yes |
-| `keep` | kept as they are; the page is made again from them (a newer look, other versions, fewer comments) | no |
 | `merge` | a translation or corrections of your own (an SRT file) merged into them; no page | no |
 | `show` | shown: what they hold and what they lack; nothing changes (`show:brief`: one line per video) | no |
 
@@ -160,7 +160,7 @@ What you save is not lost by accident: a refresh keeps comments YouTube no longe
 1. `yt2html "URL" --json add --transcript srt` saves the data and the original's subtitles, e.g. `Title [id].en.auto-generated.srt`.
 2. Translate that file (by hand or with a tool), keeping its lines and times, and save it as `Title [id].pl.own.srt`.
 3. `yt2html --json merge "Title [id].pl.own.srt"` adds it to the data.
-4. `yt2html VIDEO_ID --json keep --transcript plain,dual:pl` shows it on the page.
+4. `yt2html VIDEO_ID --page load --transcript plain,dual:pl` shows it on the page.
 
 Corrections of the original's text go the same way, as `Title [id].en.fixed.srt`.
 

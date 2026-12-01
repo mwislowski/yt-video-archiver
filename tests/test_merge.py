@@ -78,7 +78,7 @@ def test_merge_adds_the_translation_and_leaves_the_page(capsys, tmp_path, saved)
     assert f"Merging {srt.name} into {saved}" in out
     assert f"Updated metadata: {saved} (own translation into 'de', 3 lines)" in out
     assert (f'The page is unchanged; to show the translation: yt2html "{saved.name}" '
-            f'-o "{tmp_path}" --json keep --transcript plain,dual:de') in out
+            f'-o "{tmp_path}" --page load --transcript plain,dual:de') in out
     # --json add then asks YouTube for nothing in that language, unless asked
     # for its translation by name
     args = argparse.Namespace(transcript=[("plain", None), ("dual", "de"), ("plain", "de")])
@@ -88,10 +88,10 @@ def test_merge_adds_the_translation_and_leaves_the_page(capsys, tmp_path, saved)
 
 
 def test_the_page_then_from_the_data(capsys, tmp_path, saved):
-    # --json merge makes no page; --json keep shows the translation
+    # --json merge makes no page; --page load shows the translation
     srt = own_srt(tmp_path, "de")
     assert run(capsys, "--json", "merge", str(srt), "-o", str(tmp_path))[0] == 0
-    code, out = run(capsys, saved.name, "-o", str(tmp_path), "--json", "keep",
+    code, out = run(capsys, saved.name, "-o", str(tmp_path), "--page", "load",
                     "--transcript", "plain,dual:de")
     assert code == 0 and "Saved page:" in out
     html = page(tmp_path)
@@ -105,7 +105,7 @@ def test_the_page_then_from_the_data(capsys, tmp_path, saved):
     assert command.endswith("--transcript")
     assert "bilingual" not in command
     # a page without dual:de does not show it
-    run(capsys, saved.name, "-o", str(tmp_path), "--json", "keep",
+    run(capsys, saved.name, "-o", str(tmp_path), "--page", "load",
         "--transcript", "plain,dual:pl")
     html = page(tmp_path)
     assert "own translation" not in html and "Polish, auto-translated" in html
@@ -286,7 +286,7 @@ def test_own_beside_youtube_s_translation(capsys, tmp_path, saved):
     assert code == 0
     transcript = data(saved)[yt2html.TRANSCRIPT_KEY]
     assert "pl" in transcript["translations"] and "pl" in transcript["own"]
-    run(capsys, saved.name, "-o", str(tmp_path), "--json", "keep", "--transcript",
+    run(capsys, saved.name, "-o", str(tmp_path), "--page", "load", "--transcript",
         "dual:pl,dual:pl.translated,plain:pl")
     html = page(tmp_path)
     # without a kind: one's own first; by name: YouTube's
@@ -350,9 +350,9 @@ def test_corrections_of_the_transcript(capsys, tmp_path, saved):
                                    "file": srt.name, "date": TODAY.isoformat()}
     assert data(saved)[yt2html.UPDATES_KEY][-1]["added"] == ["own corrections of the transcript"]
     assert f"Updated metadata: {saved} (own corrections of the transcript, 3 lines)" in out
-    assert (f'to show it: yt2html "{saved.name}" -o "{tmp_path}" --json keep --transcript'
+    assert (f'to show it: yt2html "{saved.name}" -o "{tmp_path}" --page load --transcript'
             in out) and not list(tmp_path.glob("*.html"))
-    run(capsys, saved.name, "-o", str(tmp_path), "--json", "keep", "--transcript",
+    run(capsys, saved.name, "-o", str(tmp_path), "--page", "load", "--transcript",
         "plain,dual:pl,srt")
     html = page(tmp_path)
     # on the page: the corrected text everywhere the original is, with a note

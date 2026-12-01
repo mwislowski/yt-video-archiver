@@ -142,10 +142,10 @@ def test_no_cards_option_hides_saved_cards(capsys, tmp_path, info, monkeypatch):
     images = []
     monkeypatch.setattr(yt2html, "fetch_images",
                         lambda urls, what, **kwargs: images.append(set(urls)) or {})
-    yt2html.main(["--json", "keep", "x.info.json", "-o", str(tmp_path / "a")])
+    yt2html.main(["--page", "load", "x.info.json", "-o", str(tmp_path / "a")])
     assert any(info[yt2html.CARDS_KEY][0]["image"] in urls for urls in images)
     images.clear()
-    yt2html.main(["--json", "keep", "x.info.json", "-o", str(tmp_path / "b"), "--page", "cards:no"])
+    yt2html.main(["x.info.json", "-o", str(tmp_path / "b"), "--page", "load,cards:no"])
     assert not any(info[yt2html.CARDS_KEY][0]["image"] in urls for urls in images)  # not fetched
     assert 'id="info-cards"' in next((tmp_path / "a").glob("*.html")).read_text("utf-8")
     assert 'id="info-cards"' not in next((tmp_path / "b").glob("*.html")).read_text("utf-8")

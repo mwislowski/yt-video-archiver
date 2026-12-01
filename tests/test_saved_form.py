@@ -92,7 +92,7 @@ def youtube_data(info) -> dict:
 
 
 def through_file(info) -> dict:
-    """The data as --json keep reads them back from the data file."""
+    """The data as --page load reads them back from the data file."""
     return yt2html.upgrade_saved(json.loads(yt2html.data_text(info)))
 
 
@@ -187,7 +187,7 @@ def test_json_write_writes_old_data_anew(capsys, saved, youtube):
     data = youtube_data(json.loads(saved.read_text("utf-8")))
     saved.write_text(json.dumps(data), encoding="utf-8")
     folder = str(saved.parent)
-    assert yt2html.main([str(saved), "-o", folder, "--json", "keep"]) == 0
+    assert yt2html.main([str(saved), "-o", folder, "--page", "load"]) == 0
     page = next(saved.parent.glob("*.html"))
     capsys.readouterr()
     assert yt2html.main(["TESTVIDEO01", "-o", folder, "--json", "add"]) == 0

@@ -1094,7 +1094,7 @@ def test_an_index_that_cannot_be_written(tmp_path, youtube, capsys):
 def test_load_json_with_a_list(tmp_path, youtube, capsys, saved):
     folder = saved.parent
     listing = write_list(tmp_path, "TESTVIDEO01\nTESTVIDEO02\n")
-    assert yt2html.main(["--json", "keep", "--index", listing, "-o", str(folder)]) == 0
+    assert yt2html.main(["--page", "load", "--index", listing, "-o", str(folder)]) == 0
     out = capsys.readouterr().out
     assert youtube.fetched == [] and f"Reading {saved}" in out
     assert "No saved data for TESTVIDEO02; skipped." in out
@@ -1109,7 +1109,7 @@ def test_load_json_with_a_list(tmp_path, youtube, capsys, saved):
     (["--index", "a.txt", url(1)], f"--index takes the videos from the list file; add {url(1)} "
                                    "to the file instead of giving it in the command"),
     (["--index-only", "a.txt", PLAYLIST], "--index-only takes the videos from the list file"),
-    (["--index-only", "a.txt", "--page", "theme:dark", "--json", "keep"],
+    (["--index-only", "a.txt", "--page", "theme:dark", "--json", "add"],
      "--index-only downloads nothing and only makes the index, so it cannot be used with "
      "--json, --page (use --index FILE for that)"),
     (["--index-only", "a.txt", "--transcript"], "cannot be used with --transcript"),
@@ -1129,7 +1129,7 @@ def test_index_option_errors(capsys, argv, message):
                                            yt2html.INDEX_ONLY_REFUSES])
 def test_every_refused_option(capsys, name, refused):
     value = {"page": ["--page", "comments:5"], "video": ["--video"],
-             "transcript": ["--transcript"], "json": ["--json", "keep"],
+             "transcript": ["--transcript"], "json": ["--json", "add"],
              "olang": ["--olang", "en"], "take": ["--take", "5"]}.get(refused, [name])
     with pytest.raises(SystemExit):
         yt2html.parse_args(["--index-only", "a.txt", *value])
@@ -1147,7 +1147,7 @@ def test_a_bad_list_stops_before_anything_is_downloaded(tmp_path, youtube, capsy
 
 def test_index_works_with_the_json_options(tmp_path, youtube):
     listing = write_list(tmp_path, "TESTVIDEO01\n")
-    for parameter in ("add", "refresh", "keep"):
+    for parameter in ("add", "refresh"):
         assert yt2html.parse_args(["--index", listing, "--json", parameter]).list.children
 
 

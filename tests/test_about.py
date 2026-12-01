@@ -230,13 +230,13 @@ def test_command_of_a_page_built_from_saved_data(capsys, tmp_path, info):
     (tmp_path / "p").mkdir()
     saved = tmp_path / "p" / "x.info.json"
     saved.write_text(json.dumps(info), encoding="utf-8")
-    yt2html.main(["--json", "keep", str(saved), "-o", str(tmp_path / "p"), "--transcript",
-                  "timed", "--page", "theme:dark,cards:no"])
+    yt2html.main([str(saved), "-o", str(tmp_path / "p"), "--transcript",
+                  "timed", "--page", "load,theme:dark,cards:no"])
     html = next((tmp_path / "p").glob("*.html")).read_text("utf-8")
     assert command(html) == ("yt2html TESTVIDEO01 --page comments:50,cards:no,theme:dark "
                              "--transcript timed")
     assert row(html, "Page built").endswith(f"from the saved data, with yt2html {yt2html.__version__}")
-    assert "--json keep" not in html and str(tmp_path) not in html
+    assert "--page load" not in html and str(tmp_path) not in html
 
 
 @pytest.mark.parametrize("spec, expected", [
@@ -573,7 +573,13 @@ def rebuild(capsys, tmp_path, info, *options):
     out_dir.mkdir()
     saved = out_dir / "x.info.json"   # data and page in one folder
     saved.write_text(json.dumps(info), encoding="utf-8")
-    code = yt2html.main(["--json", "keep", str(saved), "-o", str(out_dir), *options])
+    options = list(options)
+    if "--page" in options:   # one --page: load and the parameters given
+        at = options.index("--page")
+        options[at + 1] = "load," + options[at + 1]
+    else:
+        options = ["--page", "load"] + options
+    code = yt2html.main([str(saved), "-o", str(out_dir), *options])
     out = capsys.readouterr().out
     return code, out, next(out_dir.glob("*.html")).read_text("utf-8")
 
@@ -623,7 +629,7 @@ def test_no_comments_leaves_out_the_saved_ones(capsys, tmp_path, info):
 
 def test_cookies_have_no_effect_when_building(capsys, tmp_path, info):
     _, out, _ = rebuild(capsys, tmp_path, info, "--cookies", "firefox")
-    assert "Note: --cookies has no effect with --json keep" in out
+    assert "Note: --cookies has no effect with --page load" in out
 
 
 
@@ -1146,7 +1152,7 @@ def test_video_file_row_with_a_video_next_to_the_page(capsys, tmp_path, info):
     saved = tmp_path / "x.info.json"
     saved.write_text(json.dumps(info), encoding="utf-8")
     (tmp_path / "Renamed [TESTVIDEO01].mp4").write_bytes(b"x" * 2_500_000)
-    assert yt2html.main(["--json", "keep", str(saved), "-o", str(tmp_path)]) == 0
+    assert yt2html.main(["--page", "load", str(saved), "-o", str(tmp_path)]) == 0
     html = next(tmp_path.glob("*.html")).read_text("utf-8")
     assert row(html, "Video file").startswith(
         "next to the page: video Renamed [TESTVIDEO01].mp4, 2 MB; Deno at download:")
@@ -1239,20 +1245,14 @@ def test_format_list_audio_lines(info):
         "make the page again with --page ovr"]
 
 
-def test_video_formats_option_prints_and_makes_no_page(capsys, tmp_path, info):
-    info["formats"] = video_formats_example()
-    saved = tmp_path / "x.info.json"
-    saved.write_text(json.dumps(info), encoding="utf-8")
-    code = yt2html.main(["--video-formats", "--json", "keep", str(saved), str(saved),
-                         "-o", str(tmp_path)])
-    out = capsys.readouterr().out
-    assert code == 0 and not list(tmp_path.glob("*.html"))
-    assert out.count("  1080p, 50 fps  (1080p50)  h264  ~609 MB  (default)") == 1  # one source
-    code = yt2html.main(["--video-formats", "--json", "keep", str(saved), str(saved.with_name("y.json")),
-                         "-o", str(tmp_path)])
-    out = capsys.readouterr().out
-    assert code == 1 and "subtitles: none\n\n[yt2html] FAILED: " in out   # a blank line between videos
-    assert "Deno" not in out   # saved data: nothing fetched
+def test_video_formats_is_for_youtube_only(capsys):
+    """The formats come from YouTube; from saved data (--json keep before
+    0.15.2) they are not listed any more (the user, 01.12.2026: an idea for
+    --json show)."""
+    with pytest.raises(SystemExit):
+        yt2html.parse_args(["x.info.json", "--video-formats", "--page", "load"])
+    assert ("--video-formats makes no page, so it cannot be used with --page"
+            in capsys.readouterr().err)
 
 
 def test_video_formats_option_excludes_page_options(capsys):
@@ -1295,6 +1295,10 @@ def test_video_formats_option_fetches_only_the_video_data(capsys, monkeypatch, i
     assert "Note: no JavaScript runtime (Deno) found" in out
     assert yt2html.main(["--video-formats", "TESTVIDEO02"]) == 1   # only the failed one
     capsys.readouterr()
+    # a source given twice is listed once; a blank line between videos, a failed one too
+    assert yt2html.main(["--video-formats", "TESTVIDEO01", "TESTVIDEO01", "TESTVIDEO02"]) == 1
+    out = capsys.readouterr().out
+    assert out.count("  dubbed: pl") == 1 and "\n\n[yt2html] FAILED: TESTVIDEO02" in out
     # yt-dlp answers with a playlist: not listed either
     monkeypatch.setattr(Fake, "extract_info", lambda self, url, download: {"_type": "playlist"})
     assert yt2html.main(["--video-formats", "TESTVIDEO01"]) == 1

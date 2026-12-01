@@ -137,7 +137,7 @@ def test_video_option_order(capsys):
 
 
 @pytest.mark.parametrize("options, message", [
-    (["--json", "keep"], "--video needs YouTube, so it cannot be used with --json keep"),
+    (["--page", "load"], "--video needs YouTube, so it cannot be used with --page load"),
     (["--index-only", "list.txt"], "--index-only downloads nothing and only makes the index, "
                                    "so it cannot be used with --video"),
     (["--video-formats"], "--video-formats makes no page, so it cannot be used with --video"),
@@ -744,13 +744,13 @@ def test_a_rebuild_finds_renamed_tracks(tmp_path, youtube):
     yt2html.main([URL, "-o", str(tmp_path), "--video", "audio:pl", "--json", "add"])
     old = page(tmp_path).stem
     rename_all(tmp_path, "02 ")
-    assert yt2html.main(["--json", "keep", "TESTVIDEO01", "-o", str(tmp_path)]) == 0
+    assert yt2html.main(["--page", "load", "TESTVIDEO01", "-o", str(tmp_path)]) == 0
     html = page(tmp_path).read_text("utf-8")
     # the saved name stays as the last try; the file found by id and ending comes first
     assert f'data-audio="{old}.pl.dubbed.m4a" data-lang="pl" data-found="02 {old}.pl.dubbed.m4a"' in html
     # gone: nothing found, the page's own name and the saved one are still tried
     (tmp_path / f"02 {old}.pl.dubbed.m4a").unlink()
-    yt2html.main(["--json", "keep", "TESTVIDEO01", "-o", str(tmp_path)])
+    yt2html.main(["--page", "load", "TESTVIDEO01", "-o", str(tmp_path)])
     assert f'data-audio="{old}.pl.dubbed.m4a" data-lang="pl" data-found="" ' in page(tmp_path).read_text("utf-8")
 
 

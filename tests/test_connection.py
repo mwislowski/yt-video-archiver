@@ -25,7 +25,7 @@ def page(folder):
 
 def with_page(capsys, saved):
     """The page from the saved data (no YouTube), as a run before left it."""
-    code, _ = run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "keep",
+    code, _ = run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--page", "load",
                   "--transcript", "timed")
     assert code == 0
     return saved.read_bytes(), page(saved.parent).read_bytes()
@@ -71,7 +71,7 @@ def test_the_connection_lost_before_the_page(capsys, saved, youtube, monkeypatch
     # without a page to replace, or from the saved data alone, it is not asked
     asked = []
     monkeypatch.setattr(yt2html, "connected", lambda: asked.append(1) or False)
-    code, out = run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "keep",
+    code, out = run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--page", "load",
                     "--transcript", "timed")
     assert code == 0 and not asked
     page(saved.parent).unlink()

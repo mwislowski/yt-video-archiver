@@ -151,7 +151,7 @@ def test_refresh_records_it_and_changes_nothing_else(capsys, saved, youtube, mon
     assert f'<meta name="yt2html:unavailable" content="{TODAY.isoformat()}T{time}">' in html
     assert "<title>" + yt2html.esc(before["title"]) in html
     # --no-snapshot: no tiles, so nothing there
-    run(capsys, "--json", "keep", "TESTVIDEO01", "-o", str(saved.parent), "--page", "snap:no")
+    run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--page", "load,snap:no")
     assert '"label">Refreshed<' not in page(saved.parent).read_text("utf-8")
 
 
@@ -223,9 +223,9 @@ def test_a_refresh_keeps_the_thumbnail_youtube_no_longer_gives(capsys, saved, yo
     assert code == 0, out
     assert "Thumbnail could not be downloaded; kept from the existing page." in out
     assert f'<img class="thumbnail" src="{THUMB}" alt="">' in old.read_text("utf-8")
-    # --json keep takes it from the page, without asking; a refresh asks YouTube first
+    # --page load takes it from the page, without asking; a refresh asks YouTube first
     monkeypatch.setattr(yt2html, "fetch_image", lambda url: "data:image/jpeg;base64,TkVX")
-    run(capsys, "--json", "keep", "TESTVIDEO01", "-o", str(saved.parent))
+    run(capsys, "--page", "load", "TESTVIDEO01", "-o", str(saved.parent))
     assert f'<img class="thumbnail" src="{THUMB}" alt="">' in old.read_text("utf-8")
     run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "refresh")
     assert '<img class="thumbnail" src="data:image/jpeg;base64,TkVX" alt="">' in old.read_text("utf-8")

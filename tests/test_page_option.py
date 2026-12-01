@@ -57,7 +57,7 @@ def test_comments(value, no_comments, limit, narrow):
     ("snap:off", "'snap:off': snap is yes or no"),
     ("cards", "'cards' is not a parameter"),
     ("theme:blue", "'theme:blue': theme is auto, light or dark"),
-    ("overwrite", "'overwrite' is not a parameter (use ovr, comments:N, snap:no, cards:no, "
+    ("overwrite", "'overwrite' is not a parameter (use ovr, load, comments:N, snap:no, cards:no, "
                   "avatars:no or theme:dark); the video's address goes before --page"),
     ("ovr:yes", "'ovr:yes' is not a parameter"),
     ("https://youtu.be/TESTVIDEO01", "the video's address goes before --page"),
@@ -87,11 +87,15 @@ def test_the_old_options_are_gone(capsys, option):
 
 
 def test_ovr_and_the_saved_data_are_opposites(capsys):
-    for parameter in ("keep", "refresh"):
+    with pytest.raises(SystemExit):
+        yt2html.parse_args(["x.info.json", "--json", "refresh", "--page", "ovr"])
+    assert ("--page ovr downloads everything again from YouTube and --json refresh "
+            "uses the saved data; use one of them") in capsys.readouterr().err
+    for spec in ("ovr,load", "load,ovr"):   # the page from YouTube or from the data
         with pytest.raises(SystemExit):
-            yt2html.parse_args(["x.info.json", "--json", parameter, "--page", "ovr"])
-        assert (f"--page ovr downloads everything again from YouTube and --json {parameter} "
-                "uses the saved data; use one of them") in capsys.readouterr().err
+            yt2html.parse_args(["x.info.json", "--page", spec])
+        assert ("ovr downloads everything again from YouTube and load uses the saved data; "
+                "use one of them") in capsys.readouterr().err
     # with --json add the fresh data replace the saved ones: fine
     args = yt2html.parse_args(["URL", "--json", "add", "--page", "ovr"])
     assert args.overwrite and args.add_json and not args.update_json
@@ -149,7 +153,12 @@ def build(capsys, tmp_path, info, *options):
     out_dir.mkdir()
     saved = out_dir / "x.info.json"
     saved.write_text(json.dumps(info), encoding="utf-8")
-    assert yt2html.main(["--json", "keep", str(saved), "-o", str(out_dir), *options]) == 0
+    options = list(options)
+    if "--page" in options:   # one --page: load and the parameters given
+        options[options.index("--page") + 1] = "load," + options[options.index("--page") + 1]
+    else:
+        options = ["--page", "load"] + options
+    assert yt2html.main([str(saved), "-o", str(out_dir), *options]) == 0
     capsys.readouterr()
     return next(out_dir.glob("*.html")).read_text("utf-8")
 

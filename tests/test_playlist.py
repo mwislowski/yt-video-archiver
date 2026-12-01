@@ -348,8 +348,8 @@ def test_taking_counts_a_video_once():
     (["--take", "-3"], "'-3': --take is how many"),
     (["--take", "2.5"], "'2.5': --take is how many"),
     (["--take", "2", "--take", "3"], "--take is given more than once"),
-    (["--take", "5", "--json", "keep"], "--take counts the videos that need YouTube, and "
-                                        "--json keep asks YouTube for nothing; leave --take out"),
+    (["--take", "5", "--page", "load"], "--take counts the videos that need YouTube, and "
+                                        "--page load asks YouTube for nothing; leave --take out"),
     (["--take", "5", "--json", "merge"], "and --json merge asks YouTube for nothing"),
 ])
 def test_take_errors(capsys, argv, message):
@@ -362,7 +362,7 @@ def test_take_with_video_formats(capsys, monkeypatch):
     asked = []
     monkeypatch.setattr(yt2html, "fetch_formats",
                         lambda source, args: asked.append(source) or {"id": "x", yt2html.DOWNLOAD_KEY: {"deno": True}})
-    monkeypatch.setattr(yt2html, "format_list", lambda info, saved: ["listed"])
+    monkeypatch.setattr(yt2html, "format_list", lambda info: ["listed"])
     args = yt2html.parse_args([url(1), url(2), url(3), "--video-formats", "--take", "2"])
     assert yt2html.list_formats(args) == 0
     captured = capsys.readouterr()

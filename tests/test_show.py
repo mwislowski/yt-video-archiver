@@ -94,7 +94,7 @@ def test_the_block(capsys, tmp_path, info):
         "24.11.2026",
         "              comments            saved: 7 of 9, 1 not on YouTube",
         "              images              unknown: the page was made before this version",
-        "                                  (--json keep makes it again and notes them)",
+        "                                  (--page load makes it again and notes them)",
         "              video file          saved: 720p av1 + en aac, 22.11.2026 "
         "(--video 720p,audio:es)",
         "              subtitle files      saved: en (auto-generated) (--video sub:, before 0.11.0)",
@@ -122,7 +122,7 @@ def test_a_plain_block_and_what_is_not_there(capsys, tmp_path, saved, info):
         "              comments            saved: 7 of 9",
         "  Transcript: possible: plain, timed, dual:pl",
         "  Next to it: no page",
-        f'  (to make the page: yt2html "{saved.name}" --json keep --transcript)']
+        f'  (to make the page: yt2html "{saved.name}" --page load --transcript)']
     # a video file the data do not describe; files the data name that are gone
     data = json.loads(saved.read_text(encoding="utf-8"))
     data[yt2html.VIDEO_KEY] = {"parameters": "", "video": {"file": f"Title [{ID}].mp4", "size": 4}}
@@ -290,7 +290,7 @@ def test_a_page_not_made_from_its_data(capsys, tmp_path, saved):
         '<meta name="yt2html:data" content="000000000000"><title>x</title>', encoding="utf-8")
     code, out = run(capsys, ID, "-o", str(tmp_path), "--json", "show")
     assert "  Next to it: page (not made from these data)\n" in out
-    assert (f'(to make the page from these data: yt2html "{saved.name}" --json keep '
+    assert (f'(to make the page from these data: yt2html "{saved.name}" --page load '
             f'--transcript)') in out
     mark = yt2html.data_mark(saved.read_bytes())
     (tmp_path / f"Title [{ID}].html").write_text(
@@ -622,7 +622,7 @@ def test_the_images_in_contents(capsys, tmp_path, saved):
     assert "images" not in out
     code, out = run(capsys, ID, "-o", str(tmp_path), "--json", "show")
     assert ("              images              unknown: the page was made before this version\n"
-            "                                  (--json keep makes it again and notes them)\n") in out
+            "                                  (--page load makes it again and notes them)\n") in out
     html.unlink()   # no page: no line
     code, out = run(capsys, ID, "-o", str(tmp_path), "--json", "show:full")
     assert "images" not in out.split("  Next to it:")[0]

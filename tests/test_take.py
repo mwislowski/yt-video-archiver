@@ -78,7 +78,7 @@ def test_the_note_for_json_refresh():
 def test_video_formats_does_not_count_a_playlist(capsys, monkeypatch):
     monkeypatch.setattr(yt2html, "fetch_formats", lambda source, args:
                         {"id": "x", yt2html.DOWNLOAD_KEY: {"deno": True}})
-    monkeypatch.setattr(yt2html, "format_list", lambda info, saved: ["listed"])
+    monkeypatch.setattr(yt2html, "format_list", lambda info: ["listed"])
     args = yt2html.parse_args(["https://www.youtube.com/playlist?list=PLtest1234567890",
                                "TESTVIDEO01", "--video-formats", "--take", "1"])
     assert yt2html.list_formats(args) == 1
