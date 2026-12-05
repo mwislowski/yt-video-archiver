@@ -1488,3 +1488,55 @@ def test_reverse_a_folder_errors(tmp_path, capsys, make, extra, message):
         yt2html.main(["--reverse", str(tmp_path), str(tmp_path / "list.txt"), *extra])
     assert message in capsys.readouterr().err
     assert not (tmp_path / "list.txt").exists()
+
+
+# The subtitle: the second "=" line (the user, 05.12.2026) ----------------------------
+
+SUBTITLED = ('= Co robili ludzie?\n= An *English* "title" & [more](https://example.com/a)\n'
+             'TESTVIDEO01\n> A note.\n')
+
+
+@pytest.mark.parametrize("numbers", ["yes", "no"])
+def test_a_subtitle_stands_under_the_title_formatted_as_a_note(tmp_path, numbers):
+    page(tmp_path, "TESTVIDEO01")
+    row = rows(html(tmp_path, f"!numbers: {numbers}\n" + SUBTITLED))[0]
+    sub = ('<div class="sub" data-text="An *English* &quot;title&quot; &amp; '
+           '[more](https://example.com/a)">An <em>English</em> &quot;title&quot; &amp; '
+           '<a href="https://example.com/a" target="_blank" rel="noopener noreferrer">more</a>'
+           '</div>')
+    head = (f'<div class="head"><a class="name" href="Page%20TESTVIDEO01%20%5BTESTVIDEO01%5D.html" '
+            f'target="_blank" rel="noopener noreferrer">Co robili ludzie?</a>{sub}</div>')
+    # beside the number, in the title's column; without numbers the same, alone
+    expected = (f'<div class="title"><span class="num">1</span> {head}</div>' if numbers == "yes"
+                else head)
+    assert f'<div class="info">{expected}<div class="line">' in row
+    assert row.index("A note.") > row.index('<div class="line">')   # notes stay under the line
+
+
+def test_a_subtitle_of_ones_own_file(tmp_path):
+    (tmp_path / "clip.webm").write_bytes(b"x")
+    row = rows(html(tmp_path, "= Holiday\n= Summer 2019\nclip.webm\n"))[0]
+    assert '<div class="sub" data-text="Summer 2019">Summer 2019</div></div>' in row
+
+
+def test_without_a_subtitle_the_row_is_as_before(tmp_path):
+    page(tmp_path, "TESTVIDEO01")
+    row = rows(html(tmp_path, "= Only a title\nTESTVIDEO01\n"))[0]
+    assert 'class="head"' not in row and 'class="sub"' not in row
+
+
+def test_reverse_details_write_the_subtitle_as_written(tmp_path):
+    """The user, 05.12.2026: with the title, the second "=" line, formatting
+    marks included; without title neither; it reads back the same."""
+    page(tmp_path, "TESTVIDEO01", published="2024-05-03")
+    page(tmp_path, "TESTVIDEO02")
+    text = SUBTITLED + "= Plain\nTESTVIDEO02\n"
+    shown = html(tmp_path, text)
+    assert index.reverse_details(shown, ("title", "date")) == [
+        "= Co robili ludzie?", '= An *English* "title" & [more](https://example.com/a)',
+        "= !date: 03.05.2024", "TESTVIDEO01", "", "= Plain", "TESTVIDEO02"]
+    assert index.reverse_details(shown, ("date",)) == [
+        "= !date: 03.05.2024", "TESTVIDEO01", "", "TESTVIDEO02"]
+    again = html(tmp_path, "\n".join(index.reverse_details(shown, ("title",))))
+    assert index.reverse_details(again, ("title",)) == index.reverse_details(shown, ("title",))
+    assert index.reverse_lines(shown) == ["TESTVIDEO01", "TESTVIDEO02"]

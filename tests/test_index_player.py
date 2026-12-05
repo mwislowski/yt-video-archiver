@@ -476,6 +476,40 @@ def test_cards_frame_every_row_at_least_as_tall_as_its_thumbnail(open_index):
     assert found["chapter"] == found["panel"]                       # chapters' notes framed
 
 
+SUBTITLE_MEASURE = """() => [...document.querySelectorAll('.index .row')].map(row => {
+    const box = el => el.getBoundingClientRect();
+    const title = row.querySelector('.name'), sub = row.querySelector('.sub');
+    return {thumb: box(row.querySelector('.thumb')).height, info: box(row.querySelector('.info')).height,
+            titleLeft: box(title).left, subLeft: sub && box(sub).left,
+            above: sub && box(sub).top - box(row.querySelector('.head')).top,
+            gapBelow: sub && box(row.querySelector('.line')).top - box(sub).bottom,
+            subFont: sub && getComputedStyle(sub).fontSize,
+            noteFont: getComputedStyle(row.querySelector('.note') || document.querySelector('.index>.note')).fontSize}; })"""
+SUBTITLE_LIST = ("> Chapter note.\n= A title\n= Its subtitle\na.webm\n= Another title\nb.webm\n")
+
+
+@pytest.mark.parametrize("numbers", ["yes", "no"])
+@pytest.mark.parametrize("layout", ["plain", "compact", "cards"])
+def test_a_subtitle_under_the_title_keeps_a_card_as_tall_as_its_thumbnail(open_index, layout, numbers):
+    """The user, 05.12.2026 (mockup 2): the subtitle in the title's column, in
+    a note's type, title, subtitle and line close together, so a framed row
+    with one line of each is as tall as its thumbnail."""
+    with_sub, without = open_index(f"!layout: {layout}\n!numbers: {numbers}\n" + SUBTITLE_LIST,
+                                   files=["a.webm", "b.webm"]).evaluate(SUBTITLE_MEASURE)
+    assert with_sub["subLeft"] == with_sub["titleLeft"]             # not under the number
+    assert with_sub["above"] == 20 and with_sub["gapBelow"] == 0    # the title's one line, no gap
+    assert with_sub["subFont"] == with_sub["noteFont"] == "13px"
+    if layout == "cards":
+        assert with_sub["info"] == with_sub["thumb"] == without["info"]
+
+
+def test_a_long_word_in_a_subtitle_wraps_within_the_row(open_index):
+    """As in a note: an address or a long word does not run out of the row."""
+    page = open_index("!layout: cards\n= Title\n= " + "x" * 400 + "\na.webm\n", files=["a.webm"])
+    sub, info = (page.locator(f".index .row {what}").bounding_box() for what in (".sub", ".info"))
+    assert sub["x"] + sub["width"] <= info["x"] + info["width"] and sub["height"] > 18
+
+
 def test_without_thumbnails_the_round_button_takes_their_place(open_index):
     plain = open_index("!thumbnails: no\n" + LAYOUT_LIST, files=["a.webm", "b.webm"]
                        ).evaluate(MEASURE)["rows"][0]

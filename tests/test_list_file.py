@@ -249,13 +249,29 @@ def test_a_title_above_a_line(tmp_path):
     assert [i.title for i in listing.items()] == ["My title", "The course", "Holiday", None]
 
 
+def test_a_second_title_line_is_the_subtitle(tmp_path):
+    """The user, 05.12.2026: the first "=" text is the title, the second the
+    subtitle, as written (formatting marks too); details anywhere among them;
+    a video or a file of one's own."""
+    listing = read(tmp_path, "= Title\n= !date: 2019\n=  An *English* title \nTESTVIDEO01\n"
+                             "= !lang: en\n= Holiday\n= Second line\nclip.mp4\n"
+                             "= Only a title\nTESTVIDEO02\n")
+    items = list(listing.items())
+    assert [(i.title, i.subtitle) for i in items] == [
+        ("Title", "An *English* title"), ("Holiday", "Second line"), ("Only a title", None)]
+    assert (items[0].date, items[1].lang) == ("2019", "en")
+
+
 @pytest.mark.parametrize("text, message", [
     ("= Title\n\nTESTVIDEO01\n", "line 1: a '=' line must stand directly above"),
     ("= Title\n// comment\nTESTVIDEO01\n", "line 1: a '=' line must stand directly above"),
     ("= Title\n> note\nTESTVIDEO01\n", "line 1: a '=' line must stand directly above"),
     ("= Title\n## Part\n", "line 1: a '=' line must stand directly above"),
-    ("= One\n= Two\nTESTVIDEO01\n", "line 2: a second '=' title (the first is on line 1); "
-                                    "details start with !date: or !lang:"),
+    ("= One\n= Two\n= Three\nTESTVIDEO01\n", "line 3: a third '=' line (the title is on "
+                                              "line 1, the subtitle on line 2); details start "
+                                              "with !date: or !lang:"),
+    (f"= Course\n= Its subtitle\n{PLAYLIST_ID}\n", "line 2: a subtitle (the second '=' line): "
+                                                  "only for a video or a file, not a playlist"),
     ("TESTVIDEO01\n= At the end\n", "line 2: a '=' line must stand directly above"),
     ("= !date: 2019\n\nclip.mp4\n", "line 1: a '=' line must stand directly above"),
     ("TESTVIDEO01\n= !lang: pl\n", "line 2: a '=' line must stand directly above"),

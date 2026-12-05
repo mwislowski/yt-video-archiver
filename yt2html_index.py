@@ -76,6 +76,7 @@ class Item:
     notes: list[str] = field(default_factory=list)   # notes under a video or file
     date: str | None = None        # from "= !date:", as shown (DD.MM.YYYY, MM.YYYY, YYYY)
     lang: str | None = None        # from "= !lang:", lower case
+    subtitle: str | None = None    # from a second "=" line (a video or a file), as written
 
 
 @dataclass
@@ -198,7 +199,8 @@ def read_list_file(name: str) -> ListFile:
     root = Chapter(0, "", 0)
     open_chapters = [root]
     header = True                  # before the first chapter, video or playlist
-    pending = None                 # the "=" lines above the next element: first line, title, details
+    pending = None                 # the "=" lines above the next element: first line, title,
+                                   # subtitle, details
     owner = None                   # the video or file the next notes belong to
     for number, raw in enumerate(text.splitlines(), 1):
         line = raw.strip()
@@ -265,7 +267,7 @@ def read_list_file(name: str) -> ListFile:
             words = line[1:].strip()
             if not words:
                 fail(number, "an empty '=' line")
-            pending = pending or {"line": number, "title": None, "details": {}}
+            pending = pending or {"line": number, "title": None, "subtitle": None, "details": {}}
             if DETAILS_LINE.match(words):
                 for part in words.split("!")[1:]:
                     key, colon, value = part.partition(":")
@@ -280,9 +282,13 @@ def read_list_file(name: str) -> ListFile:
                         pending["details"][key] = DETAIL_CHECKS[key](value.strip())
                     except ValueError as problem:
                         fail(number, f"!{key}: {value.strip()}: {problem}")
+            elif pending["subtitle"]:
+                # the first "=" text is the title, the second the subtitle (the user, 05.12.2026)
+                fail(number, f"a third '=' line (the title is on line {pending['title'][1]}, "
+                             f"the subtitle on line {pending['subtitle'][1]}); details start "
+                             "with " + " or ".join(f"!{k}:" for k in DETAILS))
             elif pending["title"]:
-                fail(number, f"a second '=' title (the first is on line {pending['title'][1]}); "
-                             "details start with " + " or ".join(f"!{k}:" for k in DETAILS))
+                pending["subtitle"] = (words, number)
             else:
                 pending["title"] = (words, number)
             continue
@@ -291,9 +297,13 @@ def read_list_file(name: str) -> ListFile:
         if details and kind == "playlist":
             fail(pending["line"], ", ".join(f"!{k}" for k in details) + ": only for a video "
                                   "or a file, not a playlist (its dates come from its videos)")
+        if pending and pending["subtitle"] and kind == "playlist":
+            fail(pending["subtitle"][1], "a subtitle (the second '=' line): only for a video "
+                                         "or a file, not a playlist (it becomes a chapter)")
         named = pending["title"][0] if pending and pending["title"] else None
         item = Item(kind, ref, number, line, named,
-                    date=details.get("date"), lang=details.get("lang"))
+                    date=details.get("date"), lang=details.get("lang"),
+                    subtitle=pending["subtitle"][0] if pending and pending["subtitle"] else None)
         open_chapters[-1].children.append(item)
         pending, header = None, False
         owner = item if kind != "playlist" else None   # notes after a playlist follow it
@@ -447,6 +457,7 @@ class Row:
     date: str | None = None        # from "= !date:"
     lang: str | None = None        # from "= !lang:"
     removed: bool = False          # a video its playlist no longer has, kept in the folder
+    subtitle: str | None = None    # from the second "=" line, as written
 
 
 @dataclass
@@ -471,7 +482,7 @@ class PlaylistNotes:
 def item_row(item: Item) -> Row:
     named = item.kind == "file" or ("[" in item.text and "://" not in item.text)
     return Row(item.kind, item.ref, item.line, item.title, item.text if named else None,
-               item.notes, item.date, item.lang)
+               item.notes, item.date, item.lang, subtitle=item.subtitle)
 
 
 def lone_playlist(children: list) -> Item | None:
@@ -735,6 +746,11 @@ class Builder:
             line = [*line, '<span class="removed">removed from the playlist</span>']
         notes = (f'<div class="note">{"".join(f"<p>{note_html(p)}</p>" for p in row.notes)}'
                  f'</div>' if row.notes else "")
+        if row.subtitle:
+            # under the title, in its column (not under the number), formatted as a
+            # note; data-text keeps it as written, for --reverse (the user, 05.12.2026)
+            title = (f'<div class="head">{title}<div class="sub" '
+                     f'data-text="{core.esc(row.subtitle)}">{note_html(row.subtitle)}</div></div>')
         # the number goes before the title, beside it: a long title wraps under its
         # own first letter; the layout is the same without the number
         if self.numbers:
@@ -1034,6 +1050,10 @@ INDEX_CSS = """
 .index a.name{color:var(--text)}
 .index .name .id{font-family:ui-monospace,Consolas,"Cascadia Mono",monospace;font-size:13px}
 .index .line{color:var(--muted);font-size:12px;line-height:18px;margin-top:2px}
+/* a subtitle: the type of a note; title, subtitle and line close together
+   (its -2 px take back the line's 2 px), so a framed row with one line of
+   each is as tall as the thumbnail (the user, 05.12.2026) */
+.index .sub{font-size:13px;line-height:18px;margin-bottom:-2px;overflow-wrap:anywhere}
 .index .line [title]{cursor:help}
 .index .miss{font-style:italic}
 .index .note{background:var(--panel);border-radius:8px;padding:8px 12px;margin-top:6px;
@@ -1400,16 +1420,19 @@ ROW_LINE = re.compile(r'<div class="line">(.*?)</div>')
 
 
 NAME = re.compile(r'class="name"[^>]*>(.*?)</(?:a|span)>')
+SUBTITLE = re.compile(r'<div class="sub" data-text="([^"]*)">')
 SHOWN_DATE = re.compile(r"\d\d\.\d\d\.\d{4}|\d\d\.\d{4}|\d{4}")
 
 
-def reverse_rows(page_html: str) -> list[tuple[str, str | None, str | None, str | None]]:
+def reverse_rows(page_html: str
+                 ) -> list[tuple[str, str | None, str | None, str | None, str | None]]:
     """The videos of an index page in its order, one per row, with what the row
-    shows: (line, title, date, language). The line: the YouTube id (from the
+    shows: (line, title, date, language, subtitle). The line: the YouTube id (from the
     row's YouTube link, else from its page's name, for a video no longer on
     YouTube), else the user's own file by its name; a playlist that could not
     be read stays a playlist id. The title: the row's (none when it shows only
-    the id); the date and the language: from its line, when it has them. Each
+    the id); the date and the language: from its line, when it has them; the
+    subtitle as written in the list (data-text, formatting marks included). Each
     row is one line of the page (Builder), its own line of details first,
     before any notes."""
     found = []
@@ -1436,10 +1459,12 @@ def reverse_rows(page_html: str) -> list[tuple[str, str | None, str | None, str 
             continue
         name = NAME.search(row).group(1)
         title = None if name.startswith('<span class="id">') else html.unescape(name)
+        sub = SUBTITLE.search(row)
+        subtitle = html.unescape(sub.group(1)) if sub else None
         parts = line.split(" · ")
         date = parts[0] if SHOWN_DATE.fullmatch(parts[0]) else None
         language = next((part for part in parts if LANGUAGE_CODE.fullmatch(part)), None)
-        found.append((ref, title, date, language))
+        found.append((ref, title, date, language, subtitle))
     return found
 
 
@@ -1474,16 +1499,17 @@ def reverse_details_spec(text: str) -> tuple[str, ...]:
 
 def reverse_details(page_html: str, details: tuple[str, ...] = REVERSE_DETAILS) -> list[str]:
     """--reverse with details: each video's line under its "= title" line
-    (with title) and its "= !date: … !lang: …" line, date and lang in the
+    and its "= subtitle" line, if any (with title), and its "= !date: … !lang: …" line, date and lang in the
     order given (each only when asked for and the row shows something for
     it), the videos apart by a blank line."""
     out = []
-    for ref, title, date, language in reverse_rows(page_html):
+    for ref, title, date, language, subtitle in reverse_rows(page_html):
         shown = {"date": date, "lang": language}
         line = " ".join(f"!{key}: {shown[key]}" for key in details
                         if key in shown and shown[key])
         out += [""] if out else []
         out += [f"= {title}"] if title and "title" in details else []
+        out += [f"= {subtitle}"] if title and subtitle and "title" in details else []
         out += [f"= {line}"] if line else []
         out.append(ref)
     return out
