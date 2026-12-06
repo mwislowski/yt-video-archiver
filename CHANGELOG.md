@@ -4,6 +4,8 @@ All notable changes to this project. Versions before 1.0: the third number for f
 
 ## [Unreleased]
 
+## [0.15.3] - 2026-12-06
+
 ### Added
 
 - **A subtitle in the list file:** a second `=` line with text, after the title, is a subtitle for the video or file below (not for a playlist), shown under the title, in its column, in a note's type and with a note's formatting, above the small line; for example the title in another language. In `cards` a row with one line of title, subtitle and line stays as tall as its thumbnail. Before, a second `=` title was an error; now a third is.
@@ -466,7 +468,8 @@ First release.
 - Themes with `--theme`: `auto` (follows the device), `dark`, `light`.
 - `--save-json` and `--from-json` to keep the data and rebuild pages without downloading.
 
-[Unreleased]: https://github.com/mwislowski/yt-video-archiver/compare/v0.15.2...HEAD
+[Unreleased]: https://github.com/mwislowski/yt-video-archiver/compare/v0.15.3...HEAD
+[0.15.3]: https://github.com/mwislowski/yt-video-archiver/compare/v0.15.2...v0.15.3
 [0.15.2]: https://github.com/mwislowski/yt-video-archiver/compare/v0.15.1...v0.15.2
 [0.15.1]: https://github.com/mwislowski/yt-video-archiver/compare/v0.15.0...v0.15.1
 [0.15.0]: https://github.com/mwislowski/yt-video-archiver/compare/v0.14.1...v0.15.0
