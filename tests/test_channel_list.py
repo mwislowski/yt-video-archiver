@@ -30,7 +30,8 @@ def entry(number: int, days: int | None, **more) -> dict:
 @pytest.fixture
 def channel(monkeypatch):
     """A fake channel: its list (entries, read lazily: `read` counts them) and
-    each video's exact day (`days`: id -> date or an exception)."""
+    each video's exact day (`days`: id -> date, (date, original title) or an
+    exception)."""
     fake = {"entries": [], "read": 0, "days": {}, "asked": [], "slept": []}
 
     def fetch_channel(url, args):
@@ -43,16 +44,16 @@ def channel(monkeypatch):
         finally:
             fake["open"] = False                     # yt-dlp's session ends
 
-    def exact_day(video_id, args):
+    def check_video(video_id, args):
         assert not fake["open"], "the channel's list is still open"
         fake["asked"].append(video_id)
         found = fake["days"][video_id]
         if isinstance(found, Exception):
             raise found
-        return found
+        return found if isinstance(found, tuple) else (found, None)
 
     monkeypatch.setattr(index, "fetch_channel", fetch_channel)
-    monkeypatch.setattr(index, "exact_day", exact_day)
+    monkeypatch.setattr(index, "check_video", check_video)
     monkeypatch.setattr(index.time, "sleep", lambda seconds: fake["slept"].append(seconds))
     return fake
 
@@ -148,6 +149,35 @@ def test_wrong_values_stop_before_any_request(capsys, tmp_path, channel):
     assert "url" not in channel
 
 
+@pytest.mark.parametrize("argv", [
+    ["index.txt", "2026", "--take", "all"],     # PowerShell: @name unquoted disappears
+    ["index.txt", "2026", "--cookies", "firefox"],
+    ["index.txt", "last:5", "x.txt"],            # a list's name and a period first
+    ["@x", "index.txt", "--take", "all"],         # the period left out
+])
+def test_a_missing_channel_is_named(capsys, channel, argv):
+    with pytest.raises(SystemExit):
+        yt2html.main(["--channel", *argv])
+    err = capsys.readouterr().err
+    assert (f"--channel takes three values: the channel, the list file and the period "
+            f"(here: {' '.join(argv[:3])}); in PowerShell put @name in quotes ('@name'), or "
+            "give the channel's address") in err
+    assert "cannot be used with" not in err and "url" not in channel
+    # a channel first: a list's name that looks like a period is a name
+    assert yt2html.parse_args(["--channel", "@x", "2026", "last:1"]).channel_job[2].name == "2026"
+
+
+def test_a_list_that_cannot_be_written(tmp_path, capsys, channel, monkeypatch):
+    channel["entries"] = [entry(1, 2)]
+
+    def refused(src, dst):
+        raise PermissionError(13, "Access is denied")
+
+    monkeypatch.setattr(yt2html.os, "replace", refused)
+    code, out = run(capsys, "@somebody", str(tmp_path / "list.txt"), "last:1")
+    assert code == 1 and "FAILED: cannot write the list" in out and not list(tmp_path.iterdir())
+
+
 # The newest N -----------------------------------------------------------------------
 
 def test_the_newest_n(tmp_path, capsys, channel):
@@ -214,6 +244,47 @@ def test_a_period_in_two_steps(tmp_path, capsys, channel):
         ("CHANNELVI03", f"01.06.{year}"), ("CHANNELVI04", f"07.07.{year}")]
     assert f", {year}: made by yt2html --channel on " in target.read_text("utf-8")
     assert period == index.channel_choice(str(year))
+
+
+def test_a_period_has_the_original_titles(tmp_path, capsys, channel):
+    """The answer about each video has its title in the video's own language
+    (the channel's list: in the language asked for, often translated): the
+    original in the comment, the listed one under it when they differ (the
+    user, 06.12.2026); a video whose date was not read keeps the listed one.
+    The note says so; last:N asks no video, so its note stays."""
+    year = TODAY.year - 3
+    days = (TODAY - dt.date(year, 6, 1)).days
+    channel["entries"] = [entry(1, days), entry(2, days + 10), entry(3, days + 20),
+                          entry(4, days + 30)]
+    channel["days"] = {"CHANNELVI01": (dt.date(year, 6, 1), "Film 1"),
+                       "CHANNELVI02": (dt.date(year, 5, 20), "Video 2"),   # the same
+                       "CHANNELVI03": (dt.date(year, 5, 10), None),        # none sent
+                       "CHANNELVI04": ValueError("Video unavailable")}
+    target = tmp_path / "list.txt"
+    code, out = run(capsys, "@somebody", str(target), str(year))
+    head, _, text = target.read_text("utf-8").partition("\n\n")
+    assert code == 0 and head.endswith(f", {year}: made by yt2html --channel on "
+                                       f"{dt.date.today().strftime('%d.%m.%Y')}; original "
+                                       "titles, so in comments; oldest first")
+    assert text == ("// Video 4\n// date not read\nCHANNELVI04\n\n"
+                    f"// Video 3\n= !date: 10.05.{year}\nCHANNELVI03\n\n"
+                    f"// Video 2\n= !date: 20.05.{year}\nCHANNELVI02\n\n"
+                    f"// Film 1\n// listed as: Video 1\n= !date: 01.06.{year}\nCHANNELVI01\n")
+    assert [i.ref for i in index.read_list_file(str(target)).items()] == [
+        "CHANNELVI04", "CHANNELVI03", "CHANNELVI02", "CHANNELVI01"]   # a list file as it is
+
+
+def test_check_video_gives_the_day_and_the_title(monkeypatch):
+    seen = []
+
+    def fetch_formats(url, args):
+        seen.append(url)
+        return {"title": "Jak to robili", "upload_date": "20190503"}
+
+    monkeypatch.setattr(yt2html, "fetch_formats", fetch_formats)
+    monkeypatch.setattr(yt2html, "published_day", lambda info: dt.date(2019, 5, 3))
+    assert index.check_video("CHANNELVI01", None) == (dt.date(2019, 5, 3), "Jak to robili")
+    assert seen == ["https://www.youtube.com/watch?v=CHANNELVI01"]
 
 
 def test_more_videos_to_check_than_take(tmp_path, capsys, channel):
@@ -288,7 +359,7 @@ def test_ctrl_c_and_failures_write_nothing(tmp_path, capsys, channel, monkeypatc
     def interrupted(video_id, args):
         raise KeyboardInterrupt
 
-    monkeypatch.setattr(index, "exact_day", interrupted)
+    monkeypatch.setattr(index, "check_video", interrupted)
     code, out = run(capsys, "@somebody", str(tmp_path / "a.txt"), str(TODAY.year))
     assert code == 130 and "Interrupted (Ctrl+C) while checking the dates" in out
 

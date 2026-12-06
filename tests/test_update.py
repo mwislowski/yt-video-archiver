@@ -1004,3 +1004,16 @@ def test_upgrade_notes_comments_that_did_not_all_come():
     assert yt2html.upgrade_saved({"comments": comments_of(2), "comment_count": 2}) == {
         "comments": comments_of(2), "comment_count": 2}
     assert yt2html.upgrade_saved({"id": "x"}) == {"id": "x"}   # not asked for
+
+
+def test_fresh_player_data_name_the_bot_check(saved, youtube, monkeypatch, capsys):
+    """--json add asks for fresh player data for what is missing: YouTube's
+    request to confirm one is not a bot is said there too (the user,
+    05.12.2026)."""
+    monkeypatch.setattr(yt2html, "watch_bot_check",
+                        lambda ydl: ["[youtube] x: Sign in to confirm you're not a bot"])
+    yt2html.main(["TESTVIDEO01", "-o", str(saved.parent), "--json", "add", "--transcript",
+                  "plain,dual:pl"])
+    assert youtube["extracted"] == 1
+    assert ("  Note: YouTube asked to confirm you're not a bot, so some of the video's data may "
+            "be missing; try later or with --cookies BROWSER") in capsys.readouterr().out

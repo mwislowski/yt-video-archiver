@@ -1539,6 +1539,12 @@ def reverse_index(page_name: str, list_name: str, *more: str
     if len(more) > 1:
         raise ListFileError("--reverse takes the index page, the list file and, if you like, "
                             "details:title,date,lang")
+    if list_name.lower().startswith("details:"):
+        # the list's name left out: it would become a file "details:…" (on
+        # Windows an alternate data stream, and a traceback; the user, 04.12.2026)
+        raise ListFileError(f"--reverse: the list file's name is missing ({list_name} stands "
+                            f"in its place); give: --reverse {page_name} list.txt {list_name}")
+    target = list_target(list_name)   # a name not allowed: an error before any reading
     details = reverse_details_spec(more[0]) if more else ()
     if Path(page_name).is_dir():
         if details:   # (details:no asks for nothing: no error)
@@ -1551,7 +1557,7 @@ def reverse_index(page_name: str, list_name: str, *more: str
                                 f"{error.strerror or error}") from None
         if not lines:
             raise ListFileError(f"no video files in '{page_name}'; nothing was written")
-        return (lines, len(lines), *list_target(list_name))
+        return (lines, len(lines), *target)
     if not page_name.lower().endswith(".html"):
         raise ListFileError(f"--reverse takes an index page (e.g. index.html) or a folder "
                             f"(not {page_name})")
@@ -1567,14 +1573,22 @@ def reverse_index(page_name: str, list_name: str, *more: str
     if not count:
         raise ListFileError(f"no videos in '{page_name}'; nothing was written")
     lines = reverse_details(text, details) if details else reverse_lines(text)
-    return (lines, count, *list_target(list_name))
+    return (lines, count, *target)
+
+
+NOT_IN_NAMES = re.compile(r'[:*?"<>|\x00-\x1f]')   # besides \ and /, the folders' marks
 
 
 def list_target(list_name: str) -> tuple[Path, Path | None]:
     """Where a list the program writes goes: the name given, or, when that
     file exists, the name with "-1" before its extension (then the taken
-    name too); both taken is an error. The user's list is never replaced."""
+    name too); both taken is an error. The user's list is never replaced.
+    A name Windows does not allow is an error on every system (a list made
+    on one system is used on another)."""
     target = Path(list_name)
+    if NOT_IN_NAMES.search(target.name):
+        raise ListFileError(f"'{target.name}' cannot be a file name: Windows does not allow "
+                            f': * ? " < > | in names')
     if not target.exists():
         return target, None
     other = target.with_name(f"{target.stem}-1{target.suffix}")
@@ -1583,14 +1597,21 @@ def list_target(list_name: str) -> tuple[Path, Path | None]:
     return other, target
 
 
-def write_reverse(lines: list[str], count: int, target: Path, taken: Path | None) -> None:
-    target.parent.mkdir(parents=True, exist_ok=True)   # as -o makes its folder
-    # as every file the program writes: bytes, the same line ends on every system
-    # (as text, Windows would turn each "\n" into "\r\n")
-    core.write_atomically(target, "".join(f"{line}\n" for line in lines))
+def write_reverse(lines: list[str], count: int, target: Path, taken: Path | None) -> int:
+    """Write a list file (--reverse, --channel); the exit code."""
+    try:
+        target.parent.mkdir(parents=True, exist_ok=True)   # as -o makes its folder
+        # as every file the program writes: bytes, the same line ends on every system
+        # (as text, Windows would turn each "\n" into "\r\n")
+        core.write_atomically(target, "".join(f"{line}\n" for line in lines))
+    except OSError as error:
+        core.log(f"FAILED: cannot write the list '{target}': {error.strerror or error}; "
+                 f"nothing was written")
+        return 1
     if taken:
         core.log(f"Note: {taken} exists, so the list went to {target}.")
     core.log(f"Saved list: {target} ({count} video{'' if count == 1 else 's'})")
+    return 0
 
 
 # --------------------------------------------------------------------------
@@ -1710,7 +1731,7 @@ def oldest_first(chosen: list[list]) -> list[list]:
     """The chosen videos oldest first (the user, 23.11.2026): the channel's
     list turned round (its Videos tab lists the newest first), then sorted by
     the best day known, the exact one, else the list's approximate one (the
-    last item of each video); a video with neither stays after the one before
+    fourth item of each video); a video with neither stays after the one before
     it. The sort is stable, so videos of one day keep the turned-round order."""
     ordered, keys, key = chosen[::-1], [], dt.date.min
     for video in ordered:
@@ -1739,10 +1760,13 @@ def fetch_channel(url: str, args: argparse.Namespace):
         yield from info.get("entries") or []
 
 
-def exact_day(video_id: str, args: argparse.Namespace) -> dt.date | None:
+def check_video(video_id: str, args: argparse.Namespace) -> tuple[dt.date | None, str | None]:
     """A video's publication day, as its page shows it (core.published_day()),
+    and its title in the video's own language (yt-dlp's videoDetails title:
+    the channel's list gives it in the language asked for, often translated),
     from its own data: one request."""
-    return core.published_day(core.fetch_formats(f"{core.YOUTUBE}/watch?v={video_id}", args))
+    info = core.fetch_formats(f"{core.YOUTUBE}/watch?v={video_id}", args)
+    return core.published_day(info), info.get("title")
 
 
 def channel_list(args: argparse.Namespace) -> int:
@@ -1753,8 +1777,8 @@ def channel_list(args: argparse.Namespace) -> int:
     url, choice, target, taken = args.channel_job
     limit = getattr(args, "take_limit", None)
     period = None if isinstance(choice, int) else choice
-    # [id, title, exact day (last:N: the approximate one as a comment) or None,
-    #  the list's approximate day or None]
+    # [id, title as listed, exact day (last:N: the approximate one as a comment)
+    #  or None, the list's approximate day or None, the original title or None]
     chosen, read = [], 0
     core.log(f"Reading the videos of {url} (newest first)...")
     try:
@@ -1772,7 +1796,7 @@ def channel_list(args: argparse.Namespace) -> int:
                          + "...")
             if period is None:
                 chosen.append([video_id, entry.get("title"), approximate_comment(entry),
-                               approximate])
+                               approximate, None])
                 if len(chosen) == choice:
                     break
                 continue
@@ -1780,7 +1804,7 @@ def channel_list(args: argparse.Namespace) -> int:
             if days and days[1] < period[0]:
                 break                           # older from here on
             if not days or days[0] <= period[1]:
-                chosen.append([video_id, entry.get("title"), None, approximate])
+                chosen.append([video_id, entry.get("title"), None, approximate, None])
         entries.close()
     except KeyboardInterrupt:
         core.log("Interrupted (Ctrl+C) while reading the channel: nothing was written.")
@@ -1808,7 +1832,7 @@ def channel_list(args: argparse.Namespace) -> int:
                 if number > 1:
                     time.sleep(random.uniform(*CHECK_PAUSE))
                 try:
-                    video[2] = exact_day(video[0], args)
+                    video[2], video[4] = check_video(video[0], args)
                 except Exception as error:
                     core.log(f"  {number}/{len(chosen)} {video[0]}: date not read "
                              f"({core.failure_reason(error)}); kept in the list")
@@ -1826,18 +1850,23 @@ def channel_list(args: argparse.Namespace) -> int:
     name = channel.get("channel") or channel.get("uploader") or channel.get("title") or url
     lines = [f"# {name}",
              f"// {url}, {args.channel[2]}: made by yt2html --channel on "
-             f"{dt.date.today().strftime(core.DATE_FORMAT)}; titles as YouTube lists them "
-             "(may be translated), so in comments; oldest first"]
+             f"{dt.date.today().strftime(core.DATE_FORMAT)}; "
+             # a period asks each video, whose answer has the original title; last:N
+             # asks none, so its titles are the list's (the user, 06.12.2026: two notes)
+             + ("original titles" if period else "titles as YouTube lists them (may be "
+                                                 "translated)")
+             + ", so in comments; oldest first"]
     # the date on a line of its own under the title (the user, 22.11.2026): an exact
     # one as "= !date:" (the page's own date: nothing changes, and a row not yet
     # downloaded shows it), the list's approximate one as a comment
-    for video_id, title, day, _ in oldest_first(chosen):
-        lines += ["", f"// {title or video_id}"]
+    for video_id, title, day, _, original in oldest_first(chosen):
+        lines += ["", f"// {original or title or video_id}"]
+        if original and title and title != original:
+            lines.append(f"// listed as: {title}")
         if period:
             lines.append(f"= !date: {day.strftime(core.DATE_FORMAT)}" if day
                          else "// date not read")
         elif day:
             lines.append(day)
         lines.append(video_id)
-    write_reverse(lines, len(chosen), target, taken)
-    return 0
+    return write_reverse(lines, len(chosen), target, taken)

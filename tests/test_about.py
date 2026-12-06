@@ -1483,3 +1483,74 @@ def test_the_subtitles_the_copy_holds_are_yellow(info):
     # nothing in the data: nothing yellow
     del info[yt2html.TRANSCRIPT_KEY]
     assert 'class="chosen"' not in formats_section(render(info))[1].split('<div class="translation">')[0]
+
+
+# "Sign in to confirm you're not a bot" (the user, 05.12.2026) --------------------------
+
+BOT = ("[youtube] TESTVIDEO01: Sign in to confirm you're not a bot. Use --cookies-from-browser "
+       "or --cookies for the authentication.")
+
+
+def test_the_bot_check_is_seen_as_yt_dlp_reports_it(capsys):
+    """yt-dlp's own path: the extractor's raise_no_formats() with
+    ignore_no_formats_error gives a warning; it is seen, and still printed."""
+    with yt2html.yt_dlp.YoutubeDL({"quiet": True, "ignore_no_formats_error": True}) as ydl:
+        seen = yt2html.watch_bot_check(ydl)
+        extractor = ydl.get_info_extractor("Youtube")
+        extractor.raise_no_formats("Sign in to confirm your age", expected=True)
+        assert seen == []                                   # an age check is not it
+        extractor.raise_no_formats("Sign in to confirm you’re not a bot", expected=True)
+        extractor.report_warning("Please Confirm You Are Not A Bot")   # any case
+    assert len(seen) == 2 and "not a bot" in seen[0]
+    assert "WARNING: [youtube] Sign in to confirm you’re not a bot" in capsys.readouterr().err
+
+
+def bot_checking_ydl(info, warning=BOT):
+    class Fake:
+        def __init__(self, opts): pass
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+        def report_warning(self, message, *a, **k): print(f"WARNING: {message}")
+        def extract_info(self, url, download):
+            self.report_warning(warning)
+            return {key: value for key, value in info.items() if key != "formats"}
+        def sanitize_info(self, i): return i
+    return Fake
+
+
+@pytest.mark.parametrize("extra, said", [
+    ([], "no video or audio formats in the data: YouTube asked to confirm you're not a bot; "
+         "try later or with --cookies BROWSER"),
+    (["--cookies", "firefox"], "no video or audio formats in the data: YouTube asked to "
+                               "confirm you're not a bot even with your browser's cookies; "
+                               "try later"),
+])
+def test_video_formats_name_the_bot_check(capsys, monkeypatch, info, extra, said):
+    monkeypatch.setattr(yt2html.yt_dlp, "YoutubeDL", bot_checking_ydl(info))
+    yt2html.main(["--video-formats", "TESTVIDEO01", *extra])
+    out = capsys.readouterr().out
+    assert f"WARNING: {BOT}" in out and said in out and "sometimes sends none" not in out
+    monkeypatch.setattr(yt2html.yt_dlp, "YoutubeDL",
+                        bot_checking_ydl(info, "[youtube] x: Sign in to confirm your age"))
+    yt2html.main(["--video-formats", "TESTVIDEO01", *extra])
+    assert ("no video or audio formats in the data: YouTube sometimes sends none for a while; "
+            "try again later") in capsys.readouterr().out
+
+
+def test_a_page_fetch_names_the_bot_check(capsys, monkeypatch, info):
+    monkeypatch.setattr(yt2html, "add_watch_page_data", lambda ydl, i, cards=True: None)
+    monkeypatch.setattr(yt2html.yt_dlp, "YoutubeDL", bot_checking_ydl(info))
+    fetched = yt2html.fetch_info("u", yt2html.parse_args(["u"]))
+    assert ("  Note: YouTube asked to confirm you're not a bot, so some of the video's data may "
+            "be missing; try later or with --cookies BROWSER") in capsys.readouterr().out
+    assert yt2html.BOT_CHECK_KEY not in yt2html.saved_form(fetched)   # for the run only
+    warning = yt2html.uncertain_warning(fetched)
+    assert warning.endswith("--olang CODE; or make the page again later.")
+    del fetched[yt2html.BOT_CHECK_KEY]
+    assert yt2html.uncertain_warning(fetched).endswith(
+        "or make the page again later; if YouTube asked you to confirm you're not a bot, try "
+        "with --cookies.")
+    monkeypatch.setattr(yt2html.yt_dlp, "YoutubeDL",
+                        bot_checking_ydl(info, "[youtube] x: some other warning"))
+    assert yt2html.BOT_CHECK_KEY not in yt2html.fetch_info("u", yt2html.parse_args(["u"]))
+    assert "not a bot" not in capsys.readouterr().out

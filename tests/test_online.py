@@ -165,8 +165,8 @@ def test_channel_list_newest_and_a_day(tmp_path):
     ids = [item.ref for item in index.read_list_file(str(newest)).items()]
     assert len(ids) == 3
     args = yt2html.parse_args(["--channel", channel, str(tmp_path / "x.txt"), "last:1"])
-    day = index.exact_day(ids[0], args)
-    assert day is not None
+    day, title = index.check_video(ids[0], args)
+    assert day is not None and title
     period = tmp_path / "day.txt"
     assert yt2html.main(["--channel", channel, str(period),
                          day.strftime("%d.%m.%Y")]) == 0

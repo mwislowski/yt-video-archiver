@@ -556,9 +556,20 @@ def test_srt_and_a_page_that_is_there(capsys, saved, youtube):
     assert yt2html.main(["TESTVIDEO01", "-o", str(folder), "--json", "add", "--transcript"]) == 0
     capsys.readouterr()
     assert yt2html.main(["TESTVIDEO01", "-o", str(folder), "--transcript", "srt"]) == 0
-    assert ("; SRT files are made with the page (--page ovr, or --json add with saved data)"
-            in capsys.readouterr().out)
+    assert ("; SRT files are made with the page (--page load with saved data, --json add, or "
+            "--page ovr)" in capsys.readouterr().out)
     assert not list(folder.glob("*.srt"))
+    # the first way named: from the saved data, no request
+    def no_request(*a, **k):
+        raise AssertionError("YouTube asked")
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(yt2html, "fetch_info", no_request)
+        patch.setattr(yt2html, "fetch_formats", no_request)
+        assert yt2html.main(["TESTVIDEO01", "-o", str(folder), "--page", "load",
+                             "--transcript", "plain,srt"]) == 0
+    assert "Saved subtitles:" in capsys.readouterr().out and list(folder.glob("*.srt"))
+    for srt in folder.glob("*.srt"):
+        srt.unlink()
     # with saved data and nothing else missing: a missing SRT file is something missing
     assert yt2html.main(["TESTVIDEO01", "-o", str(folder), "--json", "add",
                          "--transcript", "srt"]) == 0

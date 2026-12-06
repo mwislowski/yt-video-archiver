@@ -1359,6 +1359,47 @@ def test_reverse_details_errors(tmp_path, capsys, values, message):
     assert not (tmp_path / "x.txt").exists()
 
 
+def test_reverse_without_the_lists_name(tmp_path, capsys):
+    """The list's name left out: details: stood in its place and became the
+    list's name (on Windows a traceback; the user, 04.12.2026)."""
+    for details in ("details:title,date,lang", "Details:no"):
+        with pytest.raises(SystemExit):
+            yt2html.main(["--reverse", "index.html", details])
+        assert (f"--reverse: the list file's name is missing ({details} stands in its place); "
+                f"give: --reverse index.html list.txt {details}") in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("name", ["lista:2026.txt", "a?.txt", 'a"b.txt', "a|b.txt", "a*.txt",
+                                  "a<b>.txt"])
+def test_a_lists_name_windows_refuses(tmp_path, capsys, name):
+    """On every system (a list made on one is used on another); the folders
+    before the name are not checked."""
+    with pytest.raises(SystemExit):
+        yt2html.main(["--reverse", str(tmp_path / "a.html"), str(tmp_path / name)])
+    assert (f"'{name}' cannot be a file name: Windows does not allow : * ? \" < > | in names"
+            in capsys.readouterr().err)
+    with pytest.raises(SystemExit):
+        yt2html.main(["--channel", "@x", str(tmp_path / name), "last:1"])
+    assert "cannot be a file name" in capsys.readouterr().err
+    assert not list(tmp_path.iterdir())
+    assert index.list_target(str(tmp_path / "x.txt"))[0] == tmp_path / "x.txt"
+
+
+def test_reverse_cannot_write(tmp_path, capsys, monkeypatch):
+    playlists = reverse_folder(tmp_path)
+    (tmp_path / "series.html").write_text(html(tmp_path, REVERSE_LIST, playlists), "utf-8")
+
+    def refused(src, dst):
+        raise PermissionError(13, "Access is denied")
+
+    monkeypatch.setattr(yt2html.os, "replace", refused)
+    target = tmp_path / "back.txt"
+    assert yt2html.main(["--reverse", str(tmp_path / "series.html"), str(target)]) == 1
+    assert (f"FAILED: cannot write the list '{target}': Access is denied; nothing was written"
+            in capsys.readouterr().out)
+    assert sorted(p.name for p in tmp_path.glob("back*")) == []
+
+
 # Videos a playlist no longer has, kept in the folder -------------------------------------
 
 def removed_rows(page_html: str) -> list[str]:

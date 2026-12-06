@@ -106,8 +106,10 @@ Options combine, e.g. `yt2html --index series.txt -o "D:\Videos" --page comments
 
 | Parameter | Meaning |
 |---|---|
+| **How the page is made** | |
 | `ovr` | make the page again although the video already has one: everything is downloaded again from YouTube |
 | `load` | make the page again only from its saved data, as they are, without YouTube (a newer look after an update, other versions, fewer comments) |
+| **What the page holds** | |
 | `comments:N`, `comments:all` | at most N comments, replies counted (default 1000); all of them (10,000 take a few minutes) |
 | `comments:0`, `comments:no` | no comments, but the section with YouTube's count; no comments section at all |
 | `snap:no`, `cards:no`, `avatars:no` | without the grey date tile; without info cards; letters instead of commenters' avatars (a smaller file) |

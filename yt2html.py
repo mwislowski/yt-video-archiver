@@ -247,6 +247,51 @@ PAGE_KEYS = (MARKERS_KEY, EXTRAS_KEY, YT_COUNT_KEY, COMMENTS_MESSAGE_KEY, LICENS
 NO_MERGE_FORMAT = "bv*/b/ba"
 
 
+# "Sign in to confirm you're not a bot": YouTube's reason when it sends no
+# formats, which yt-dlp passes on as a warning (raise_no_formats(), as the
+# program sets ignore_no_formats_error); "Sign in to confirm your age" is not it.
+BOT_CHECK_WORDS = "not a bot"
+# what the run tells about it ((what happened, the advice)): in the fetched data
+# only, as saved_form() keeps only the listed fields and the program's own keys
+BOT_CHECK_KEY = "_bot_check"
+
+
+def watch_bot_check(ydl) -> list[str]:
+    """The warnings of `ydl` that say YouTube asked to confirm one is not a
+    bot, as yt-dlp reports them; yt-dlp prints them as before."""
+    seen = []
+    report = getattr(ydl, "report_warning", None)
+    if report is None:   # (the tests' stand-ins for yt-dlp)
+        return seen
+
+    def watched(message, *more, **named):
+        if BOT_CHECK_WORDS in str(message).lower():
+            seen.append(message)
+        return report(message, *more, **named)
+    ydl.report_warning = watched
+    return seen
+
+
+def bot_check(seen: list[str], args: argparse.Namespace) -> tuple[str, str] | None:
+    """What to say when YouTube asked to confirm one is not a bot, and what
+    may help: --cookies, or, when given, only time (the user, 06.12.2026)."""
+    if not seen:
+        return None
+    if getattr(args, "cookies", None):
+        return ("YouTube asked to confirm you're not a bot even with your browser's cookies",
+                "try later")
+    return "YouTube asked to confirm you're not a bot", "try later or with --cookies BROWSER"
+
+
+def note_bot_check(info: dict, seen: list[str], args: argparse.Namespace) -> None:
+    """Fetched data for a page: the console says it once, and the data keep it
+    for the run (uncertain_warning())."""
+    said = bot_check(seen, args)
+    if said:
+        info[BOT_CHECK_KEY] = said
+        log(f"  Note: {said[0]}, so some of the video's data may be missing; {said[1]}")
+
+
 def fetch_formats(url: str, args: argparse.Namespace) -> dict:
     """Only the video's data, for --video-formats: no comments, no watch page.
     Notes, like fetch_info(), whether Deno was there and whether signed in."""
@@ -256,7 +301,10 @@ def fetch_formats(url: str, args: argparse.Namespace) -> dict:
     if args.cookies:
         opts["cookiesfrombrowser"] = cookies_spec(args.cookies)
     with yt_dlp.YoutubeDL(opts) as ydl:
+        seen = watch_bot_check(ydl)
         info = ydl.sanitize_info(ydl.extract_info(url, download=False))
+    if bot_check(seen, args):
+        info[BOT_CHECK_KEY] = bot_check(seen, args)
     if getattr(args, "olang", None):
         info[OLANG_KEY] = args.olang
     info[DOWNLOAD_KEY] = {"yt2html": __version__,
@@ -293,7 +341,9 @@ def fetch_info(url: str, args: argparse.Namespace) -> dict:
         opts["cookiesfrombrowser"] = cookies_spec(args.cookies)
     started = time.monotonic()
     with yt_dlp.YoutubeDL(opts) as ydl:
+        seen = watch_bot_check(ydl)
         info = ydl.sanitize_info(ydl.extract_info(url, download=False))
+        note_bot_check(info, seen, args)
         info[ARCHIVED_KEY] = dt.date.today().isoformat()
         if getattr(args, "olang", None):
             info[OLANG_KEY] = args.olang
@@ -3095,11 +3145,13 @@ def uncertain_warning(info: dict) -> str:
     language = transcript_language(info) or "unknown"
     what = ("the transcript and the page's language are" if info.get(TRANSCRIPT_KEY)
             else "the page's language is")
+    # when YouTube did ask, the note after the fetch has said so (note_bot_check())
     return (f"  Warning: the original language is uncertain: YouTube sent no audio tracks to "
             f"tell it from the dubs, so {what} taken as '{language}' (the captions YouTube "
             f"opens with). If you know the original language, give it: --olang CODE; or make "
-            f"the page again later; if YouTube asked you to confirm you're not a bot, try with "
-            f"--cookies.")
+            f"the page again later" + ("." if info.get(BOT_CHECK_KEY) else
+                                       "; if YouTube asked you to confirm you're not a bot, "
+                                       "try with --cookies."))
 
 
 def comment_status(info: dict) -> str:
@@ -5224,8 +5276,10 @@ def format_list(info: dict, saved: bool = False) -> list[str]:
     lines = [head]
     overview = video_overview(info)
     if overview is None:
+        said = info.get(BOT_CHECK_KEY)
         return lines + [f"{NO_FORMATS}: " + ("YouTube sent none when the data was saved; make "
                                              "the page again with --page ovr" if saved
+                                             else f"{said[0]}; {said[1]}" if said
                                              else f"{NO_FORMATS_WHY}; try again later")]
     variants = overview["variants"]
     if variants:
@@ -6452,9 +6506,25 @@ def write_atomically(path: Path, content: str | bytes) -> None:
     leaves a cut-off file (a page or subtitles a later run would take as
     finished, saved data that would be lost)."""
     temporary = path.with_name(path.name + ".part")
-    # bytes as they are, so a page has the same line ends on every system
-    temporary.write_bytes(content if isinstance(content, bytes) else content.encode("utf-8"))
-    os.replace(temporary, path)
+    try:
+        # bytes as they are, so a page has the same line ends on every system
+        temporary.write_bytes(content if isinstance(content, bytes) else content.encode("utf-8"))
+        os.replace(temporary, path)
+    except BaseException:
+        try:
+            temporary.unlink(missing_ok=True)   # (also on Ctrl+C) no ".part" left behind
+        except OSError:
+            pass
+        raise
+
+
+def skipped_srt_hint(args: argparse.Namespace) -> str:
+    """What a skipped page says when --transcript srt was asked: the SRT files
+    are made with the page; the ways to make it, the cheapest first (--page
+    load asks YouTube nothing; --json add asks for the player data, as a
+    missing SRT file is something missing; --page ovr asks for everything)."""
+    return ("; SRT files are made with the page (--page load with saved data, --json add, "
+            "or --page ovr)" if getattr(args, "transcript_srt", False) else "")
 
 
 class CommentsInterrupted(KeyboardInterrupt):
@@ -6570,8 +6640,10 @@ def update_transcript(info: dict, args: argparse.Namespace, whole: bool,
         if fresh is None:
             log("Fetching the video's data (no comments) for what is missing...")
             started = time.monotonic()
+            seen = watch_bot_check(ydl)
             fresh = ydl.sanitize_info(ydl.extract_info(f"{YOUTUBE}/watch?v={info.get('id')}",
                                                        download=False))
+            note_bot_check(fresh, seen, args)
         # the track and the languages as the saved data know them
         data = with_page_choices(fresh, info)
         not_before = started + translation_wait()
@@ -7055,9 +7127,7 @@ def archive(source: str, args: argparse.Namespace, playlist: dict | None = None,
         # Checked before fetching, from the id in the URL: no request needed.
         found = existing_page(output_dir, video_id_from_url(source))
         if found:
-            log(f"Skipped (page exists): {found}"
-                + ("; SRT files are made with the page (--page ovr, or --json add with "
-                   "saved data)" if getattr(args, "transcript_srt", False) else ""))
+            log(f"Skipped (page exists): {found}" + skipped_srt_hint(args))
             outcome["target"] = found
             return None
 
@@ -7159,7 +7229,8 @@ def archive(source: str, args: argparse.Namespace, playlist: dict | None = None,
     found = existing_page(output_dir, info.get("id"))
     if found and (skip_existing or (adding and not updating)):
         # The URL did not show the id (unusual form), the fetched data does.
-        log(f"Skipped (page exists): {found}")
+        log(f"Skipped (page exists): {found}" + (skipped_srt_hint(args) if skip_existing
+                                                 else ""))
         outcome["target"] = found
         return None
     if idle and found and getattr(args, "transcript_srt", False) and any(
@@ -7737,6 +7808,15 @@ def download_video(source: str, args: argparse.Namespace, page: Path,
 AUDIO_PRIORITY = ("dubbed", "auto-dubbed")   # audio:CODE without a role, in this order
 
 
+def audio_rank(key: tuple) -> tuple:
+    """audio:CODE without a role: the order of the tracks that fit (code,
+    role): dubbed, then auto-dubbed, then other kinds; a regional variant each
+    time by code. The same in the list of formats and in the folder."""
+    code, role = key[0], key[1]
+    return (AUDIO_PRIORITY.index(role) if role in AUDIO_PRIORITY else len(AUDIO_PRIORITY),
+            code)
+
+
 def recognised_code(code: str, known: set) -> bool:
     """A language code that exists: one in the video's data, an ISO 639-1
     code (yt-dlp's table: "pl", "iw"; not "jp"), or any three-letter one
@@ -7768,9 +7848,7 @@ def resolve_audio(choice: FormatChoice, requests: list) -> tuple[list, list[str]
         if role:
             fits = [key for key in same if key[1] == role]
         else:
-            fits = sorted((key for key in same if key[1] != "descriptive"),
-                          key=lambda key: (AUDIO_PRIORITY.index(key[1]) if key[1] in AUDIO_PRIORITY
-                                           else len(AUDIO_PRIORITY), key[0]))
+            fits = sorted((key for key in same if key[1] != "descriptive"), key=audio_rank)
         if fits and fits[0] == choice.in_video:
             messages.append(f'"{text}" is already in the video')
             keys.setdefault(fits[0], audio_gap_key(code, role))
@@ -7835,7 +7913,8 @@ def files_at_hand(folder: Path, ident: str | None, spec: dict) -> list | None:
     def first(found, code, fits):
         same = ([f for f in found if f[0] == code]
                 or [f for f in found if base_language(f[0]) == code])
-        same = [f for f in same if fits(f[1])]
+        # in resolve_audio()'s order (by name, ".auto-dubbed" came before ".dubbed")
+        same = sorted((f for f in same if fits(f[1])), key=audio_rank)
         return same[0] if same else None
 
     audio = []
@@ -8322,6 +8401,28 @@ INDEX_ONLY_REFUSES = (("--video", "video"), ("--transcript", "transcript"),
                       ("--take", "take"))
 
 
+def channel_values(values: list[str], parser: argparse.ArgumentParser) -> None:
+    """--channel's three values, before anything else is said about them: an
+    option among them (argparse takes "--take" as a value when a word went
+    missing) or a list's name and a period where the channel and the list's
+    name should be mean that the channel is missing; in PowerShell, @name
+    unquoted is a variable and disappears (the user, 01.12.2026)."""
+    import yt2html_index   # (here: that module imports this one)
+
+    def fits(check, text):
+        try:
+            check(text)
+            return True
+        except yt2html_index.ListFileError:
+            return False
+    if any(value.startswith("-") for value in values) or (
+            not fits(yt2html_index.channel_videos_url, values[0])
+            and fits(yt2html_index.channel_choice, values[1])):
+        parser.error(f"--channel takes three values: the channel, the list file and the "
+                     f"period (here: {' '.join(values)}); in PowerShell put @name in quotes "
+                     f"('@name'), or give the channel's address")
+
+
 def parse_args(argv=None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         prog="yt2html",
@@ -8465,6 +8566,8 @@ def parse_args(argv=None) -> argparse.Namespace:
     if special:
         option = "--" + special
         what, allowed = alone[special]
+        if special == "channel":
+            channel_values(args.channel, parser)
         used = [action.option_strings[0] if action.option_strings else "a URL"
                 for action in parser._actions
                 if action.dest not in ("help", "version", special, *allowed)
@@ -8610,8 +8713,7 @@ def main(argv=None) -> int:
         return yt2html_index.channel_list(args)
     if getattr(args, "reversed", None):
         import yt2html_index
-        yt2html_index.write_reverse(*args.reversed)
-        return 0
+        return yt2html_index.write_reverse(*args.reversed)
     counts = {"saved": 0, "skipped": 0, "failed": 0, "left": 0}
     without_data = []   # --page load --index: videos of the list without saved data
     videos = {"downloaded": 0, "skipped": 0, "failed": 0}

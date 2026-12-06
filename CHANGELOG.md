@@ -4,6 +4,17 @@ All notable changes to this project. Versions before 1.0: the third number for f
 
 ## [Unreleased]
 
+### Changed
+
+- **A page skipped with `--transcript srt` names the cheapest way first:** `SRT files are made with the page (--page load with saved data, --json add, or --page ovr)`; `--page load` asks YouTube nothing, and it was not named before. It is said also when the address did not show the video's id.
+- **The guides group the `--page` parameters:** `ovr` and `load` say how the run makes the page, the others what the page holds. *About this copy* in the full guide says that the *Command* row leaves out the versions showing a translation of your own.
+
+### Fixed
+
+- **"Sign in to confirm you're not a bot" is named.** When YouTube asks this, yt-dlp only warns, and the program went on as if YouTube had sent nothing for a while: `--video-formats` said `no video or audio formats in the data: YouTube sometimes sends none for a while; try again later`. Now it says `YouTube asked to confirm you're not a bot; try later or with --cookies BROWSER` (with `--cookies` given: `even with your browser's cookies; try later`), and fetching a video's data for a page or for `--json add` adds a note with the same advice.
+- **No `.part` file is left behind** when writing a page, saved data, an SRT file or an index fails or is interrupted.
+- **An extra audio track found next to the page** without a role (`audio:pl`) is chosen in the same order as from YouTube's list (dubbed, then auto-dubbed, then other kinds), not by the file's name; only the name in `Audio skipped (file exists)` changes.
+
 ## [0.15.3] - 2026-12-06
 
 ### Added

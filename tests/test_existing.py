@@ -155,6 +155,11 @@ def test_skip_also_after_fetching_when_url_has_no_id(capsys, tmp_path, fake_fetc
     page.write_text("old")
     assert yt2html.main(["https://example.test/unusual-link", "-o", str(tmp_path)]) == 0
     assert page.read_text() == "old"
+    capsys.readouterr()
+    assert yt2html.main(["https://example.test/unusual-link", "-o", str(tmp_path),
+                         "--transcript", "srt"]) == 0
+    assert (f"Skipped (page exists): {page}; SRT files are made with the page (--page load "
+            "with saved data, --json add, or --page ovr)" in capsys.readouterr().out)
 
 
 def test_load_json_always_replaces(capsys, tmp_path, info_file):
@@ -181,6 +186,17 @@ def test_interrupted_write_leaves_no_page(tmp_path, monkeypatch):
         yt2html.write_atomically(target, "<html>")
     assert not target.exists()
     assert yt2html.existing_page(tmp_path, "TESTVIDEO01") is None
+    assert not list(tmp_path.iterdir())             # nor its ".part"
+
+
+def test_a_failed_write_leaves_no_part(tmp_path, monkeypatch):
+    def refused(src, dst):
+        raise OSError(22, "The parameter is incorrect")   # as Windows said (04.12.2026)
+
+    monkeypatch.setattr(yt2html.os, "replace", refused)
+    with pytest.raises(OSError):
+        yt2html.write_atomically(tmp_path / "list.txt", "x\n")
+    assert not list(tmp_path.iterdir())
 
 
 @pytest.mark.parametrize("text, expected", [

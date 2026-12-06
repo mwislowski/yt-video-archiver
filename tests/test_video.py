@@ -959,7 +959,8 @@ def test_json_write_with_renamed_data_keeps_what_the_files_were(tmp_path, youtub
 
 
 def test_interrupted_writes_leave_no_cut_files(tmp_path, youtube, monkeypatch):
-    # an SRT file: only the temporary file is left, so the next page writes it again
+    # an SRT file: nothing is left (not even the temporary file), so the next page
+    # writes it again
     def interrupted(source, target):
         raise KeyboardInterrupt
     assert yt2html.main([URL, "-o", str(tmp_path), "--json", "add"]) == 0
@@ -968,7 +969,7 @@ def test_interrupted_writes_leave_no_cut_files(tmp_path, youtube, monkeypatch):
         yt2html.write_srt_files(json.loads(page(tmp_path).with_suffix(".info.json").read_text("utf-8")),
                                 [("plain", None), ("srt", None)], page(tmp_path))
     assert not list(tmp_path.glob("*.srt"))
-    assert list(tmp_path.glob("*.srt.part"))
+    assert not list(tmp_path.glob("*.part"))
 
 
 def test_files_all_there_ask_youtube_nothing(tmp_path, youtube, monkeypatch, capsys):
@@ -1031,6 +1032,16 @@ def test_files_at_hand_rules(tmp_path):
     make("Title [TESTVIDEO01].pt-BR.auto-generated.srt")   # subtitles: not --video's
     assert found("audio:es-US") == [(("es-US", "dubbed"),
                                      "04 Title [TESTVIDEO01] (copy).es-US.dubbed.m4a")]
+    # two tracks of one language: resolve_audio()'s order (dubbed, then auto-dubbed,
+    # then other kinds), not the names' (".auto-dubbed" before ".dubbed")
+    make("Title [TESTVIDEO01].pl.auto-dubbed.m4a", "Title [TESTVIDEO01].pl.original.m4a")
+    assert found("audio:pl") == [(("pl", "auto-dubbed"), "Title [TESTVIDEO01].pl.auto-dubbed.m4a")]
+    make("Title [TESTVIDEO01].pl.dubbed.m4a")
+    assert found("audio:pl") == [(("pl", "dubbed"), "Title [TESTVIDEO01].pl.dubbed.m4a")]
+    assert found("audio:pl.auto-dubbed") == [(("pl", "auto-dubbed"),
+                                              "Title [TESTVIDEO01].pl.auto-dubbed.m4a")]
+    make("Title [TESTVIDEO01].fr-CA.dubbed.m4a", "Title [TESTVIDEO01].fr-BE.original.m4a")
+    assert found("audio:fr") == [(("fr-CA", "dubbed"), "Title [TESTVIDEO01].fr-CA.dubbed.m4a")]
 
 
 def test_files_added_to_a_page_left_as_it_is_are_named(tmp_path, youtube, capsys):
