@@ -280,6 +280,13 @@ def test_update_helpers():
     yt2html.note_update(info, record, ["translation pl", "video"])   # one run: one entry
     assert info[yt2html.UPDATES_KEY] == [record]
     assert record["added"] == ["translation pl", "video"] and record["date"] == today
+    yt2html.note_update(info, {}, ["translation de"])          # this run's entry: added to
+    assert info[yt2html.UPDATES_KEY] == [record] and record["added"][-1] == "translation de"
+    other = {yt2html.UPDATES_KEY: [{"date": "2026-11-20", "time": "10:00", "added": ["x"]}]}
+    yt2html.note_update(other, {}, ["translation fr"])        # data whose last entry is not it
+    assert [u["added"] for u in other[yt2html.UPDATES_KEY]] == [["x"], ["translation fr"]]
+    assert record["added"][-1] == "translation de"
+    yt2html.run_entries.clear()                                # a new command (main())
     yt2html.note_update(info, {}, [], refreshed=True)          # another run, the same day
     assert [("refreshed" in u) for u in info[yt2html.UPDATES_KEY]] == [False, True]
     assert yt2html.gap_text({"reason": "r", "again": False, "date": "2026-11-20"}) == "r"
@@ -459,7 +466,69 @@ def test_downloaded_names_the_runs(info):
         {"date": "2026-12-03", "time": "18:40", "added": [], "refreshed": True,
          "comments": {"new": 2, "gone": 1, "back": 0}}]
     assert yt2html.about_downloaded(info, dt.date(2026, 11, 5)).endswith(
-        "; updated 20.11.2026 10:12; refreshed 03.12.2026 18:40")
+        "; updated or refreshed 2× (20.11–03.12.2026), last 03.12.2026 18:40")
+
+
+def runs(*items):
+    """UPDATES_KEY entries: ("u"|"r"|"x"|"again", "YYYY-MM-DD", "HH:MM")."""
+    flags = {"u": {}, "r": {"refreshed": True}, "x": {"unavailable": True},
+             "again": {"replaced": "2026-01-02"}}
+    return [{"date": day, "time": time, "added": [], **flags[kind]} for kind, day, time in items]
+
+
+@pytest.mark.parametrize("items, text", [
+    # one run in a period: as before
+    ([("u", "2026-12-05", "21:43")], "; updated 05.12.2026 21:43"),
+    # several: how many, from when to when, the last with its time (the user, 05.12.2026)
+    ([("u", "2026-11-29", "18:40"), ("u", "2026-11-30", "09:12"), ("u", "2026-11-30", "09:12"),
+      ("r", "2026-11-30", "21:05"), ("u", "2026-12-03", "04:07")],
+     "; updated or refreshed 5× (29.11–03.12.2026), last 03.12.2026 04:07"),
+    ([("r", "2026-11-01", "08:00"), ("r", "2026-12-02", "19:30")],
+     "; refreshed 2× (01.11–02.12.2026), last 02.12.2026 19:30"),
+    ([("u", "2026-12-05", "09:00"), ("u", "2026-12-05", "22:10")],       # one day (his 1a)
+     "; updated 2× (05.12.2026), last 05.12.2026 22:10"),
+    ([("u", "2026-12-28", "09:00"), ("u", "2027-01-03", "10:15")],
+     "; updated 2× (28.12.2026–03.01.2027), last 03.01.2027 10:15"),
+    # a period lasts 180 days from its first run; the next one opens a new period
+    ([("u", "2026-01-10", "08:00"), ("r", "2026-07-09", "08:00"), ("r", "2026-07-10", "09:00"),
+      ("r", "2026-08-01", "10:00")],
+     "; updated or refreshed 2× (10.01–09.07.2026), last 09.07.2026 08:00; "
+     "refreshed 2× (10.07–01.08.2026), last 01.08.2026 10:00"),
+    # no longer on YouTube: always on its own, and it closes the period
+    ([("r", "2026-11-01", "08:00"), ("r", "2026-11-20", "10:00"), ("x", "2026-12-01", "14:05"),
+      ("x", "2026-12-03", "14:05"), ("r", "2026-12-05", "09:00")],
+     "; refreshed 2× (01.11–20.11.2026), last 20.11.2026 10:00; no longer on YouTube "
+     "01.12.2026 14:05; no longer on YouTube 03.12.2026 14:05; refreshed 05.12.2026 09:00"),
+])
+def test_downloaded_folds_the_runs(info, items, text):
+    info[yt2html.UPDATES_KEY] = runs(*items)
+    row = yt2html.about_downloaded(info, dt.date(2026, 1, 1))
+    assert row[row.index(";"):] == text
+
+
+def test_a_copy_made_again_stands_on_its_own_before_it(info):
+    info[yt2html.UPDATES_KEY] = runs(("u", "2026-01-03", "10:00"), ("again", "2026-01-04", "11:00"),
+                                     ("u", "2026-01-05", "10:00"), ("u", "2026-01-06", "10:00"),
+                                     ("again", "2026-02-01", "12:00"))
+    row = yt2html.about_downloaded(info, dt.date(2026, 1, 1))
+    assert row.endswith("before it: downloaded 02.01.2026; updated 03.01.2026 10:00; downloaded "
+                        "again 04.01.2026 11:00; updated 2× (05.01–06.01.2026), last 06.01.2026 "
+                        "10:00")
+
+
+def test_downloaded_folds_before_it_too_and_keeps_youtube_s_words(info):
+    info[yt2html.UPDATES_KEY] = runs(("u", "2026-01-03", "10:00"), ("u", "2026-01-05", "10:00"),
+                                     ("again", "2026-02-01", "12:00"),
+                                     ("r", "2026-02-02", "08:00"), ("x", "2026-02-03", "08:00"),
+                                     ("r", "2026-02-04", "08:00"), ("r", "2026-02-05", "08:00"),
+                                     ("x", "2026-02-06", "08:00"))
+    info[yt2html.UNAVAILABLE_KEY] = {"status": "ERROR", "reason": "Video unavailable"}
+    row = yt2html.about_downloaded(info, dt.date(2026, 1, 1))
+    assert row[row.index(";"):] == (
+        "; refreshed 02.02.2026 08:00; no longer on YouTube 03.02.2026 08:00; refreshed 2× "
+        "(04.02–05.02.2026), last 05.02.2026 08:00; no longer on YouTube 06.02.2026 08:00 "
+        "“Video unavailable”;<br>before it: downloaded 02.01.2026; updated 2× "
+        "(03.01–05.01.2026), last 05.01.2026 10:00")
 
 
 def test_comments_turned_off_after_the_download(capsys, saved, youtube, monkeypatch, info):

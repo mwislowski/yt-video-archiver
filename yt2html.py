@@ -4222,16 +4222,59 @@ def about_downloaded(info: dict, archived: dt.date) -> str:
     updates, before, first = copy_runs(info)
     unavailable = info.get(UNAVAILABLE_KEY)
     last_check = max((i for i, u in enumerate(updates) if u.get("unavailable")), default=None)
-    for i, update in enumerate(updates):   # the later runs; what they did: in the data
-        text += (f"; {run_event(update)} {esc(format_date(update['date']))} "
-                 f"{esc(update.get('time') or '')}").rstrip()
-        if unavailable and i == last_check:   # YouTube's words, once, while it lasts
-            text += f" “{esc(unavailable.get('reason') or '')}”"
+    # the later runs, folded (what they did: in the data, --json show); YouTube's
+    # words once, after the last check, while it lasts
+    words = {last_check: unavailable.get("reason") or ""} if unavailable else {}
+    text += "".join(f"; {part}" for part in folded_runs(updates, words))
     if first:   # made again with --page ovr: the copies before it
         text += f";<br>before it: downloaded {esc(format_date(first))}" + "".join(
-            (f"; {run_event(update)} {esc(format_date(update['date']))} "
-             f"{esc(update.get('time') or '')}").rstrip() for update in before)
+            f"; {part}" for part in folded_runs(before, {}))
     return text
+
+
+FOLD_DAYS = 180   # a period of runs in the Downloaded row (the user, 05.12.2026)
+
+
+def folded_runs(updates: list[dict], words: dict) -> list[str]:
+    """The runs of UPDATES_KEY for the Downloaded row (the user, 05.12.2026):
+    updated and refreshed runs in periods of up to FOLD_DAYS days from the
+    first run of each; a period of one run as it is ("updated 05.12.2026
+    21:43"), of more as their number, days and the last one ("updated or
+    refreshed 13× (29.11–03.12.2026), last 03.12.2026 04:07"). A copy made
+    again and a check that found the video no longer on YouTube stand on
+    their own and close the period; `words`: YouTube's words after the run
+    with that index. Already escaped."""
+    parts, period = [], []
+
+    def one(update: dict) -> str:
+        return (f"{run_event(update)} {esc(format_date(update['date']))} "
+                f"{esc(update.get('time') or '')}").rstrip()
+
+    def close() -> None:
+        if len(period) == 1:
+            parts.append(one(period[0]))
+        elif period:
+            kinds = [kind for kind in ("updated", "refreshed")
+                     if any(run_event(update) == kind for update in period)]
+            first, last = (dt.date.fromisoformat(period[i]["date"]) for i in (0, -1))
+            days = (first.strftime(DATE_FORMAT) if first == last else
+                    f"{first.strftime('%d.%m' if first.year == last.year else DATE_FORMAT)}–"
+                    f"{last.strftime(DATE_FORMAT)}")
+            parts.append(f"{' or '.join(kinds)} {len(period)}× ({days}), last "
+                         + one(period[-1]).split(" ", 1)[1])
+        period.clear()
+
+    for i, update in enumerate(updates):
+        if update.get("replaced") or update.get("unavailable"):
+            close()
+            parts.append(one(update) + (f" “{esc(words[i])}”" if i in words else ""))
+            continue
+        if period and (dt.date.fromisoformat(update["date"])
+                       - dt.date.fromisoformat(period[0]["date"])).days > FOLD_DAYS:
+            close()
+        period.append(update)
+    close()
+    return parts
 
 
 def age_text(age) -> str:
@@ -6769,6 +6812,12 @@ def keep_own_translations(transcript: dict, own: dict) -> None:
         set_own(transcript, language, entry)
 
 
+# Each video's entry of UPDATES_KEY made in this run (a command): a second file
+# of the same video (--json merge of two files) adds to it, so one command is one
+# run (the user, 05.12.2026); emptied when a run starts.
+run_entries: dict = {}
+
+
 def note_update(info: dict, record: dict, added: list[str] = (), refreshed: bool = False,
                 comments: dict | None = None, unavailable: bool = False) -> None:
     """Record what this run of --json add or --json refresh did in its own
@@ -6777,12 +6826,19 @@ def note_update(info: dict, record: dict, added: list[str] = (), refreshed: bool
     whether the video was found no longer on YouTube."""
     if not added and not refreshed and not unavailable:
         return
+    if not record:   # this run's entry for the video, when it has one (several files)
+        record.update(run_entries.get(info.get("id")) or {})
+        if record and (info.get(UPDATES_KEY) or [{}])[-1] == record:
+            info[UPDATES_KEY][-1] = record
+        else:
+            record.clear()
     if not record:
         now = dt.datetime.now()
         record.update(date=now.date().isoformat(), time=now.strftime("%H:%M"),
                       yt2html=__version__, added=[])
         info.setdefault(UPDATES_KEY, []).append(record)
     record["added"] += [item for item in added if item not in record["added"]]
+    run_entries[info.get("id")] = record
     if refreshed:
         record["refreshed"] = True
     if unavailable:
@@ -8719,6 +8775,7 @@ def main(argv=None) -> int:
     videos = {"downloaded": 0, "skipped": 0, "failed": 0}
     notes = set()   # --video: notes told once, and whether YouTube was asked
     caption_cache.clear()   # caption tracks: once per run
+    run_entries.clear()     # the runs of UPDATES_KEY: one per video per command
 
     run = Run()
 

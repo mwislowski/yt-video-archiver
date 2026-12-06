@@ -7,6 +7,8 @@ All notable changes to this project. Versions before 1.0: the third number for f
 ### Changed
 
 - **A page skipped with `--transcript srt` names the cheapest way first:** `SRT files are made with the page (--page load with saved data, --json add, or --page ovr)`; `--page load` asks YouTube nothing, and it was not named before. It is said also when the address did not show the video's id.
+- **The *Downloaded* row folds the runs:** the runs of `--json add`, `refresh` and `merge` within 180 days of the first one of a period are one entry with their number, days and the last one, `updated or refreshed 13× (29.11–03.12.2026), last 03.12.2026 04:07`, instead of one entry each; a period of one run is shown as before, and `no longer on YouTube` and `downloaded again` stand on their own. The saved data keep every run, and `--json show` still lists them one by one. `--page load` shows the new row on pages made before.
+- **One command is one run for a video:** `--json merge` with several files of one video records them in one run (before, one run each, at the same minute).
 - **The guides group the `--page` parameters:** `ovr` and `load` say how the run makes the page, the others what the page holds. *About this copy* in the full guide says that the *Command* row leaves out the versions showing a translation of your own.
 
 ### Fixed

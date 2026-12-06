@@ -1460,8 +1460,8 @@ def test_the_history_goes_into_the_copy_made_again(tmp_path, youtube, capsys):
     runs = data[yt2html.UPDATES_KEY]
     assert [r["date"] for r in runs[:2]] == ["2026-11-20", "2026-11-22"]
     assert runs[2]["replaced"] == first and runs[2]["date"] == today and len(runs) == 3
-    assert (f";<br>before it: downloaded {yt2html.format_date(first)}; updated 20.11.2026 "
-            "18:02; refreshed 22.11.2026 21:15</dd>") in page(tmp_path).read_text("utf-8")
+    assert (f";<br>before it: downloaded {yt2html.format_date(first)}; updated or refreshed 2× "
+            "(20.11–22.11.2026), last 22.11.2026 21:15</dd>") in page(tmp_path).read_text("utf-8")
     lines = yt2html.show_data(data)
     assert lines[0].endswith(", again (--page ovr)")
     assert lines[1:] == [f"before it: downloaded {yt2html.format_date(first)}",

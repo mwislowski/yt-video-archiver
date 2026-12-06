@@ -208,10 +208,17 @@ def test_a_pattern_merges_every_file(capsys, tmp_path, saved):
     transcript = data(saved)[yt2html.TRANSCRIPT_KEY]
     assert set(transcript["translations"]) == {"pl"} and set(transcript["own"]) == {"de", "fr"}
     assert transcript["own"]["fr"]["name"] == "French"
-    # one run of its own for each file (the order differs between systems: Windows
-    # matches names in any case, so there both patterns find both files, taken once)
-    assert sorted(u["added"] for u in data(saved)[yt2html.UPDATES_KEY]) == [
-        ["own translation de"], ["own translation fr"]]
+    # one run for the video in one command, both files in it (the user, 05.12.2026; the
+    # order differs between systems: Windows matches names in any case, so there both
+    # patterns find both files, taken once)
+    updates = data(saved)[yt2html.UPDATES_KEY]
+    assert len(updates) == 1 and sorted(updates[0]["added"]) == ["own translation de",
+                                                                 "own translation fr"]
+    # the next command is a run of its own, also in the same minute
+    fixed_srt(tmp_path)
+    assert run(capsys, "--json", "merge", str(tmp_path / "*.fixed.srt"), "-o", str(tmp_path))[0] == 0
+    assert [u["added"] for u in data(saved)[yt2html.UPDATES_KEY]][1:] == [
+        ["own corrections of the transcript"]]
 
 
 def test_cookies_note(capsys, tmp_path):
