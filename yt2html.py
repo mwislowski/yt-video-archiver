@@ -3600,6 +3600,10 @@ PLAYER_JS = r"""
   // where Follow starts again after a scroll ended it (until reload); after
   // the last transcript Follow is off and starts again with the first
   var follow = -1, lastFollow = 0, followButton = panel.querySelector('[data-do=follow]');
+  // Follow on while the playing dub has had it on: no more jumps to the
+  // dub's transcript, so after the last one it starts with the first like on
+  // the original (the user, 06.12.2026); cleared at every switch of the audio
+  var dubFollowed = false;
   var autoScroll = false, autoTimer = null;
   // Scrolling by hand: when it began and last moved (0 = not scrolling); it
   // ends after 0.5 s without moving.
@@ -3728,7 +3732,7 @@ PLAYER_JS = r"""
     // starting with the one used last; pressed again it moves on to the next
     // transcript, and after the last one it is off.
     follow: function () {
-      if (follow < 0 && source !== originalSource) {
+      if (follow < 0 && source !== originalSource && !dubFollowed) {
         // turned on while a dub with its own sentences plays: its transcript,
         // as at a switch; the original playing again brings back the one it
         // would have started with (the user, 29.11.2026)
@@ -3737,6 +3741,7 @@ PLAYER_JS = r"""
             ? lastFollow : Math.max(0, lists.indexOf(originalSource));
         }
         setFollow(lists.indexOf(source));
+        dubFollowed = true;
       }
       else if (follow < 0) setFollow(lastFollow);
       else if (follow + 1 < lists.length) setFollow(follow + 1);
@@ -3834,10 +3839,12 @@ PLAYER_JS = r"""
     var next = list || originalSource;
     if (!next || next === source) return;
     source = next;
+    dubFollowed = false;
     langButtons.forEach(function (b) { b.disabled = !subtitles || source !== originalSource; });
     if (follow >= 0 && list) {
       if (followBefore < 0) followBefore = follow;
       setFollow(lists.indexOf(list));
+      dubFollowed = true;
     } else if (!list) {
       if (follow >= 0 && followBefore >= 0) setFollow(followBefore);
       followBefore = -1;

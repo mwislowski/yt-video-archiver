@@ -8,6 +8,10 @@ All notable changes to this project. Versions before 1.0: the third number for f
 
 - **A subtitle in the list file:** a second `=` line with text, after the title, is a subtitle for the video or file below (not for a playlist), shown under the title, in its column, in a note's type and with a note's formatting, above the small line; for example the title in another language. In `cards` a row with one line of title, subtitle and line stays as tall as its thumbnail. Before, a second `=` title was an error; now a third is.
 
+### Fixed
+
+- **Follow reaches every transcript also while a dub plays.** Turned on during a dub with its own subtitles, *Follow* started with the dub's transcript, turned off after the last one and started with the dub's again, so the transcripts before it could not be reached while the dub played. Now it starts with the dub's transcript once after each switch of the audio; after the last one it starts with the first, as on the original audio (2, 3, off, 1, 2, 3, off).
+
 ## [0.15.2] - 2026-12-01
 
 ### Changed

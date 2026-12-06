@@ -1209,3 +1209,44 @@ def test_a_dub_s_own_subtitles_follow_its_audio(info, chromium, tmp_path):
     page.click('[data-audio=""]')
     assert follow() == "Follow 1/6"
     page.close()
+
+
+@pytest.mark.browser
+def test_follow_after_a_round_during_a_dub_starts_with_the_first(info, chromium, tmp_path):
+    """The user, 06.12.2026: turned on while a dub with its own subtitles
+    plays, Follow starts with the dub's transcript (29.11.2026) and goes on to
+    the last, then off; pressed again it starts with the first, as on the
+    original, so every transcript can be reached. A new switch of the audio
+    starts with the dub's transcript again."""
+    info[yt2html.TRANSCRIPT_KEY]["tracks"] = {"de.auto-generated": {
+        "language": "de", "name": "de", "kind": "auto-generated",
+        "cues": [{"start": 0.0, "text": "Hallo"}]}}
+    info[yt2html.VIDEO_KEY] = {"extra_audio": [
+        {"audio": "de-DE", "file": "Title [TESTVIDEO01].de-DE.auto-dubbed.m4a",
+         "role": "auto-dubbed", "size": 1}]}
+    shutil.copy(SHORT, tmp_path / "Title [TESTVIDEO01].de-DE.auto-dubbed.m4a")
+    html = render(info, [("plain", None), ("timed", "de.auto-generated"), ("dual", "pl")])
+    page = open_player(chromium, tmp_path, html)
+    page.evaluate("(v => { v.pause(); v.currentTime = 0; })(document.querySelector('video'))")
+    follow = lambda: page.inner_text("[data-do=follow]")
+
+    def presses(*expected):
+        for text in expected:
+            page.click("[data-do=follow]")
+            assert follow() == text
+    presses("Follow 1/3", "Follow 2/3", "Follow 3/3", "Follow")      # the original
+    page.click('[data-audio][data-lang="de-DE"]')
+    presses("Follow 2/3", "Follow 3/3", "Follow",                    # the dub's first
+            "Follow 1/3", "Follow 2/3", "Follow 3/3", "Follow", "Follow 1/3")   # then as usual
+    presses("Follow 2/3", "Follow 3/3", "Follow")
+    page.click('[data-audio=""]')
+    page.click('[data-audio][data-lang="de-DE"]')                    # switched again
+    presses("Follow 2/3")
+    # switched with Follow on: on the dub's, after the last from the first too
+    presses("Follow 3/3", "Follow")
+    page.click('[data-audio=""]')
+    presses("Follow 1/3")
+    page.click('[data-audio][data-lang="de-DE"]')
+    assert follow() == "Follow 2/3"
+    presses("Follow 3/3", "Follow", "Follow 1/3")
+    page.close()
