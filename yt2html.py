@@ -1569,13 +1569,6 @@ def split_code(token: str | None) -> tuple[str | None, str | None]:
     return code, kind or None
 
 
-def version_languages(spec: list[tuple[str, str | None]]) -> list[str]:
-    """The languages a --transcript spec names, each once, in its order (as
-    written, with a kind if one is given)."""
-    return list(dict.fromkeys(language for version, language in spec
-                              if language and version not in ("ovr", "srt")))
-
-
 def subtitles_in(info: dict, code: str, kind: str) -> tuple[str, list[dict]] | None:
     """YouTube's subtitles of a kind in a language: (their code, formats) of
     the author's ("subtitles") or the automatic ones made from speech
@@ -7766,7 +7759,6 @@ def download_video(source: str, args: argparse.Namespace, page: Path,
     taking(args, ident)
     log("Video: fetching the current list of formats...")
     notes.add("requested")   # the next video waits a moment first
-    not_before = time.monotonic() + translation_wait()   # for translated subtitles
     # by the id: the source may be a saved data file (--json add)
     fresh = fetch_formats(f"{YOUTUBE}/watch?v={ident}", args)
     # the page's data (made now) knows the transcript's track and YouTube's
@@ -8005,10 +7997,6 @@ def files_at_hand(folder: Path, ident: str | None, spec: dict) -> list | None:
         if hit[2] not in [path for _, path in audio]:
             audio.append(((hit[0], hit[1]), hit[2]))
     return audio
-
-
-def sub_name(page: Path, code: str, kind: str) -> Path:
-    return page.parent / (page.stem + sub_suffix(code, kind))
 
 
 def audio_name(page: Path, key: tuple) -> Path:

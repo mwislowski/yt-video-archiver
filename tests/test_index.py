@@ -452,6 +452,19 @@ def test_an_unreadable_playlist_keeps_its_place(tmp_path):
     ("www.example.org #tag @channel 1:23", "www.example.org #tag @channel 1:23"),
     # links: simplified Markdown (the user, 20.11.2026); a bare address is text
     ("See https://example.org/a_b_c.", "See https://example.org/a_b_c."),
+    # a bare address keeps what it is written with, emphasis round it works
+    # (review E4)
+    ("https://x.org/_a_/*b*/_c_ and https://x.org/*a*b*", "https://x.org/_a_/*b*/_c_ and https://x.org/*a*b*"),
+    ("*https://x.org* _http://x.org/_a_/b_ **https://x.org.** ((https://x.org))",
+     '<em>https://x.org</em> <em>http://x.org/_a_/b</em> <strong>https://x.org.</strong> '
+     '<span class="aside">https://x.org</span>'),
+    ("https://x.org/?a=1&b=<2>", "https://x.org/?a=1&amp;b=&lt;2&gt;"),
+    ("xhttps://x.org/_a_", "xhttps://x.org/<em>a</em>"),   # an address starts with http
+    # emphasis crossing another one stays as written: no broken HTML (review E4)
+    ("x **a *b** c*", "x <strong>a *b</strong> c*"),
+    ("*a **b* c**", '*a <strong>b* c</strong>'),
+    ("**a ((b** c)) ((a *b)) c*", '**a <span class="aside">b** c</span> <span class="aside">a *b</span> c*'),
+    ("*a **b** c* **a *b* c**", "<em>a <strong>b</strong> c</em> <strong>a <em>b</em> c</strong>"),
     ("See [the docs](https://example.org/a_b_c).",
      'See <a href="https://example.org/a_b_c" target="_blank" rel="noopener noreferrer">'
      'the docs</a>.'),

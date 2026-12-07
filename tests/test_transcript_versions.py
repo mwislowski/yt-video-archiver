@@ -48,7 +48,6 @@ def test_resolve_versions(info, spec, versions, notes):
 
 def test_the_languages_to_ask_for():
     spec = [("plain", None), ("timed", "pl"), ("dual", "pl"), ("plain", "en"), ("dual", "de")]
-    assert yt2html.version_languages(spec) == ["pl", "en", "de"]
     assert yt2html.source_keys(spec, {}, "en") == ["pl", "de"]
     assert yt2html.source_keys(spec, {}, None) == ["pl", "en", "de"]
 
@@ -121,6 +120,7 @@ def test_the_player_takes_the_original_and_one_button_per_translation():
     assert "textOf(translation.els[j], column(translation))" in js
 
 
+@pytest.mark.browser
 def test_in_the_browser(info, chromium, tmp_path):
     """Only a Polish translation on the page: the lines under the video are
     the original's, the pl button shows the translation from column 0."""
@@ -481,7 +481,6 @@ def test_srt_is_a_parameter_not_a_version():
     args = yt2html.parse_args(["URL", "--transcript", "dual:pl,srt"])
     assert args.transcript_srt and ("srt", None) in args.transcript
     assert yt2html.resolve_versions(args.transcript, {"language": "en"})[0] == [("dual", "pl")]
-    assert yt2html.version_languages(args.transcript) == ["pl"]
 
 
 def test_cues_srt():
@@ -863,6 +862,7 @@ def test_own_and_youtube_s_sections(info):
         "--transcript timed:pl.translated")
 
 
+@pytest.mark.browser
 def test_two_translations_of_one_language_in_the_browser(info, chromium, tmp_path):
     """pl₁ (one's own, first on the page) and pl₂ (YouTube's): a click shows the
     one shown last, on the active one the next, round, never off; another
@@ -972,6 +972,7 @@ def test_two_translations_of_one_language_in_the_browser(info, chromium, tmp_pat
     page.close()
 
 
+@pytest.mark.browser
 def test_follow_goes_through_subtitles_of_their_own_in_the_browser(info, chromium, tmp_path):
     transcript = info[yt2html.TRANSCRIPT_KEY]
     transcript["tracks"] = {"pl.author": {"language": "pl", "name": "Polish", "kind": "author",

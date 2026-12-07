@@ -24,6 +24,8 @@ All notable changes to this project. Versions before 1.0: the third number for f
 
 ### Fixed
 
+- **Notes in a list file:** a bare address keeps its `*` and `_` (`https://x.org/_a_` got italics inside it), and emphasis that crosses another one (`**a *b** c*`) stays as written instead of making broken HTML.
+- **The guides:** on Linux and macOS a colon in a title also becomes `：` in file names (they said it stays `:`), and the summary of `--json show` lists qualities from the highest.
 - **The `--json show` hints work where they are given:** with `-o` they have it (`yt2html ID -o "C:\Videos" --json add …`), so the command does not download everything again in the current folder, and an id starting with `-` is given as the video's address.
 - **`.\Name` (what Tab gives in PowerShell) and `./Name` are in the current folder:** with `-o` another folder, such a name was looked for in that folder; now it is the usual `not in the output folder` error.
 - **`--json merge` and `--video-formats` without files or videos say what to give**, not `--index FILE`, which neither takes.

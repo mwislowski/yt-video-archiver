@@ -716,23 +716,46 @@ ITALIC_RE = re.compile(r"(?<![*\w])\*(?=[^\s*])(.+?)(?<=[^\s*])\*(?![*\w])"
 # A link in a note of a list file, simplified Markdown (the user, 20.11.2026):
 # [text](https://address), an http(s) address up to the first ")"; empty
 # brackets show the address; a bare address is text
+# a bare address in a note: also right after "_" (emphasis), which \b misses
+NOTE_URL_RE = re.compile(r"(?<![^\W_])https?://[^\s<>\"]+")
+# the tags emphasis puts in, which another emphasis must not cross
+TAGS = (('<span class="aside">', "</span>"), ("<strong>", "</strong>"))
 NOTE_LINK_RE = re.compile(r"\[([^\]]*)\]\((https?://[^\s)]+)\)")
 
 
 def note_html(text: str) -> str:
     """A paragraph of a note: escaped, [text](https://address) links,
     **bold**, *italic* / _italic_ and ((grey)) (also round a link). Anything
-    else stays as written, tags and bare addresses included."""
+    else stays as written, tags and bare addresses included (no emphasis
+    inside an address)."""
     links = []
 
-    def hold(found: re.Match) -> str:   # a mark the escaping and emphasis leave alone
-        links.append(core.link(found.group(2), found.group(1) or found.group(2)))
+    def keep(html: str) -> str:   # a mark the escaping and emphasis leave alone
+        links.append(html)
         return f"\0{len(links) - 1}\0"
 
-    part = core.esc(NOTE_LINK_RE.sub(hold, text.replace("\0", "")))
+    def bare(found: re.Match) -> str:
+        # a bare address as written, no emphasis inside it (review E4); what
+        # ends it as in links_only(), and a closing * or _ of emphasis round it
+        url = core.trim_url(found.group(0))[0].rstrip("*_")
+        return keep(core.esc(url)) + found.group(0)[len(url):]
+
+    def balanced(make):
+        # emphasis that would cross another one's tags stays as written, so
+        # no broken HTML (`**a *b** c*`; review E4)
+        def sub(found: re.Match) -> str:
+            inner = next(group for group in found.groups() if group is not None)
+            if all(inner.count(open_) == inner.count(close) for open_, close in TAGS):
+                return make(inner)
+            return found.group(0)
+        return sub
+
+    part = NOTE_LINK_RE.sub(lambda m: keep(core.link(m.group(2), m.group(1) or m.group(2))),
+                            text.replace("\0", ""))
+    part = core.esc(NOTE_URL_RE.sub(bare, part))
     part = ASIDE_RE.sub(r'<span class="aside">\1</span>', part)
-    part = BOLD_RE.sub(r"<strong>\1</strong>", part)
-    part = ITALIC_RE.sub(lambda m: f"<em>{m.group(1) or m.group(2)}</em>", part)
+    part = BOLD_RE.sub(balanced(lambda inner: f"<strong>{inner}</strong>"), part)
+    part = ITALIC_RE.sub(balanced(lambda inner: f"<em>{inner}</em>"), part)
     return re.sub(r"\0(\d+)\0", lambda m: links[int(m.group(1))], part)
 
 
