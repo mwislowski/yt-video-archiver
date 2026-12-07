@@ -57,7 +57,7 @@ DETAILS_LINE = re.compile(r"!\s*(?:" + "|".join(DETAILS) + r")\s*:", re.I)
 DATE_FORMS = re.compile(r"(\d{1,2})\.(\d{1,2})\.(\d{4}|\d{2})|(\d{1,2})\.(\d{4})|(\d{4})", re.A)
 LANGUAGE_CODE = re.compile(r"[a-z]{2,3}(?:-[a-z0-9]{2,8})*", re.I | re.A)
 HEADING = re.compile(r"(#+)(?:\s+(.*))?")
-YOUTUBE_HOSTS = ("www.youtube.", "youtube.", "m.youtube.", "music.youtube.", "youtu.be/")
+YOUTUBE_HOSTS = core.YOUTUBE_HOSTS
 
 
 class ListFileError(ValueError):
@@ -111,9 +111,8 @@ def link_line(text: str) -> tuple[str, str] | None:
     video extension and no folder."""
     # an address copied without "https://" has a "/" after the host
     # ("YouTube.Rewind.2018.mp4" is a file name: review C3)
-    if "://" in text or (text.lower().startswith(YOUTUBE_HOSTS) and "/" in text):
-        if "://" not in text:
-            text = "https://" + text       # copied from the address bar without it
+    text = core.with_scheme(text)          # copied from the address bar without it
+    if "://" in text:
         video_id = core.video_id_from_url(text)
         if video_id:
             return "video", video_id
@@ -220,7 +219,11 @@ def read_list_file(name: str) -> ListFile:
     pending = None                 # the "=" lines above the next element: first line, title,
                                    # subtitle, details
     owner = None                   # the video or file the next notes belong to
-    for number, raw in enumerate(text.splitlines(), 1):
+    # lines end only at line breaks: splitlines() also splits at U+2028 and
+    # others, which an editor does not show, so the line numbers went wrong
+    # (review D8)
+    for number, raw in enumerate(text.replace("\r\n", "\n").replace("\r", "\n")
+                                 .split("\n"), 1):
         line = raw.strip()
         found = None
         if line and not line.startswith(("//", "!", "#", ">", "=")):
@@ -434,8 +437,12 @@ def saved_list_videos(args: argparse.Namespace) -> tuple[list[str], list[str]]:
     index page keeps them (nothing is read from YouTube); and notes for the
     playlists it does not keep."""
     kept = kept_playlists(index_path(args.index, Path(args.output_dir)))
-    seen, found, notes = set(), [], []
+    seen, found, notes, playlists = set(), [], [], set()
     for item in args.list.items():
+        if item.kind == "playlist":   # each once, as the videos (review D9)
+            if item.ref in playlists:
+                continue
+            playlists.add(item.ref)
         if item.kind == "video":
             ids = [item.ref]
         elif item.kind == "playlist" and (kept.get(item.ref) or {}).get("entries") is not None:

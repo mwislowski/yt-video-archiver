@@ -3,6 +3,7 @@
 
 import datetime as dt
 import json
+import shlex
 
 import pytest
 
@@ -108,7 +109,7 @@ def test_the_block(capsys, tmp_path, info):
         f"  Next to it: page, mp4 (described), 3 SRTs: Title [{ID}] old.srt, "
         "en (auto-generated), pl (own)",
         f"              missing: Title [{ID}].es.dubbed.m4a",
-        f"  (to try again: yt2html {ID} --json add --transcript plain,dual:fr)"]
+        f"  (to try again: yt2html {ID} -o \"{tmp_path}\" --json add --transcript plain,dual:fr)"]
 
 
 def test_a_plain_block_and_what_is_not_there(capsys, tmp_path, saved, info):
@@ -125,7 +126,7 @@ def test_a_plain_block_and_what_is_not_there(capsys, tmp_path, saved, info):
         "              comments            saved: 7 of 9",
         "  Transcript: possible: plain, timed, dual:pl",
         "  Next to it: no page",
-        f'  (to make the page: yt2html "{saved.name}" --page load --transcript)']
+        f'  (to make the page: yt2html "{saved.name}" -o "{tmp_path}" --page load --transcript)']
     # a video file the data do not describe; files the data name that are gone
     data = json.loads(saved.read_text(encoding="utf-8"))
     data[yt2html.VIDEO_KEY] = {"parameters": "", "video": {"file": f"Title [{ID}].mp4", "size": 4}}
@@ -179,7 +180,8 @@ def test_several_files_and_the_summary(capsys, tmp_path, saved, info):
 def test_the_videos_of_a_list_file(capsys, tmp_path, saved, info):
     listing = tmp_path / "list.txt"
     listing.write_text(f"https://www.youtube.com/watch?v={ID}\nPLkeptkeptkeptkept01\nPLnotkeptnotkeptnot1\n"
-                       f"own file.mp4\n", encoding="utf-8")
+                       f"own file.mp4\nPLkeptkeptkeptkept01\nPLnotkeptnotkeptnot1\n",
+                       encoding="utf-8")
     kept = {"PLkeptkeptkeptkept01": {"title": "Kept", "entries": [ID, OTHER], "read": "2026-11-20T10:00"}}
     (tmp_path / "list.html").write_text(
         f'<script type="application/json" id="{yt2html_index.DATA_ID}">{json.dumps(kept)}</script>',
@@ -187,6 +189,7 @@ def test_the_videos_of_a_list_file(capsys, tmp_path, saved, info):
     code, out = run(capsys, "--index", str(listing), "-o", str(tmp_path), "--json", "show")
     assert code == 0
     assert "Playlist PLkeptkeptkeptkept01: the videos as the index keeps them (read 20.11.2026 10:00)." in out
+    assert out.count("Playlist PLkeptkeptkeptkept01") == out.count("Playlist PLnotkept") == 1
     assert ("Playlist PLnotkeptnotkeptnot1: not in the index page, and --json show reads nothing from "
             f"YouTube; its videos are left out (make the index first: yt2html --index "
             f"{listing}).") in out
@@ -229,7 +232,8 @@ def test_other_states(capsys, tmp_path, saved):
             "                                  turned off on YouTube since 26.11.2026\n") in out
     assert ("              transcript pt.author  not saved: YouTube refused (HTTP 429), "
             "26.11.2026\n") in out
-    assert f"(to try again: yt2html {ID} --json add --transcript plain,plain:pt.author)" in out
+    assert (f'(to try again: yt2html {ID} -o "{tmp_path}" --json add --transcript '
+            f'plain,plain:pt.author)') in out
     # comments turned on again; a video file of another size than the data say
     data[yt2html.COMMENTS_CLOSED_KEY] = [{"from": "2026-11-26", "until": "2026-11-27"}]
     data[yt2html.VIDEO_KEY] = {"video": {"file": f"Title [{ID}].mp4", "size": 9,
@@ -263,9 +267,9 @@ def test_the_hint_asks_for_youtube_s_translation_beside_an_own_one(capsys, tmp_p
                           "again": True}}
     saved.write_text(json.dumps(data), encoding="utf-8")
     code, out = run(capsys, ID, "-o", str(tmp_path), "--json", "show")
-    hint = f"yt2html {ID} --json add --transcript plain,dual:fr.translated"
+    hint = f'yt2html {ID} -o "{tmp_path}" --json add --transcript plain,dual:fr.translated'
     assert f"(to try again: {hint})" in out
-    code, out = run(capsys, *hint.split()[1:], "-o", str(tmp_path))
+    code, out = run(capsys, *shlex.split(hint)[1:])
     assert code == 0
     after = json.loads(saved.read_text(encoding="utf-8"))
     assert after[yt2html.TRANSCRIPT_KEY]["translations"]["fr"]["cues"]
@@ -278,7 +282,7 @@ def test_a_page_not_made_from_its_data(capsys, tmp_path, saved):
         '<meta name="yt2html:data" content="000000000000"><title>x</title>', encoding="utf-8")
     code, out = run(capsys, ID, "-o", str(tmp_path), "--json", "show")
     assert "  Next to it: page (not made from these data)\n" in out
-    assert (f'(to make the page from these data: yt2html "{saved.name}" --page load '
+    assert (f'(to make the page from these data: yt2html "{saved.name}" -o "{tmp_path}" --page load '
             f'--transcript)') in out
     mark = yt2html.data_mark(saved.read_bytes())
     (tmp_path / f"Title [{ID}].html").write_text(
@@ -305,7 +309,7 @@ def test_not_saved_audio_with_its_own_hint(capsys, tmp_path, saved):
     assert "              extra audio de      not saved: no connection, 26.11.2026\n" in out
     assert ("              extra audio fr      not saved: YouTube offers no such audio track\n"
             "                                  (not asked for again)\n") in out
-    assert f"(to try again: yt2html {ID} --json add --video audio:de)" in out
+    assert f'(to try again: yt2html {ID} -o "{tmp_path}" --json add --video audio:de)' in out
     assert "--transcript plain,dual:de" not in out and "audio:fr" not in out
 
 
@@ -631,3 +635,19 @@ def test_all_images_missing_fit_the_width(info):
              for key in yt2html.IMAGE_PARTS}
     for line in yt2html.contents_lines(yt2html.contents_images(info, {}, notes)):
         assert yt2html.SHOW_INDENT + len(line) <= yt2html.SHOW_WIDTH, line
+
+
+def test_the_hints_in_the_current_folder(capsys, tmp_path, saved, monkeypatch):
+    """Review D1: without -o the hints have none; an id starting with "-"
+    is given as the video's address (PowerShell 5.1 may drop a "--")."""
+    monkeypatch.chdir(tmp_path)
+    data = json.loads(saved.read_text(encoding="utf-8"))
+    data[yt2html.NOT_SAVED_KEY] = {"audio de": {"reason": "r", "date": "2026-11-26",
+                                                "again": True}}
+    saved.write_text(json.dumps(data), encoding="utf-8")
+    code, out = run(capsys, saved.name, "--json", "show")
+    assert f"(to try again: yt2html {ID} --json add --video audio:de)" in out
+    assert f'(to make the page: yt2html "{saved.name}" --page load --transcript)' in out
+    assert yt2html.show_hints(dict(data, id="-abcdefghij"), tmp_path) == [
+        f'to try again: yt2html https://www.youtube.com/watch?v=-abcdefghij -o "{tmp_path}" '
+        f'--json add --video audio:de']

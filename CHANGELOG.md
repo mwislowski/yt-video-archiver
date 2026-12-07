@@ -15,16 +15,20 @@ All notable changes to this project. Versions before 1.0: the third number for f
 - **The *Downloaded* row folds the runs:** the runs of `--json add`, `refresh` and `merge` within 180 days of the first one of a period are one entry with their number, days and the last one, `updated or refreshed 13× (29.11–03.12.2026), last 03.12.2026 04:07`, instead of one entry each; a period of one run is shown as before, and `no longer on YouTube` and `downloaded again` stand on their own. The saved data keep every run, and `--json show` still lists them one by one. `--page load` shows the new row on pages made before.
 - **One command is one run for a video:** `--json merge` with several files of one video records them in one run (before, one run each, at the same minute).
 - **The guides group the `--page` parameters:** `ovr` and `load` say how the run makes the page, the others what the page holds. *About this copy* in the full guide says that the *Command* row leaves out the versions showing a translation of your own.
-
-### Changed
-
 - **`--transcript ovr` replaces your own translations and corrections too.** It downloads the transcript again from YouTube, so your own versions are dropped even when they still fit, and YouTube's are fetched for the versions asked for (before, `dual:pl,ovr` dropped a Polish translation of yours that no longer fitted and fetched nothing in its place). One line names them and says which fit the new transcript; `--json merge` brings them back.
 - **`--page load` with a version the data lack and never noted no longer fails the video:** the page is made without it, with `Note: no dual:de in the saved data; the page is made without it.`, and the *Transcript* row says `not available: dual:de (not in the saved data)`, as for a version noted only under its language (`plain:pl.author` with the Polish translation refused), which showed no reason or the translation's.
 - **A page whose only versions are not available shows the original** as `plain`, with its usual note, and the *Transcript* row adds `the original shown instead` (before, the page had no transcript, though its SRT file and the player's subtitles had one).
 - **A page with `dual` no longer holds a hidden copy of the original:** the player takes the original from the dual's first column, so the page is smaller.
+- **`--page load` takes the video's address too**, as `--json add` does (`yt2html "https://youtu.be/ID" --page load`); before, the `?` of an address made it a file pattern without matches.
+- **An address copied without `https://`** (`youtu.be/ID`, `www.youtube.com/watch?v=ID`) works in the command as it does in a list file; it was taken for a file in another folder.
 
 ### Fixed
 
+- **The `--json show` hints work where they are given:** with `-o` they have it (`yt2html ID -o "C:\Videos" --json add …`), so the command does not download everything again in the current folder, and an id starting with `-` is given as the video's address.
+- **`.\Name` (what Tab gives in PowerShell) and `./Name` are in the current folder:** with `-o` another folder, such a name was looked for in that folder; now it is the usual `not in the output folder` error.
+- **`--json merge` and `--video-formats` without files or videos say what to give**, not `--index FILE`, which neither takes.
+- **Line numbers in list file errors match the editor** when a note holds an invisible line separator (U+2028 and the like).
+- **`--json show --index` gives a playlist's note once** when the list names the playlist twice.
 - **`timed:en.auto-generated` of a video whose transcript is the author's captions** shows those with a note (`the original is English (author); shown as timed`), as `dual:en` of it does; it showed them without a word.
 - **The *Transcript* row no longer gives a translation's reason for subtitles of their own:** `plain:pl.author` missing, with the Polish translation refused, said `YouTube refused …`.
 - **`--json refresh --page comments:N` keeps the wider comment limit in the saved data:** a smaller N adds the newest comments and keeps the rest, and the page shows N of them, but the data said `limited to N` with hundreds.

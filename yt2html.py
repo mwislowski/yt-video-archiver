@@ -87,6 +87,8 @@ USER_AGENT = (
 )
 
 YOUTUBE = "https://www.youtube.com"
+# the starts of a YouTube address copied without "https://"
+YOUTUBE_HOSTS = ("www.youtube.", "youtube.", "m.youtube.", "music.youtube.", "youtu.be/")
 
 # --------------------------------------------------------------------------
 # Keys of yt2html's own data in the info dict (and in --json add files),
@@ -4342,10 +4344,7 @@ def about_command(info: dict, spec: list, theme: str, show_snapshot: bool,
     shaped this page, from the download and (for a page built from saved
     data) from the build; defaults are left out, paths never appear."""
     video_id = info.get("id") or ""
-    # An id starting with "-" would be taken for an option; PowerShell 5.1 may
-    # drop a "--" before it, so the full address is used instead.
-    parts = ["yt2html", video_id if video_id and not video_id.startswith("-")
-             else f"{YOUTUBE}/watch?v={video_id}"]
+    parts = ["yt2html", command_source(video_id) if video_id else f"{YOUTUBE}/watch?v="]
     if VIDEO_KEY in info:   # the files are part of the copy; "ovr" is not (how, not what)
         kept = video_parameters(info)
         parts += ["--video"] + ([kept] if kept else [])
@@ -5714,25 +5713,27 @@ def show_transcript(info: dict) -> list[str]:
     return lines
 
 
-def show_hints(info: dict) -> list[str]:
-    """The commands that ask again for what is noted with `again`. A
-    translation into a language of one's own translation is named
-    `.translated`: without a kind the version takes one's own (source_keys())."""
+def show_hints(info: dict, folder: Path = Path(DEFAULT_OUTPUT_DIR)) -> list[str]:
+    """The commands that ask again for what is noted with `again`, for data
+    in `folder` (review D1: with its -o, and an id starting with "-" as an
+    address). A translation into a language of one's own translation is
+    named `.translated`: without a kind the version takes one's own
+    (source_keys())."""
     hints = []
+    video = command_source(info.get("id") or "") + folder_option(folder)
     own = own_of(info.get(TRANSCRIPT_KEY) or {})
     for key, entry in sorted((info.get(NOT_SAVED_KEY) or {}).items()):
         kind, _, source = key.partition(" ")
         if entry.get("again") and source and kind == "transcript":
             version = (f"plain:{source}" if "." in source else
                        f"dual:{source}.translated" if source in own else f"dual:{source}")
-            hints.append(f"to try again: yt2html {info.get('id')} --json add --transcript "
+            hints.append(f"to try again: yt2html {video} --json add --transcript "
                          f"plain,{version}")
         elif entry.get("again") and kind == "audio":
-            hints.append(f"to try again: yt2html {info.get('id')} --json add --video "
-                         f"audio:{source}")
+            hints.append(f"to try again: yt2html {video} --json add --video audio:{source}")
         elif entry.get("again") and key == VIDEO_GAP:
             parameters = video_parameters(info)
-            hints.append(f"to try again: yt2html {info.get('id')} --json add --video"
+            hints.append(f"to try again: yt2html {video} --json add --video"
                          + (f" {parameters}" if parameters else ""))
     return hints
 
@@ -5794,10 +5795,11 @@ def show_block(info: dict, data_path: Path, level: str = "standard") -> tuple[li
         return [f"{head}  {show_brief(rows, found)}"], found
     if level != "full":
         rows = [row for row in rows if row[1] != NOT_ASKED]
-    hints = show_hints(info)
+    hints = show_hints(info, data_path.parent)
     if not found["page"] or found["behind"]:
         hints.append(f'to make the page{" from these data" if found["page"] else ""}: '
-                     f'yt2html "{data_path.name}" --page load --transcript')
+                     f'yt2html "{data_path.name}"{folder_option(data_path.parent)} '
+                     f'--page load --transcript')
     transcript = show_transcript(info)
     lines = ([f"{head}  ({data_path.name}, {size_text})"]
              + show_lines("Data", show_data(info)) + show_lines("Contents", contents_lines(rows))
@@ -7106,7 +7108,7 @@ def merge_fixed(path: Path, info: dict, data_path: Path, transcript: dict, langu
     write_atomically(data_path, data_text(info))
     log(f"Updated metadata: {data_path} (own corrections of the transcript, "
         f"{plural(len(cues), 'line')})")
-    folder = "" if data_path.parent == Path(DEFAULT_OUTPUT_DIR) else f' -o "{data_path.parent}"'
+    folder = folder_option(data_path.parent)
     log(f"  The page is unchanged; to show it: yt2html \"{data_path.name}\"{folder} --page load "
         f"--transcript")
     return data_path
@@ -8364,6 +8366,28 @@ def plural(n: int, word: str) -> str:
     return f"{n} {word}" + ("" if n == 1 else "s")
 
 
+def with_scheme(text: str) -> str:
+    """A YouTube address copied without "https://" (a "/" after the host:
+    "YouTube.Rewind.2018.mp4" is a file name, review C3) gets it; anything
+    else stays as it is. In the command and in a list file alike (review D5)."""
+    if "://" not in text and text.lower().startswith(YOUTUBE_HOSTS) and "/" in text:
+        return "https://" + text
+    return text
+
+
+def command_source(video_id: str) -> str:
+    """A video in a command shown to the user: its id, or its address when
+    the id starts with "-" (taken for an option; PowerShell 5.1 may drop a
+    "--" before it)."""
+    return f"{YOUTUBE}/watch?v={video_id}" if video_id.startswith("-") else video_id
+
+
+def folder_option(folder: Path) -> str:
+    """` -o "FOLDER"` for a command shown to the user, when the files are
+    not in the current folder."""
+    return "" if folder == Path(DEFAULT_OUTPUT_DIR) else f' -o "{folder}"'
+
+
 def has_wildcards(text: str) -> bool:
     return "*" in text or "?" in text
 
@@ -8387,9 +8411,15 @@ def saved_data_path(source: str, output_dir: Path) -> Path:
     path = Path(source)
     if path.is_file() and path.name.lower().endswith(".json"):   # (else a name with the id)
         return path
-    if has_wildcards(source):
+    if "://" in source:   # an address: its video's id, as with --json add (review D6)
+        video_id = video_id_from_url(source)
+        if not video_id:
+            raise ValueError(f"not the address of a YouTube video: {source}")
+    elif has_wildcards(source):
         raise ValueError(f"no file matches {source}")
-    video_id = source if VIDEO_ID.fullmatch(source) else id_in_name(source, playlists=False)
+    else:
+        video_id = (source if VIDEO_ID.fullmatch(source)
+                    else id_in_name(source, playlists=False))
     if not video_id:
         raise ValueError(f"no such file: {source}")
     found = file_with_id(output_dir, video_id, (".info.json",), "saved data files")
@@ -8425,7 +8455,9 @@ def placed_source(source: str, output_dir: str) -> str:
             or is_channel_url(source)):
         return source
     path = Path(source)
-    if path.parent == Path("."):
+    # ".\\Name" (Tab in PowerShell) and "./Name" are in the current folder,
+    # a bare name in the output folder (review B9)
+    if path.parent == Path(".") and not source.startswith(("./", ".\\")):
         return source if output_dir == DEFAULT_OUTPUT_DIR else str(Path(output_dir) / source)
     if not same_folder(path.parent, Path(output_dir)):
         raise ValueError(f"{source} is not in the output folder ({output_dir}); the pages, "
@@ -8444,7 +8476,8 @@ def collect_sources(args: argparse.Namespace) -> list[str]:
     files = args.load_page or args.merge_json or args.show_json   # file names as they are
     what = "file" if files else "URL"
     seen = set()
-    args.sources = [placed_source(source, args.output_dir) for source in args.sources]
+    args.sources = [placed_source(with_scheme(source), args.output_dir)
+                    for source in args.sources]
     if files:
         args.sources = [path for source in args.sources for path in expand_pattern(source)]
     else:
@@ -8465,8 +8498,11 @@ def collect_sources(args: argparse.Namespace) -> list[str]:
     if len(sources) < len(args.sources):
         log(f"Ignored {plural(len(args.sources) - len(sources), 'duplicate ' + what)} "
             f"given on the command line.")
-    if not sources:
-        raise ValueError("give at least one URL, or a list file with --index FILE")
+    if not sources:   # (merge and --video-formats do not take --index: review D7)
+        raise ValueError('give the SRT files to merge, e.g. "Title [ID].pl.own.srt"'
+                         if args.merge_json else "give at least one URL or video id"
+                         if args.video_formats else
+                         "give at least one URL, or a list file with --index FILE")
     return sources
 
 

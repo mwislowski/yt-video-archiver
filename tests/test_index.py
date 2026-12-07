@@ -1635,3 +1635,16 @@ def test_reverse_details_write_the_subtitle_as_written(tmp_path):
     again = html(tmp_path, "\n".join(index.reverse_details(shown, ("title",))))
     assert index.reverse_details(again, ("title",)) == index.reverse_details(shown, ("title",))
     assert index.reverse_lines(shown) == ["TESTVIDEO01", "TESTVIDEO02"]
+
+
+def test_line_numbers_count_only_line_breaks(tmp_path):
+    # review D8: U+2028 in a note is no line break for an editor, nor here
+    # (bytes: write_text() on Windows would turn the "\n" of "\r\n" into "\r\n")
+    path = tmp_path / "series.txt"
+    path.write_bytes("> a\u2028note\u2029b\x0c\r\nnonsense\n".encode("utf-8"))
+    with pytest.raises(index.ListFileError) as error:
+        index.read_list_file(str(path))
+    assert str(error.value).endswith("line 2: not a video, playlist or video file: nonsense "
+                                     "(comments start with //)")
+    path.write_bytes("TESTVIDEO01\r> one\u2028two\n".encode("utf-8"))
+    assert [item.ref for item in index.read_list_file(str(path)).items()] == ["TESTVIDEO01"]

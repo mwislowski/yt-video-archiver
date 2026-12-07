@@ -1346,8 +1346,8 @@ def test_a_video_file_that_fails_is_noted_and_the_tracks_go_on(tmp_path, youtube
         ".info.json"))
     assert ("              video file          not saved: HTTP Error 403: Forbidden, "
             f"{dt.date.today().strftime('%d.%m.%Y')}") in lines
-    assert ("  (to try again: yt2html TESTVIDEO01 --json add --video audio:pl,audio:de)"
-            in lines)
+    assert (f'  (to try again: yt2html TESTVIDEO01 -o "{tmp_path}" --json add --video '
+            f'audio:pl,audio:de)' in lines)
     # the same command again: the video comes, its note goes, the tracks are not asked again
     youtube["fail"], youtube["downloads"] = {}, []
     assert yt2html.main([URL, "-o", str(tmp_path), *TRACKS]) == 0

@@ -334,3 +334,44 @@ def test_the_batch_file_option_is_gone(capsys, tmp_path):
     with pytest.raises(SystemExit):
         yt2html.parse_args(["-a", str(tmp_path / "list.txt")])
     assert "unrecognized arguments: -a" in capsys.readouterr().err
+
+
+def test_load_takes_an_address_as_add_does(capsys, tmp_path, monkeypatch):
+    # review D6: the address's video id, nothing asked of YouTube; review D5:
+    # an address copied without "https://" is an address, not a file name
+    monkeypatch.chdir(tmp_path)
+    saved(tmp_path / "out")
+    for source in ("https://www.youtube.com/watch?v=TESTVIDEO01&t=5",
+                   "youtu.be/TESTVIDEO01", "www.youtube.com/watch?v=TESTVIDEO01"):
+        code, out = run(capsys, "--page", "load", source, "-o", "out")
+        assert code == 0, (source, out)
+        assert f"Reading {Path('out') / 'Title [TESTVIDEO01].info.json'}" in out
+    code, out = run(capsys, "--page", "load", "https://www.youtube.com/@someone", "-o", "out")
+    assert code == 1 and "not the address of a YouTube video: https://www.youtube.com/@" in out
+    assert yt2html.with_scheme("YouTube.Rewind.2018.mp4") == "YouTube.Rewind.2018.mp4"
+    assert yt2html.with_scheme("m.youtube.com/watch?v=x") == "https://m.youtube.com/watch?v=x"
+
+
+@pytest.mark.parametrize("argv, message", [
+    (["--json", "merge"], 'give the SRT files to merge, e.g. "Title [ID].pl.own.srt"'),
+    (["--video-formats"], "give at least one URL or video id"),
+    (["--json", "add"], "give at least one URL, or a list file with --index FILE")])
+def test_nothing_given_says_what_to_give(capsys, argv, message):
+    # review D7: merge and --video-formats do not take --index
+    with pytest.raises(SystemExit):
+        yt2html.parse_args(argv)
+    assert f"error: {message}\n" in capsys.readouterr().err
+
+
+def test_a_name_with_its_folder_dot_is_in_the_current_folder(capsys, tmp_path, monkeypatch):
+    # review B9: ".\\Name" (Tab in PowerShell) and "./Name" are not names in -o
+    monkeypatch.chdir(tmp_path)
+    for source in ("./x [TESTVIDEO01].info.json", ".\\x [TESTVIDEO01].info.json"):
+        with pytest.raises(SystemExit):
+            yt2html.parse_args([source, "--page", "load", "-o", "out"])
+        assert ('is not in the output folder (out); the pages, their data and files stay in '
+                'one folder: add -o "." or give the name only') in capsys.readouterr().err
+        args = yt2html.parse_args([source, "--page", "load"])
+        assert args.sources == [source]
+    args = yt2html.parse_args(["x [TESTVIDEO01].info.json", "--page", "load", "-o", "out"])
+    assert args.sources == [str(Path("out") / "x [TESTVIDEO01].info.json")]
