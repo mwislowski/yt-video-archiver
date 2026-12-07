@@ -216,13 +216,15 @@ def test_ovr_downloads_the_transcript_again_and_keeps_own_translations_that_fit(
     data = json.loads(saved.read_text("utf-8"))
     transcript = data[yt2html.TRANSCRIPT_KEY]
     cues = [{"start": c["start"], "text": f"de {i}"} for i, c in enumerate(transcript["cues"])]
-    transcript["translations"]["de"] = {"language": "de", "name": "German", "cues": cues,
-                                        "own": {"file": "x.de.own.srt", "date": "2026-11-01"}}
+    own = transcript.setdefault("own", {})
+    own["de"] = {"language": "de", "name": "German", "cues": cues,
+                 "own": {"file": "x.de.own.srt", "date": "2026-11-01"}}
     # Polish, which YouTube offers (refused before), of one's own now
-    transcript["translations"]["pl"] = {"language": "pl", "name": "Polish", "cues": cues,
-                                        "own": {"file": "x.pl.own.srt", "date": "2026-11-01"}}
-    transcript["translations"]["it"] = {"language": "it", "name": "Italian", "cues": cues[:1],
-                                        "own": {"file": "x.it.own.srt", "date": "2026-11-01"}}
+    transcript["translations"].pop("pl", None)
+    own["pl"] = {"language": "pl", "name": "Polish", "cues": cues,
+                 "own": {"file": "x.pl.own.srt", "date": "2026-11-01"}}
+    own["it"] = {"language": "it", "name": "Italian", "cues": cues[:1],
+                 "own": {"file": "x.it.own.srt", "date": "2026-11-01"}}
     transcript["cues"][0]["text"] = "an old line"
     saved.write_text(json.dumps(data), encoding="utf-8")
     code = yt2html.main(["TESTVIDEO01", "-o", str(saved.parent), "--json", "add",
@@ -231,7 +233,6 @@ def test_ovr_downloads_the_transcript_again_and_keeps_own_translations_that_fit(
     assert code == 0
     after = json.loads(saved.read_text("utf-8"))[yt2html.TRANSCRIPT_KEY]
     assert after["cues"][0]["text"] != "an old line"          # downloaded again
-    # (saved among the translations before 25.11.2026: kept in their own place now)
     assert after["own"]["de"]["own"] and "de" not in after.get("translations", {})
     assert "it" not in after["own"] and "it" not in after.get("translations", {})
     assert "Own translation into 'it' dropped: it no longer fits the transcript" in out
@@ -500,8 +501,8 @@ def test_json3_cues_keep_their_end():
 
 def test_srt_tracks(info):
     transcript = info[yt2html.TRANSCRIPT_KEY]
-    transcript["translations"]["de"] = {"language": "de", "cues": transcript["cues"],
-                                        "own": {"file": "x.de.own.srt", "date": "2026-11-01"}}
+    transcript["own"] = {"de": {"language": "de", "cues": transcript["cues"],
+                                "own": {"file": "x.de.own.srt", "date": "2026-11-01"}}}
     tracks = yt2html.srt_tracks(info, [("plain", None), ("timed", None), ("dual", "pl"),
                                        ("timed", "pl"), ("plain", "de"), ("timed", "fi")])
     # the original once, YouTube's Polish once; one's own and what is not there: none
@@ -767,9 +768,9 @@ def test_json_write_adds_subtitles_of_their_own(capsys, saved, youtube):
 
 def test_a_kind_names_whose_translation_it_is():
     transcript = {"language": "en", "cues": [], "translations": {
-        "pl": {"language": "pl", "name": "Polish", "cues": []},
-        "de": {"language": "de", "name": "German", "cues": [], "own": True}},   # saved before
-        "own": {"fr": {"language": "fr", "name": "French", "cues": [], "own": {}}}}
+        "pl": {"language": "pl", "name": "Polish", "cues": []}},
+        "own": {"de": {"language": "de", "name": "German", "cues": [], "own": {}},
+                "fr": {"language": "fr", "name": "French", "cues": [], "own": {}}}}
     source = yt2html.version_source
     assert source(transcript, "plain", "pl.translated") == "pl"
     assert source(transcript, "plain", "pl.own") == "pl.own"            # YouTube's, not one's own

@@ -1354,7 +1354,7 @@ def test_a_video_file_that_fails_is_noted_and_the_tracks_go_on(tmp_path, youtube
         "reason": "HTTP Error 403: Forbidden", "date": dt.date.today().isoformat(), "again": True}}
     assert "video" not in data[yt2html.VIDEO_KEY]
     assert [e["audio"] for e in data[yt2html.VIDEO_KEY]["extra_audio"]] == ["pl", "de-DE"]
-    lines, _ = yt2html.show_block(yt2html.upgrade_saved(data), page(tmp_path).with_suffix(
+    lines, _ = yt2html.show_block(data, page(tmp_path).with_suffix(
         ".info.json"))
     assert ("              video file          not saved: HTTP Error 403: Forbidden, "
             f"{dt.date.today().strftime('%d.%m.%Y')}") in lines

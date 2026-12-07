@@ -93,7 +93,7 @@ def youtube_data(info) -> dict:
 
 def through_file(info) -> dict:
     """The data as --page load reads them back from the data file."""
-    return yt2html.upgrade_saved(json.loads(yt2html.data_text(info)))
+    return json.loads(yt2html.data_text(info))
 
 
 def render(info) -> str:
@@ -174,34 +174,7 @@ def test_an_address_with_an_ip_address_is_left_out_wherever_it_is(capsys):
     assert ("Note: left out of the saved data, as they hold an IP address: thumbnail, "
             f"thumbnails[].url, {yt2html.CARDS_KEY}[].image, {yt2html.VIDEO_KEY}.sources[]"
             in capsys.readouterr().out)
-    clean = yt2html.saved_form(data)
-    capsys.readouterr()
-    assert yt2html.old_form(data) and not yt2html.old_form(clean)
-    assert capsys.readouterr().out == ""        # old_form() says nothing
-
-
-def test_json_write_writes_old_data_anew(capsys, saved, youtube):
-    """Transitional (YT2HTML.local.md 5.4): data of 0.13.1 and before
-    are written anew by --json add, without asking YouTube, and the page with
-    them (it keeps the mark of its data)."""
-    data = youtube_data(json.loads(saved.read_text("utf-8")))
-    saved.write_text(json.dumps(data), encoding="utf-8")
-    folder = str(saved.parent)
-    assert yt2html.main([str(saved), "-o", folder, "--page", "load"]) == 0
-    page = next(saved.parent.glob("*.html"))
-    capsys.readouterr()
-    assert yt2html.main(["TESTVIDEO01", "-o", folder, "--json", "add"]) == 0
-    out = capsys.readouterr().out
-    assert youtube["extracted"] == 0
-    assert ("Saved data of an older form: written anew without the download addresses and the "
-            "fields yt2html does not use.") in out
-    text = saved.read_text("utf-8")
-    assert IP not in text and "heatmap" not in text
-    assert yt2html.UPDATES_KEY not in json.loads(text)        # no run of its own in the history
-    assert yt2html.made_from(page, yt2html.data_mark(saved.read_bytes()))
-    # once written anew, nothing is missing
-    assert yt2html.main(["TESTVIDEO01", "-o", folder, "--json", "add"]) == 0
-    assert "Nothing missing in the saved data" in capsys.readouterr().out
+    yt2html.saved_form(data)
 
 
 def test_json_merge_writes_the_data_file_form(capsys, tmp_path, info):

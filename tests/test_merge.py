@@ -232,7 +232,7 @@ def test_cookies_note(capsys, tmp_path):
 def own_info(info, **own):
     transcript = info[yt2html.TRANSCRIPT_KEY]
     for language, day in own.items():
-        transcript["translations"][language] = {
+        transcript.setdefault("own", {})[language] = {
             "language": language, "name": language.upper(), "cues": transcript["cues"],
             "own": {"file": f"x.{language}.own.srt", "date": day}}
     return info
@@ -301,40 +301,6 @@ def test_own_beside_youtube_s_translation(capsys, tmp_path, saved):
         "3 versions: dual with Polish (own translation), dual with Polish (auto-translated), "
         "plain in Polish (own translation)")
     assert html.count('data-lang="pl"') == 3 and "Raz" in html
-
-
-def test_own_translations_saved_before(capsys, tmp_path, saved):
-    # data saved before 25.11.2026 keep one's own among the translations: read
-    # as one's own, moved to its place when merged again
-    old = data(saved)
-    old[yt2html.TRANSCRIPT_KEY]["translations"]["de"] = {
-        "language": "de", "name": "German", "cues": [{"start": 0.0, "text": "Alt"}],
-        "own": {"file": "x.de.own.srt", "date": "2026-11-20"}}
-    saved.write_text(json.dumps(old), encoding="utf-8")
-    transcript = data(saved)[yt2html.TRANSCRIPT_KEY]
-    assert set(yt2html.own_of(transcript)) == {"de"}
-    assert set(yt2html.translations_of(transcript)) == {"pl"}
-    assert yt2html.version_source(transcript, "dual", "de") == "de.own"
-    code, out = run(capsys, "--json", "merge", str(own_srt(tmp_path, "de")), "-o", str(tmp_path))
-    assert "Replaces the own translation into 'de' added on 20.11.2026." in out
-    transcript = data(saved)[yt2html.TRANSCRIPT_KEY]
-    assert "de" not in transcript["translations"] and transcript["own"]["de"]["cues"][0]["text"] == "Hallo"
-
-
-def test_youtube_s_translation_does_not_drop_an_own_one_saved_before(capsys, tmp_path, saved, youtube):
-    old = data(saved)
-    transcript = old[yt2html.TRANSCRIPT_KEY]
-    transcript["translations"] = {"pl": {
-        "language": "pl", "name": "Polish", "cues": [{"start": 0.0, "text": "Moje"}],
-        "own": {"file": "x.pl.own.srt", "date": "2026-11-20"}}}
-    old.pop(yt2html.NOT_SAVED_KEY, None)
-    saved.write_text(json.dumps(old), encoding="utf-8")
-    code, out = run(capsys, "TESTVIDEO01", "-o", str(tmp_path), "--json", "add",
-                    "--transcript", "dual:pl.translated")
-    assert code == 0
-    after = data(saved)[yt2html.TRANSCRIPT_KEY]
-    assert after["own"]["pl"]["cues"][0]["text"] == "Moje"
-    assert "own" not in after["translations"]["pl"] and after["translations"]["pl"]["cues"]
 
 
 # The transcript with one's own corrections: "Title [ID].en.fixed.srt" (25.11.2026) ---------

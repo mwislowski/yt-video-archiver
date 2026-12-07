@@ -107,23 +107,18 @@ def test_the_whole_transcript_when_the_data_have_none(capsys, saved, youtube):
     data = json.loads(saved.read_text("utf-8"))
     assert code == 0 and data[yt2html.TRANSCRIPT_KEY]["cues"]
     assert data[yt2html.UPDATES_KEY][0]["added"] == ["transcript", "translation pl"]
-    # no captions then: noted, and not asked for again (also as data of 0.13.0 kept it,
-    # the transcript as None)
-    for old in (False, True):
-        data.pop(yt2html.TRANSCRIPT_KEY, None)
-        if old:
-            data[yt2html.TRANSCRIPT_KEY] = None
-        data[yt2html.NOT_SAVED_KEY] = {"transcript": {"reason": "the video has no captions",
-                                                      "again": False}}
-        saved.write_text(json.dumps(data), encoding="utf-8")
-        before = saved.read_bytes()
-        code, out = run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "add",
-                        "--transcript")
-        assert code == 0 and youtube["extracted"] == 1 and saved.read_bytes() == before
-        assert ("No transcript in the saved data (the video has no captions); not asked for "
-                "again.") in out
+    # no captions then: noted, and not asked for again
+    data.pop(yt2html.TRANSCRIPT_KEY, None)
+    data[yt2html.NOT_SAVED_KEY] = {"transcript": {"reason": "the video has no captions",
+                                                  "again": False}}
+    saved.write_text(json.dumps(data), encoding="utf-8")
+    before = saved.read_bytes()
+    code, out = run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "add",
+                    "--transcript")
+    assert code == 0 and youtube["extracted"] == 1 and saved.read_bytes() == before
+    assert ("No transcript in the saved data (the video has no captions); not asked for "
+            "again.") in out
     # a note to ask again: asked again
-    data.pop(yt2html.TRANSCRIPT_KEY)
     data[yt2html.NOT_SAVED_KEY]["transcript"]["again"] = True
     args = yt2html.parse_args(["TESTVIDEO01", "--json", "add", "--transcript"])
     assert yt2html.missing_for_update(data, args) == (True, [])
@@ -739,68 +734,8 @@ def test_the_whole_transcript_uses_the_saved_original(capsys, saved, youtube, mo
 
 
 # --------------------------------------------------------------------------
-# What the copy lacks although a command asked for it (NOT_SAVED_KEY), and
-# the saved data of 0.12.3 and before (upgrade_saved(): transitional code)
+# What the copy lacks although a command asked for it (NOT_SAVED_KEY)
 # --------------------------------------------------------------------------
-
-OLD_MISSING = {
-    "pl": {"reason": "YouTube refused to send it (HTTP 429 Too Many Requests)", "refused": True,
-           "date": "2026-11-05"},
-    "de.author": {"reason": "YouTube has no subtitles by the author in 'de'", "refused": False}}
-
-
-def test_upgrade_of_data_saved_by_0_12_3():
-    info = {yt2html.TRANSCRIPT_KEY: {"language": "en", "missing": dict(OLD_MISSING)},
-            yt2html.TRANSCRIPT_MISSING_KEY: "an old reason, from before the transcript came"}
-    assert yt2html.upgrade_saved(info) is info
-    assert info == {yt2html.TRANSCRIPT_KEY: {"language": "en"}, yt2html.NOT_SAVED_KEY: {
-        "transcript pl": {"reason": "YouTube refused to send it (HTTP 429 Too Many Requests)",
-                          "date": "2026-11-05", "again": True},
-        "transcript de.author": {"reason": "YouTube has no subtitles by the author in 'de'",
-                                 "again": False}}}
-    assert yt2html.upgrade_saved(json.loads(json.dumps(info))) == info      # once is enough
-    # no transcript: its reason, not asked for again; a note there already wins
-    info = {yt2html.TRANSCRIPT_KEY: None, yt2html.TRANSCRIPT_MISSING_KEY: "no captions",
-            yt2html.NOT_SAVED_KEY: {"audio de": {"reason": "no connection", "again": True}}}
-    assert yt2html.upgrade_saved(info)[yt2html.NOT_SAVED_KEY] == {
-        "transcript": {"reason": "no captions", "again": False},
-        "audio de": {"reason": "no connection", "again": True}}
-    assert yt2html.TRANSCRIPT_MISSING_KEY not in info
-    assert yt2html.TRANSCRIPT_KEY not in info   # none came: only its note says so (0.13.1)
-    # a transcript saved as None (0.13.0): the key goes, its note stays; without one, made
-    info = {yt2html.TRANSCRIPT_KEY: None,
-            yt2html.NOT_SAVED_KEY: {"transcript": {"reason": "the video has no captions",
-                                                   "date": "2026-11-20", "again": False}}}
-    assert yt2html.upgrade_saved(info) == {yt2html.NOT_SAVED_KEY: {"transcript": {
-        "reason": "the video has no captions", "date": "2026-11-20", "again": False}}}
-    assert yt2html.upgrade_saved({yt2html.TRANSCRIPT_KEY: None}) == {yt2html.NOT_SAVED_KEY: {
-        "transcript": {"reason": "none came when it was downloaded", "again": False}}}
-    # the same note in both forms: today's wins
-    info = {yt2html.TRANSCRIPT_KEY: {"missing": {"pl": {"reason": "old", "refused": True}}},
-            yt2html.NOT_SAVED_KEY: {"transcript pl": {"reason": "new", "again": False}}}
-    assert yt2html.upgrade_saved(info)[yt2html.NOT_SAVED_KEY] == {
-        "transcript pl": {"reason": "new", "again": False}}
-    # without --transcript, or a "missing" left empty: nothing to note
-    assert yt2html.upgrade_saved({yt2html.TRANSCRIPT_MISSING_KEY: "x"}) == {}
-    assert yt2html.upgrade_saved({yt2html.TRANSCRIPT_KEY: {"missing": {}}}) == {
-        yt2html.TRANSCRIPT_KEY: {}}
-
-
-def test_json_write_saves_old_data_in_today_s_form(capsys, saved, youtube):
-    data = json.loads(saved.read_text("utf-8"))
-    del data[yt2html.NOT_SAVED_KEY]
-    data[yt2html.TRANSCRIPT_KEY]["missing"] = {
-        "pl": {"reason": "refused", "refused": True, "date": "2026-11-05"},
-        "de": {"reason": "not offered", "refused": False, "date": "2026-11-05"}}
-    saved.write_text(json.dumps(data), encoding="utf-8")
-    code, out = run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "add",
-                    "--transcript", "dual:pl,dual:de")
-    assert code == 0
-    assert "No translation into 'de' in the saved data (not offered); not asked for again." in out
-    data = json.loads(saved.read_text("utf-8"))
-    assert "missing" not in data[yt2html.TRANSCRIPT_KEY] and "pl" in translations(data)
-    assert data[yt2html.NOT_SAVED_KEY] == {
-        "transcript de": {"reason": "not offered", "date": "2026-11-05", "again": False}}
 
 
 def translations(data):
@@ -863,21 +798,6 @@ def test_subtitles_that_come_take_their_note_away(fake_ydl):
     assert list(transcript["tracks"]) == ["pl.author"] and gaps == {}
 
 
-def test_json_merge_saves_old_data_in_today_s_form(capsys, saved, tmp_path):
-    data = json.loads(saved.read_text("utf-8"))
-    del data[yt2html.NOT_SAVED_KEY]
-    data[yt2html.TRANSCRIPT_KEY]["missing"] = {"de": {"reason": "r", "refused": True}}
-    saved.write_text(json.dumps(data), encoding="utf-8")
-    srt = saved.parent / "Title [TESTVIDEO01].de.own.srt"
-    srt.write_text("1\n00:00:00,000 --> 00:00:01,000\nHallo\n\n2\n00:00:06,000 --> "
-                   "00:00:07,000\nZeilen\n\n3\n00:02:00,000 --> 00:02:01,000\nMusik\n",
-                   encoding="utf-8")
-    assert run(capsys, "--json", "merge", str(srt), "-o", str(saved.parent))[0] == 0
-    data = json.loads(saved.read_text("utf-8"))
-    assert "missing" not in data[yt2html.TRANSCRIPT_KEY] and "de" in data[yt2html.TRANSCRIPT_KEY]["own"]
-    assert data[yt2html.NOT_SAVED_KEY] == {"transcript de": {"reason": "r", "again": True}}
-
-
 # --------------------------------------------------------------------------
 # The page and its saved data as one (review B1): the page is made with its
 # images before anything is written, and keeps the mark of its data
@@ -933,12 +853,13 @@ def test_the_page_keeps_the_mark_of_its_data(capsys, saved, youtube):
     assert code == 0 and page(saved.parent).read_bytes() == html
     assert ("The page was not made from these saved data (after --json merge, an interrupted "
             "run or an edit of the file); --page load makes it again from them.") in out
-    # a page without the mark (made by 0.12.3 or before): counts as made from them
+    # a page without the mark is not one made from them (the user, 07.12.2026: pages of
+    # 0.12.3 and before no longer count as made from them)
     page(saved.parent).write_text(html.decode("utf-8").replace("yt2html:data", "yt2html:x"),
                                   encoding="utf-8")
     code, out = run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "add",
                     "--transcript", "dual:pl")
-    assert "not made from these saved data" not in out
+    assert "not made from these saved data" in out
 
 
 def test_a_page_without_saved_data_has_no_mark(capsys, saved, youtube, monkeypatch):
@@ -980,26 +901,6 @@ def test_a_download_without_captions_keeps_only_the_note(monkeypatch):
     info = yt2html.fetch_info(url, yt2html.parse_args([url]))
     assert yt2html.TRANSCRIPT_KEY not in info and yt2html.NOT_SAVED_KEY not in info
     assert not yt2html.transcript_asked(info)
-
-
-def test_upgrade_of_the_watch_page_status_and_cards_saved_as_none():
-    """0.13.0 and before kept the watch page's status and cards as None; now notes."""
-    for status, reason in (("failed", "could not be read"),
-                           ("partial", "read without the player data")):
-        info = {yt2html.WATCH_PAGE_KEY: status, yt2html.EXTRAS_KEY: None, yt2html.CARDS_KEY: None}
-        assert yt2html.upgrade_saved(info) == {yt2html.EXTRAS_KEY: None, yt2html.NOT_SAVED_KEY: {
-            "watch page": {"reason": reason, "again": False},
-            "cards": {"reason": "the video page was not read", "again": False}}}
-    info = {yt2html.WATCH_PAGE_KEY: "read", yt2html.EXTRAS_KEY: [], yt2html.CARDS_KEY: []}
-    assert yt2html.upgrade_saved(info) == {yt2html.EXTRAS_KEY: [], yt2html.CARDS_KEY: []}
-    # before the status was kept: unread when the extras are None; no extras key: no note
-    assert yt2html.upgrade_saved({yt2html.EXTRAS_KEY: None})[yt2html.NOT_SAVED_KEY] == {
-        "watch page": {"reason": "not read (data of an older version)", "again": False}}
-    assert yt2html.upgrade_saved({"id": "x"}) == {"id": "x"}
-    # a note there already wins
-    note = {"reason": "could not be read (Expecting value)", "date": "2026-11-23", "again": False}
-    info = {yt2html.WATCH_PAGE_KEY: "failed", yt2html.NOT_SAVED_KEY: {"watch page": note}}
-    assert yt2html.upgrade_saved(info)[yt2html.NOT_SAVED_KEY] == {"watch page": note}
 
 
 def test_the_watch_page_notes_stay_beside_the_transcript_and_video(monkeypatch):
@@ -1127,18 +1028,6 @@ def test_a_refresh_brings_the_rest_of_the_comments_and_the_note_goes():
     yt2html.refresh_saved(saved, {"comments": None,
                                   yt2html.COMMENTS_MESSAGE_KEY: "Comments are turned off."})
     assert yt2html.NOT_SAVED_KEY not in saved and saved[yt2html.COMMENTS_CLOSED_KEY]
-
-
-def test_upgrade_notes_comments_that_did_not_all_come():
-    assert yt2html.upgrade_saved({"comments": None, yt2html.COMMENTS_MESSAGE_KEY: "Off."}) == {
-        "comments": None, yt2html.COMMENTS_MESSAGE_KEY: "Off.",
-        yt2html.NOT_SAVED_KEY: {"comments": {"reason": "Off.", "again": False}}}
-    info = yt2html.upgrade_saved({"comments": comments_of(2), "comment_count": None})
-    assert info[yt2html.NOT_SAVED_KEY] == {"comments": {"reason": "interrupted (Ctrl+C)",
-                                                        "again": True}}
-    assert yt2html.upgrade_saved({"comments": comments_of(2), "comment_count": 2}) == {
-        "comments": comments_of(2), "comment_count": 2}
-    assert yt2html.upgrade_saved({"id": "x"}) == {"id": "x"}   # not asked for
 
 
 def test_fresh_player_data_name_the_bot_check(saved, youtube, monkeypatch, capsys):

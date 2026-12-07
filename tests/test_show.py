@@ -27,6 +27,12 @@ def saved(tmp_path, info):
     return path
 
 
+def made_page(page, data_path):
+    """A page made from the saved data at `data_path`, as yt2html marks it."""
+    page.write_text(f'<meta name="yt2html:data" content="{yt2html.data_mark(data_path.read_bytes())}">'
+                    '<meta name="yt2html:not-saved" content="{}"><title>x</title>', encoding="utf-8")
+
+
 def rich(info):
     """Data with a little of everything the block shows."""
     transcript = info[yt2html.TRANSCRIPT_KEY]
@@ -65,7 +71,7 @@ def rich(info):
 def test_the_block(capsys, tmp_path, info):
     path = tmp_path / f"Title [{ID}].info.json"
     path.write_text(json.dumps(rich(info), ensure_ascii=False), encoding="utf-8")
-    (tmp_path / f"Title [{ID}].html").write_text("page", encoding="utf-8")
+    made_page(tmp_path / f"Title [{ID}].html", path)
     (tmp_path / f"Title [{ID}].mp4").write_bytes(b"x" * 11)
     (tmp_path / f"Title [{ID}].en.auto-generated.srt").write_text("1", encoding="utf-8")
     (tmp_path / f"Title [{ID}].pl.own.srt").write_text("1", encoding="utf-8")
@@ -93,8 +99,7 @@ def test_the_block(capsys, tmp_path, info):
         "              transcript pl       saved: YouTube's translation; own translation, "
         "24.11.2026",
         "              comments            saved: 7 of 9, 1 not on YouTube",
-        "              images              unknown: the page was made before this version",
-        "                                  (--page load makes it again and notes them)",
+        "              images              saved",
         "              video file          saved: 720p av1 + en aac, 22.11.2026 "
         "(--video 720p,audio:es)",
         "              subtitle files      saved: en (auto-generated) (--video sub:, before 0.11.0)",
@@ -154,7 +159,7 @@ def test_several_files_and_the_summary(capsys, tmp_path, saved, info):
                                                             "date": "2026-11-20"}}
     (tmp_path / f"Other [{OTHER}].info.json").write_text(json.dumps(other), encoding="utf-8")
     (tmp_path / f"Other [{OTHER}].mp4").write_bytes(b"123")
-    (tmp_path / f"Other [{OTHER}].html").write_text("page", encoding="utf-8")
+    made_page(tmp_path / f"Other [{OTHER}].html", tmp_path / f"Other [{OTHER}].info.json")
     (tmp_path / f"Title [{ID}].mp4").write_bytes(b"12")
     code, out = run(capsys, "*.info.json", "-o", str(tmp_path), "--json", "show")
     assert code == 0
@@ -164,6 +169,7 @@ def test_several_files_and_the_summary(capsys, tmp_path, saved, info):
                                  "described); no page for 1")
     other[yt2html.NOT_SAVED_KEY] = {"transcript de": {"reason": "r", "again": False}}
     (tmp_path / f"Other [{OTHER}].info.json").write_text(json.dumps(other), encoding="utf-8")
+    made_page(tmp_path / f"Other [{OTHER}].html", tmp_path / f"Other [{OTHER}].info.json")
     code, out = run(capsys, "*.info.json", "-o", str(tmp_path), "--json", "show")
     assert out.rstrip().endswith("; something not saved in 1; no page for 1")
     # one that cannot be read: FAILED, the rest shown, code 1
@@ -243,22 +249,6 @@ def test_other_states(capsys, tmp_path, saved):
     assert "  Transcript: possible: none" in out
     code, out = run(capsys, ID, "-o", str(tmp_path), "--json", "show:full")
     assert "              comments            not asked for: --page comments:no\n" in out
-
-
-def test_data_of_0_12_3_are_shown_in_today_s_form(capsys, tmp_path, saved):
-    """The transcript's own "missing" and the reason for no transcript, as
-    0.12.3 saved them: shown as not saved; the file is not changed."""
-    data = json.loads(saved.read_text(encoding="utf-8"))
-    data[yt2html.TRANSCRIPT_KEY]["missing"] = {
-        "fr": {"reason": "YouTube refused to send it (HTTP 429)", "refused": True,
-               "date": "2026-11-14"}}
-    saved.write_text(json.dumps(data), encoding="utf-8")
-    before = saved.read_bytes()
-    code, out = run(capsys, ID, "-o", str(tmp_path), "--json", "show")
-    assert code == 0 and saved.read_bytes() == before
-    assert ("              transcript fr       not saved: YouTube refused to send it (HTTP 429), "
-            "14.11.2026\n") in out
-    assert f"(to try again: yt2html {ID} --json add --transcript plain,dual:fr)" in out
 
 
 def test_the_hint_asks_for_youtube_s_translation_beside_an_own_one(capsys, tmp_path, saved,
@@ -428,7 +418,7 @@ def test_a_transcript_noted_as_missing_without_a_reason(info):
 
 
 def test_brief(capsys, tmp_path, saved, info):
-    (tmp_path / f"Title [{ID}].html").write_text("page", encoding="utf-8")
+    made_page(tmp_path / f"Title [{ID}].html", saved)
     other = json.loads(saved.read_text(encoding="utf-8"))
     other.update(id=OTHER, title="Other", comment_count=None)
     other.update(FAILED)
@@ -616,13 +606,9 @@ def test_the_images_in_contents(capsys, tmp_path, saved):
             ) in out
     code, out = run(capsys, ID, "-o", str(tmp_path), "--json", "show:brief")
     assert "partly saved: images" in out
-    # a page made before the notes: unknown, not missing
-    html.write_text("<title>x</title>", encoding="utf-8")
-    code, out = run(capsys, ID, "-o", str(tmp_path), "--json", "show:brief")
-    assert "images" not in out
+    html.write_text("<title>x</title>", encoding="utf-8")   # a page without the notes: no line
     code, out = run(capsys, ID, "-o", str(tmp_path), "--json", "show")
-    assert ("              images              unknown: the page was made before this version\n"
-            "                                  (--page load makes it again and notes them)\n") in out
+    assert "images" not in out.split("  Next to it:")[0]
     html.unlink()   # no page: no line
     code, out = run(capsys, ID, "-o", str(tmp_path), "--json", "show:full")
     assert "images" not in out.split("  Next to it:")[0]

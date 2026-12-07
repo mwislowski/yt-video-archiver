@@ -136,11 +136,11 @@ ORIGINAL_AUDIO_KEY = "yt2html_original_audio_language"
 OLANG_KEY = "yt2html_original_language_set"
 
 # The transcript: {language, name, kind, cues: [{start, text}], translations:
-# {lang: {language, name, cues, own?}}} (own: {file, date} for a translation of
-# one's own that --json merge took from an SRT file, the others are YouTube's);
-# absent without --transcript, and when none came (then NOT_SAVED_KEY notes
-# why: transcript_gap(); data saved before keep None, read by
-# upgrade_saved()). All versions on the page are built from the same cues.
+# {lang: {language, name, cues}} (YouTube's), own: {lang: {language, name,
+# cues, own: {file, date}}} (one's own, that --json merge took from an SRT
+# file)}; absent without --transcript, and when none came (then NOT_SAVED_KEY
+# notes why: transcript_gap()). All versions on the page are built from the
+# same cues.
 TRANSCRIPT_KEY = "yt2html_transcript"
 
 # The author's info cards: [{type, title, url, image, details, message, start}];
@@ -178,11 +178,6 @@ PLAYLIST_KEY = "yt2html_playlist"
 # have it). The state now, without history (the runs are in UPDATES_KEY): an
 # entry goes when what it names comes. The page and --json show read it.
 NOT_SAVED_KEY = "yt2html_not_saved"
-
-# Data saved by 0.12.3 and before: why the transcript is missing, and the
-# transcript's own "missing"; read only by upgrade_saved() (transitional code:
-# notes 5.4, to be removed when no saved data have them).
-TRANSCRIPT_MISSING_KEY = "yt2html_transcript_missing"
 
 # What each run of --json add and --json refresh did to the saved data:
 # [{date, time, yt2html, added: [text] ("translation pl", "subtitles pl
@@ -223,10 +218,7 @@ REFRESHED_KEYS = ("view_count", "like_count", "channel_follower_count", YT_COUNT
 # description, and the video's state on YouTube (STATUS_KEYS).
 STATUS_KEYS = ("availability", "age_limit", "live_status")
 
-# The watch page as saved data of 0.13.0 and before kept it: "read", "partial"
-# (without the player data) or "failed"; now NOT_SAVED_KEY notes it
-# (WATCH_PAGE_GAP, CARDS_GAP), and upgrade_saved() moves the old key there.
-WATCH_PAGE_KEY = "yt2html_watch_page"
+# NOT_SAVED_KEY's notes of the watch page and what comes with it
 WATCH_PAGE_GAP = "watch page"   # the video page not read, or read without the player data
 CARDS_GAP = "cards"             # the cards asked for, the video page not read
 COMMENTS_GAP = "comments"       # comments asked for: none came, or interrupted (note_comments())
@@ -1720,29 +1712,17 @@ def resolve_versions(spec: list, transcript: dict | None
 def translations_of(transcript: dict) -> dict[str, dict]:
     """{language: YouTube's translation} of a transcript (empty if it has
     none); one's own are apart (own_of())."""
-    return {language: entry for language, entry in (transcript.get("translations") or {}).items()
-            if not entry.get("own")}
+    return dict(transcript.get("translations") or {})
 
 
 def own_of(transcript: dict) -> dict[str, dict]:
-    """{language: one's own translation} (--json merge): in "own" since the
-    user's decision of 25.11.2026 (beside YouTube's in the same language);
-    data saved before keep them among the translations, marked "own"."""
-    own = dict(transcript.get("own") or {})
-    for language, entry in (transcript.get("translations") or {}).items():
-        if entry.get("own"):
-            own.setdefault(language, entry)
-    return own
+    """{language: one's own translation} (--json merge), in "own", beside
+    YouTube's in the same language (the user, 25.11.2026)."""
+    return dict(transcript.get("own") or {})
 
 
 def set_own(transcript: dict, language: str, entry: dict) -> None:
-    """One's own translation into the data, in "own" (one saved before among
-    the translations is moved there)."""
-    translations = transcript.get("translations") or {}
-    if (translations.get(language) or {}).get("own"):
-        del translations[language]
-        if not translations:
-            transcript.pop("translations", None)
+    """One's own translation into the data, in "own"."""
     transcript.setdefault("own", {})[language] = entry
 
 
@@ -1830,50 +1810,9 @@ def set_gaps(info: dict, gaps: dict) -> None:
         info.pop(NOT_SAVED_KEY, None)
 
 
-def upgrade_saved(info: dict) -> dict:
-    """Saved data of earlier versions in today's form: the transcript's
-    "missing" ({KEY: {reason, refused, date}}) and TRANSCRIPT_MISSING_KEY of
-    0.12.3 and before go into NOT_SAVED_KEY (refused: asked for again); a
-    transcript saved as None (none came) goes, its note stays or is made;
-    the watch page's status (WATCH_PAGE_KEY) and cards saved as None become
-    notes (WATCH_PAGE_GAP, CARDS_GAP); comments asked for that did not all
-    come get their note (COMMENTS_GAP), without a day.
-    Transitional code (notes 5.4): removed once no saved data have them.
-    Returns `info`."""
-    transcript = info.get(TRANSCRIPT_KEY)
-    old = transcript.pop("missing", None) if isinstance(transcript, dict) else None
-    gaps = {}
-    for key, entry in (old or {}).items():
-        gaps[gap_key(key)] = {"reason": entry.get("reason") or "unknown",
-                              **({"date": entry["date"]} if entry.get("date") else {}),
-                              "again": bool(entry.get("refused"))}
-    reason = info.pop(TRANSCRIPT_MISSING_KEY, None)
-    if TRANSCRIPT_KEY in info and transcript is None:
-        del info[TRANSCRIPT_KEY]
-        gaps[gap_key()] = {"reason": reason or "none came when it was downloaded",
-                           "again": False}
-    # the watch page's status and cards saved as None (0.13.0 and before) as notes
-    status = info.pop(WATCH_PAGE_KEY, None)
-    if status in ("partial", "failed") or (not status and EXTRAS_KEY in info
-                                           and info[EXTRAS_KEY] is None):
-        gaps[WATCH_PAGE_GAP] = {"reason": {"partial": "read without the player data",
-                                           "failed": "could not be read"}.get(
-                                               status, "not read (data of an older version)"),
-                                "again": False}
-    if CARDS_KEY in info and info[CARDS_KEY] is None:
-        del info[CARDS_KEY]
-        gaps[CARDS_GAP] = {"reason": "the video page was not read", "again": False}
-    reason = comments_gap_reason(info)   # no note before 0.13.1: the day is not known
-    if reason:
-        gaps[COMMENTS_GAP] = {"reason": reason, "again": comment_status(info) == "interrupted"}
-    if gaps:
-        info[NOT_SAVED_KEY] = {**gaps, **(info.get(NOT_SAVED_KEY) or {})}
-    return info
-
-
 def read_saved(path: Path) -> dict:
-    """Saved data from their file, in today's form (upgrade_saved())."""
-    return upgrade_saved(json.loads(path.read_text(encoding="utf-8")))
+    """Saved data from their file."""
+    return json.loads(path.read_text(encoding="utf-8"))
 
 
 def fetch_transcript(ydl: yt_dlp.YoutubeDL, info: dict, gaps: dict,
@@ -1994,9 +1933,6 @@ def add_translations(ydl: yt_dlp.YoutubeDL, info: dict, transcript: dict, url: s
     for target in targets:
         try:
             translation = fetch_translation(ydl, info, transcript, url, target, not_before)
-            if (translations.get(target) or {}).get("own"):   # one's own, saved before
-                set_own(transcript, target, translations[target])   # 25.11.2026: kept
-                translations = transcript.setdefault("translations", {})
             translations[target] = translation
             gaps.pop(gap_key(target), None)
         except TranslationUnavailable as reason:
@@ -3251,8 +3187,7 @@ def page_metadata(info: dict, archived: dt.date, cover: str | None = None,
                                       if playlist.get("id") and playlist.get("position")
                                       else None),
         "yt2html:data": data,   # the saved data it is made from (data_mark())
-        # the images the page lacks (image_gaps()), {} for none: always there,
-        # so a page without it is one made before (page_image_notes())
+        # the images the page lacks (image_gaps()), {} for none
         PAGE_NOTES_TAG: None if not_saved is None else json.dumps(not_saved,
                                                                    ensure_ascii=False),
         "yt2html:cover": cover,   # last: by far the longest
@@ -3304,8 +3239,7 @@ def image_gaps(info: dict, thumbnail: str | None, cover: str | None,
 
 
 def page_image_notes(path: Path | None) -> dict | None:
-    """The image notes a page keeps (PAGE_NOTES_TAG); None without a page or
-    for one made before them (transitional: notes 5.4)."""
+    """The image notes a page keeps (PAGE_NOTES_TAG); None without a page."""
     value = read_page_metadata(path).get(PAGE_NOTES_TAG) if path else None
     try:
         notes = json.loads(value) if value is not None else None
@@ -3327,12 +3261,10 @@ PAGE_BEHIND_NOTE = ("  The page was not made from these saved data (after --json
                     "them.")
 
 
-def made_from(page: Path | None, mark: str | None) -> bool:
-    """Whether the page was made from the saved data with `mark`; a page
-    without yt2html:data (made by 0.12.3 or before, or without saved data) counts
-    as made from them (the user, 25.11.2026: no surprise rebuilds)."""
-    kept = read_page_metadata(page).get("yt2html:data") if page else None
-    return not kept or kept == mark
+def made_from(page: Path, mark: str | None) -> bool:
+    """Whether the page was made from the saved data with `mark` (its
+    yt2html:data)."""
+    return read_page_metadata(page).get("yt2html:data") == mark
 
 
 def read_page_metadata(path: Path) -> dict[str, str]:
@@ -5496,7 +5428,6 @@ def show_data(info: dict) -> list[str]:
 # what the data hold, what a command asked for and did not get (NOT_SAVED_KEY),
 # and, for the full map only, what no command asked for.
 SAVED, PARTLY_SAVED, NOT_SAVED, NOT_ASKED = "saved", "partly saved", "not saved", "not asked for"
-UNKNOWN = "unknown"   # the images of a page made before their notes (transitional)
 CONTENTS_LABEL_WIDTH = 18   # "extra audio en", "transcript fr"; a longer label shifts its line
 SHOW_LEVELS = ("brief", "standard", "full")   # --json show:LEVEL; standard when not given
 
@@ -5625,12 +5556,9 @@ def contents_comments(info: dict, gaps: dict, page=None) -> list[tuple]:
 
 def contents_images(info: dict, gaps: dict, page=None) -> list[tuple]:
     """The images, from the notes the page keeps (`page`: page_image_notes(),
-    "unknown" for a page made before them, None without a page: no line)."""
+    None without a page or its notes: no line)."""
     if page is None:
         return []
-    if page == "unknown":   # transitional (notes 5.4): pages made by 0.13.0 and before
-        return [("images", UNKNOWN, ["the page was made before this version",
-                                     "(--page load makes it again and notes them)"])]
     notes = [page[key] for key in IMAGE_PARTS if key in page]
     if not notes:
         return [("images", SAVED, [])]
@@ -5825,8 +5753,7 @@ def show_block(info: dict, data_path: Path, level: str = "standard") -> tuple[li
     size_text = f"{size / 1e6:.1f} MB" if size >= 1e6 else f"{-(-size // 1000)} kB"
     head = f"{info.get('title') or '(no title)'} [{info.get('id') or '?'}]"
     pages = files_with_id(data_path.parent, info.get("id"), (".html",))
-    rows = show_contents(info, None if not pages else page_image_notes(pages[0]) or (
-        {} if PAGE_NOTES_TAG in read_page_metadata(pages[0]) else "unknown"))
+    rows = show_contents(info, page_image_notes(pages[0]) if pages else None)
     files, found = show_files(info, data_path.parent, data_mark(data_path.read_bytes()))
     record = info.get(TRANSCRIPT_KEY) or {}
     video = (info.get(VIDEO_KEY) or {}).get("video") or {}
@@ -6573,13 +6500,6 @@ def data_text(info: dict) -> bytes:
     return json.dumps(saved_form(info), ensure_ascii=False, indent=1).encode("utf-8")
 
 
-def old_form(info: dict) -> bool:
-    """Saved data of 0.13.1 and before (yt-dlp's data whole, download
-    addresses with the IP address among them): --json add writes them
-    anew in today's form. Transitional (YT2HTML.local.md 5.4)."""
-    return saved_form(info, note=False) != info
-
-
 def write_atomically(path: Path, content: str | bytes) -> None:
     """Write to a temporary file and rename it, so an interrupted run never
     leaves a cut-off file (a page or subtitles a later run would take as
@@ -7252,15 +7172,10 @@ def archive(source: str, args: argparse.Namespace, playlist: dict | None = None,
                  update_data_path(source, output_dir) if adding else None)
     updating = adding and data_path is not None
     read_mark = None   # the mark of the saved data read (data_mark())
-    rewrite = False    # saved data of an older form (old_form()), to be written anew
     if data_path:
         log(f"Reading {data_path}")
         info = read_saved(data_path)
         read_mark = data_mark(data_path.read_bytes())
-        if updating and old_form(info):   # transitional (YT2HTML.local.md 5.4)
-            rewrite = True
-            log("  Saved data of an older form: written anew without the download addresses "
-                "and the fields yt2html does not use.")
     else:
         if adding:
             found = existing_page(output_dir, video_id_from_url(source))
@@ -7325,8 +7240,7 @@ def archive(source: str, args: argparse.Namespace, playlist: dict | None = None,
         log(f"  Transcript: {note}.")
     # --json add with nothing missing in the data: a page that is there stays
     # as it is (with --video, unless files are added: then it is made again)
-    idle = (updating and not args.refresh_json and not (whole or targets) and not record
-            and not rewrite)
+    idle = updating and not args.refresh_json and not (whole or targets) and not record
 
     saved = info.get(TRANSCRIPT_KEY) or {}
     missing = transcript_gaps(info)
