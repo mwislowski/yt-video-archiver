@@ -587,16 +587,82 @@ def test_comments_no_longer_shown_and_nothing_to_close(info):
 
 def test_refresh_title_description_and_markers(info):
     old_title, old_description = info["title"], info["description"]
+    old_markers = info[yt2html.MARKERS_KEY]
+    assert old_markers
     fresh = {"title": "New title", "description": old_description, "comments": None,
              yt2html.MARKERS_KEY: []}
     yt2html.refresh_saved(info, fresh)
     assert info["title"] == "New title" and info[yt2html.MARKERS_KEY] == []
-    assert info[yt2html.PREVIOUS_KEY] == [{"until": dt.date.today().isoformat(), "title": old_title}]
+    # the timestamps YouTube no longer shows are kept (the user, 07.12.2026)
+    assert info[yt2html.PREVIOUS_KEY] == [{"until": dt.date.today().isoformat(), "title": old_title},
+                                          {"until": dt.date.today().isoformat(),
+                                           yt2html.MARKERS_KEY: old_markers}]
     yt2html.refresh_saved(info, {"description": "New text", yt2html.MARKERS_KEY: None})
     assert info["description"] == "New text" and info[yt2html.MARKERS_KEY] == []   # not read: kept
     assert info[yt2html.PREVIOUS_KEY][-1] == {"until": dt.date.today().isoformat(),
                                               "description": old_description}
     assert info["title"] == "New title"                       # not in the fresh data: kept
+
+
+def lists(*counts):
+    """Timestamp lists: chapters with counts[0] items, walkthroughs with counts[1]."""
+    names = [("chapters", "In this video"), ("walkthroughs", "Walkthroughs")]
+    return [{"id": ident, "title": title, "source": "author",
+             "items": [{"start_time": i, "time_text": f"0:{i:02}", "title": f"P{i}"}
+                       for i in range(count)]}
+            for (ident, title), count in zip(names, counts) if count is not None]
+
+
+def test_earlier_timestamps_are_kept(info, capsys):
+    """Kept only when they change and the saved data had some: not when the
+    watch page was not read (None), not the same again, not an empty list
+    (they come back after a gap: nothing earlier to keep)."""
+    today = dt.date.today().isoformat()
+    info.pop(yt2html.PREVIOUS_KEY, None)
+    info[yt2html.MARKERS_KEY] = lists(3, 2)
+    yt2html.refresh_saved(info, {yt2html.MARKERS_KEY: None})
+    yt2html.refresh_saved(info, {yt2html.MARKERS_KEY: lists(3, 2)})
+    assert yt2html.PREVIOUS_KEY not in info and "timestamps" not in capsys.readouterr().out
+    yt2html.refresh_saved(info, {yt2html.MARKERS_KEY: lists(None, 2)})
+    assert info[yt2html.PREVIOUS_KEY] == [{"until": today, yt2html.MARKERS_KEY: lists(3, 2)}]
+    assert ("  Note: the timestamps changed on YouTube (chapters (3), walkthroughs (2) saved, "
+            "walkthroughs (2) now); the earlier ones are kept in the saved data"
+            in capsys.readouterr().out)
+    yt2html.refresh_saved(info, {yt2html.MARKERS_KEY: []})
+    yt2html.refresh_saved(info, {yt2html.MARKERS_KEY: lists(4)})       # back: [] not kept
+    assert [p[yt2html.MARKERS_KEY] for p in info[yt2html.PREVIOUS_KEY]] == [
+        lists(3, 2), lists(None, 2)]
+    assert "(walkthroughs (2) saved, none now)" in capsys.readouterr().out
+    # the page shows YouTube's of its day; About this copy and --json show name the earlier
+    row = yt2html.about_markers(info)
+    assert row.endswith(f"; earlier, kept in the saved data: chapters (3), walkthroughs (2) until "
+                        f"{yt2html.format_date(today)}; walkthroughs (2) until "
+                        f"{yt2html.format_date(today)}")
+    assert yt2html.contents_markers(info, {})[0][2][1] == (
+        f"earlier: chapters (3), walkthroughs (2) until {yt2html.format_date(today)}; "
+        f"walkthroughs (2) until {yt2html.format_date(today)}")
+    info[yt2html.MARKERS_KEY], info["description"] = [], "No times."
+    assert yt2html.about_markers(info).startswith("none; earlier, kept in the saved data: ")
+    info.pop(yt2html.PREVIOUS_KEY)
+    assert yt2html.contents_markers(info, {})[0][2] == ["none"]
+
+
+def test_a_copy_made_again_keeps_the_earlier_timestamps(info, capsys):
+    old = {**info, yt2html.MARKERS_KEY: lists(3)}
+    old.pop(yt2html.PREVIOUS_KEY, None)
+    fresh = {"title": info["title"], "description": info["description"], yt2html.MARKERS_KEY: []}
+    yt2html.carry_history(old, fresh)
+    assert fresh[yt2html.PREVIOUS_KEY] == [{"until": dt.date.today().isoformat(),
+                                            yt2html.MARKERS_KEY: lists(3)}]
+    fresh = {"title": info["title"], "description": info["description"],
+             yt2html.MARKERS_KEY: lists(3)}
+    yt2html.carry_history(old, fresh)
+    assert yt2html.PREVIOUS_KEY not in fresh
+    fresh = {"title": info["title"], "description": info["description"]}   # page not read
+    yt2html.carry_history(old, fresh)
+    assert yt2html.PREVIOUS_KEY not in fresh
+    # chapters first, whatever YouTube's order
+    assert yt2html.markers_summary(list(reversed(lists(3, 2)))) == "chapters (3), walkthroughs (2)"
 
 
 def test_refresh_sources_as_for_update(capsys, saved, youtube, refreshed, tmp_path):

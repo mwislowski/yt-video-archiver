@@ -1052,11 +1052,26 @@ def test_files_added_to_a_page_left_as_it_is_are_named(tmp_path, youtube, capsys
     assert yt2html.main([URL, "-o", str(tmp_path), "--video", "audio:pl"]) == 0
     assert ("  Warning: the page was not made again, so its Video file row does not list the "
             "new files and the player has no switch for the new audio tracks. To add them: "
-            "--page ovr (everything again from YouTube), or --json add if the page has saved "
-            "data.") in capsys.readouterr().out
+            "--page ovr (everything again from YouTube).") in capsys.readouterr().out
     # nothing new: nothing to say
     assert yt2html.main([URL, "-o", str(tmp_path), "--video", "audio:pl"]) == 0
     assert "Warning: the page was not made again" not in capsys.readouterr().out
+
+
+def test_files_added_to_a_page_with_saved_data_left_as_it_is(tmp_path, youtube, capsys):
+    """The saved data are left as they are too: which formats the files came
+    from is lost, as --json add later finds them next to the page (the user,
+    07.12.2026)."""
+    youtube["fresh"] = DUBS
+    yt2html.main([URL, "-o", str(tmp_path)])
+    page(tmp_path).with_name("Title [TESTVIDEO01].info.json").write_text("{}", "utf-8")
+    capsys.readouterr()
+    assert yt2html.main([URL, "-o", str(tmp_path), "--video"]) == 0
+    assert ("  Warning: the page was not made again, so its Video file row does not list the new "
+            "files; the saved data are left as they are, so which YouTube formats the files came "
+            "from is not kept. To add the files as found next to the page: --json add; to keep "
+            "their formats: download them again with --json add and ovr in --video. Next time, "
+            "give --json add with --video.") in capsys.readouterr().out
 
 
 def test_the_command_row_leaves_out_old_parameters(info):

@@ -414,3 +414,15 @@ def test_the_image_notes_follow_the_page_made_again(capsys, pictured, monkeypatc
     images_served(monkeypatch)
     assert load(capsys, pictured)[0] == 0
     assert page_notes() == {} and pictured.read_bytes() == before
+
+
+def test_files_at_a_page_found_by_the_fetched_id_name_the_saved_data(capsys, tmp_path, fake_fetch,
+                                                                      monkeypatch):
+    """The address did not show the id, the fetched data do: the warning
+    still knows the page's saved data (the user, 07.12.2026)."""
+    page = tmp_path / "Renamed [TESTVIDEO01].html"
+    page.write_text("old")
+    (tmp_path / "Title [TESTVIDEO01].info.json").write_text("{}", "utf-8")
+    monkeypatch.setattr(yt2html, "download_video", lambda *a, **k: ({}, None, True))
+    assert yt2html.main(["https://example.test/unusual-link", "-o", str(tmp_path), "--video"]) == 0
+    assert "the saved data are left as they are" in capsys.readouterr().out

@@ -1184,6 +1184,38 @@ def marker_lists_of(info: dict) -> list[dict]:
             if items else [])
 
 
+def markers_summary(lists: list[dict]) -> str:
+    """Timestamp lists by name and count, chapters first: "chapters (12),
+    walkthroughs (5)"."""
+    def name(m: dict) -> str:
+        return ("chapters" if m.get("id") == "chapters"
+                else (m.get("title") or "timestamps").lower())
+    return ", ".join(f"{name(m)} ({len(m.get('items') or [])})"
+                     for m in sorted(lists, key=lambda m: m.get("id") != "chapters"))
+
+
+def keep_earlier_markers(old: dict, fresh_lists: list | None, previous: list) -> None:
+    """--json refresh and --page ovr --json add: timestamp lists the saved data
+    hold and YouTube now shows otherwise (or not at all: the chapters of
+    vNCutsX1MgQ, 21.11.2026) go into PREVIOUS_KEY with the day, as the title
+    and description do; YouTube cannot give them again (the user, 07.12.2026).
+    None (the watch page not read now) and empty saved lists keep nothing."""
+    lists = old.get(MARKERS_KEY)
+    if not lists or fresh_lists is None or fresh_lists == lists:
+        return
+    previous.append({"until": dt.date.today().isoformat(), MARKERS_KEY: lists})
+    log(f"  Note: the timestamps changed on YouTube ({markers_summary(lists)} saved, "
+        f"{markers_summary(fresh_lists) or 'none'} now); the earlier ones are kept in the saved "
+        f"data")
+
+
+def earlier_markers(info: dict) -> str:
+    """The earlier timestamp lists of PREVIOUS_KEY: "chapters (12) until
+    07.12.2026"; "" when none."""
+    return "; ".join(f"{markers_summary(p[MARKERS_KEY]) or 'none'} until {format_date(p['until'])}"
+                     for p in info.get(PREVIOUS_KEY) or [] if MARKERS_KEY in p)
+
+
 # --------------------------------------------------------------------------
 # Transcript
 # --------------------------------------------------------------------------
@@ -4422,7 +4454,9 @@ def about_markers(info: dict) -> str:
     # list names in lower case, like every other row ("walkthroughs")
     parts += [f'{esc((m.get("title") or "timestamps").lower())} ({len(m.get("items") or [])})'
               for m in others]
-    return "; ".join(parts) or "none"
+    earlier = earlier_markers(info)   # not on the page: the copy shows YouTube's of its day
+    return "; ".join(parts or ["none"]) + (
+        f"; earlier, kept in the saved data: {esc(earlier)}" if earlier else "")
 
 
 def about_cards(info: dict) -> str:
@@ -5510,7 +5544,9 @@ def contents_markers(info: dict, gaps: dict, page=None) -> list[tuple]:
             parts.append(f"chapters ({count}), {origin}")
         else:
             parts.append(f"{(item.get('title') or 'timestamps').lower()} ({count})")
-    return [("markers", SAVED, ["; ".join(parts) or "none"])]
+    earlier = earlier_markers(info)
+    return [("markers", SAVED, ["; ".join(parts) or "none"]
+             + ([f"earlier: {earlier}"] if earlier else []))]
 
 
 def contents_cards(info: dict, gaps: dict, page=None) -> list[tuple]:
@@ -6604,6 +6640,24 @@ def narrow_saved_comments(info: dict, args: argparse.Namespace, note: bool = Tru
             f"--json refresh --page comments:all adds the rest.")
 
 
+def left_as_it_is_warning(audio: bool, saved: bool) -> str:
+    """--video at a page left as it is (no --json): what the page lacks, and,
+    when it has saved data, that they are left as they are too, so which
+    YouTube formats the files came from is lost: --json add later finds them
+    next to the page, without it (described() takes it only from data that
+    recorded the download); only a new download keeps it (the user,
+    07.12.2026)."""
+    lacks = ("  Warning: the page was not made again, so its Video file row does not list the "
+             "new files" + (" and the player has no switch for the new audio tracks"
+                            if audio else ""))
+    if not saved:
+        return lacks + ". To add them: --page ovr (everything again from YouTube)."
+    return (lacks + "; the saved data are left as they are, so which YouTube formats the files "
+            "came from is not kept. To add the files as found next to the page: --json add; to "
+            "keep their formats: download them again with --json add and ovr in --video. Next "
+            "time, give --json add with --video.")
+
+
 def update_data_path(source: str, output_dir: Path) -> Path | None:
     """The saved data a --json add source adds to: a saved data file
     given as it is, else the ".info.json" file with the video's id in square
@@ -6917,6 +6971,10 @@ def refresh_saved(info: dict, fresh: dict) -> dict | None:
                 info.setdefault(PREVIOUS_KEY, []).append({"until": today, key: info.get(key)})
             info[key] = fresh[key]
     if fresh.get(MARKERS_KEY) is not None:   # None: the watch page not read now
+        previous = info.get(PREVIOUS_KEY) or []
+        keep_earlier_markers(info, fresh[MARKERS_KEY], previous)
+        if previous:
+            info[PREVIOUS_KEY] = previous
         info[MARKERS_KEY] = fresh[MARKERS_KEY]
     closed = info.get(COMMENTS_CLOSED_KEY) or []
     off_now = bool(closed) and "until" not in closed[-1]
@@ -7184,7 +7242,7 @@ def archive(source: str, args: argparse.Namespace, playlist: dict | None = None,
         found = existing_page(output_dir, video_id_from_url(source))
         if found:
             log(f"Skipped (page exists): {found}" + skipped_srt_hint(args))
-            outcome["target"] = found
+            outcome["target"], outcome["id"] = found, video_id_from_url(source)
             return None
 
     if not args.load_page and is_channel_url(source):
@@ -7287,7 +7345,7 @@ def archive(source: str, args: argparse.Namespace, playlist: dict | None = None,
         # The URL did not show the id (unusual form), the fetched data does.
         log(f"Skipped (page exists): {found}" + (skipped_srt_hint(args) if skip_existing
                                                  else ""))
-        outcome["target"] = found
+        outcome["target"], outcome["id"] = found, info.get("id")
         return None
     if idle and found and getattr(args, "transcript_srt", False) and any(
             not file_by_suffix(output_dir, info.get("id"), sub_suffix(code, kind), "subtitle files")
@@ -7625,13 +7683,15 @@ def carry_history(old: dict, fresh: dict) -> None:
     changes on YouTube goes into the fresh data, which YouTube cannot give
     again: the runs (UPDATES_KEY), with this one as the copy made again
     ("replaced": the day of the copy before), and the earlier titles and
-    descriptions (PREVIOUS_KEY), with the saved ones when the fresh differ."""
+    descriptions and timestamp lists (PREVIOUS_KEY), with the saved ones when
+    the fresh differ."""
     now = dt.datetime.now()
     today = now.date().isoformat()
     previous = list(old.get(PREVIOUS_KEY) or [])
     for key in ("title", "description"):
         if old.get(key) is not None and fresh.get(key) is not None and old[key] != fresh[key]:
             previous.append({"until": today, key: old[key]})
+    keep_earlier_markers(old, fresh.get(MARKERS_KEY), previous)
     if previous:
         fresh[PREVIOUS_KEY] = previous
     fresh[UPDATES_KEY] = list(old.get(UPDATES_KEY) or []) + [{
@@ -8874,11 +8934,9 @@ def main(argv=None) -> int:
                 return   # nothing added or noted: the page and the data stay as they are
             outcome["info"] = outcome["deferred"]
         if new and not outcome.get("rebuild"):   # a page that was there and is left as it is
-            log("  Warning: the page was not made again, so its Video file row does not list "
-                "the new files" + (" and the player has no switch for the new audio tracks"
-                                   if result.get("extra_audio") else "")
-                + ". To add them: --page ovr (everything again from YouTube), or --json "
-                "add if the page has saved data.")
+            log(left_as_it_is_warning(bool(result.get("extra_audio")), bool(
+                outcome.get("id") and file_with_id(outcome["target"].parent, outcome["id"],
+                                                   (".info.json",), "saved data files"))))
         if outcome.get("rebuild"):   # a page made now describes the files, downloaded or found
             info = outcome["info"]
             if formats:
