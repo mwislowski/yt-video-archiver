@@ -344,6 +344,47 @@ def test_a_file_of_ones_own(tmp_path):
     assert '<span class="name">Our trip</span>' in named
 
 
+def test_a_file_name_like_an_address_is_a_file(tmp_path):
+    """"YouTube.Rewind.2018.mp4" starts like an address copied without
+    https:// but has no "/" after the host (review C3)."""
+    assert index.link_line("YouTube.Rewind.2018.mp4") == ("file", "YouTube.Rewind.2018.mp4")
+    assert index.link_line("youtube.com/watch?v=TESTVIDEO01") == ("video", "TESTVIDEO01")
+    assert index.link_line("www.youtube.com/watch?v=TESTVIDEO01") == ("video", "TESTVIDEO01")
+    assert index.link_line("youtu.be/TESTVIDEO01") == ("video", "TESTVIDEO01")
+
+
+def test_a_bracket_that_only_looks_like_an_id(tmp_path, capsys):
+    """"Tatry [1080p_60fps].mp4": eleven characters in brackets, but the file
+    lies in the folder and no page or data has that id: one's own file
+    (review B11; the user, 07.12.2026), nothing asked of YouTube."""
+    mp4(tmp_path / "Tatry [1080p_60fps].mp4", 65)
+    mp4(tmp_path / "Clip [TESTVIDEO01].mp4", 5)
+    (tmp_path / "Photo [1080p_60fpz].jpg").write_bytes(b"x")
+    page(tmp_path, "TESTVIDEO01")
+    listing = index.read_list_file(write_list(tmp_path, "Tatry [1080p_60fps].mp4\n"
+                                                        "Gone [1080p_60fpx].mp4\n"
+                                                        "Clip [TESTVIDEO01].mp4\n"
+                                                        "Photo [1080p_60fpz].jpg\n"
+                                                        "1080p_60fps\n"))
+    index.settle_own_files(listing, tmp_path)
+    assert [(i.kind, i.ref) for i in listing.items()] == [
+        ("file", "Tatry [1080p_60fps].mp4"),       # there, no page: one's own
+        ("video", "1080p_60fpx"),                  # not in the folder: as written
+        ("video", "TESTVIDEO01"),                  # its page is there: the video
+        ("video", "1080p_60fpz"),                  # no video ending: as written
+        ("video", "1080p_60fps")]                  # an id alone stays an id
+    (tmp_path / "x [1080p_60fps].info.json").write_text("{}", "utf-8")   # saved data: a video
+    listing = index.read_list_file(write_list(tmp_path, "Tatry [1080p_60fps].mp4\n"))
+    index.settle_own_files(listing, tmp_path)
+    assert [i.kind for i in listing.items()] == ["video"]
+    # in a run: --index-only shows it as one's own file
+    (tmp_path / "x [1080p_60fps].info.json").unlink()
+    listed = write_list(tmp_path, "Tatry [1080p_60fps].mp4\n")
+    assert yt2html.main(["--index-only", listed, "-o", str(tmp_path)]) == 0
+    built = (tmp_path / "series.html").read_text("utf-8")
+    assert 'data-file="Tatry%20%5B1080p_60fps%5D.mp4"' in built and "YouTube" not in built.split("<main", 1)[1].split("<footer", 1)[0]
+
+
 def test_a_file_of_ones_own_that_is_not_there(tmp_path):
     result, builder = build(tmp_path, "Missing.mkv\n")
     row, = rows(result)
@@ -830,6 +871,18 @@ def test_duration_from_the_header(tmp_path, make, seconds):
     assert index.file_duration(make(tmp_path)) == pytest.approx(seconds)
 
 
+@pytest.mark.parametrize("version", [0, 1])
+def test_duration_of_a_fragmented_mp4(tmp_path, version):
+    """mvhd says 0, mvex/mehd the length (review B16: shown as 0:00)."""
+    mvhd = bytes(4) + bytes(8) + struct.pack(">II", 1000, 0) + bytes(80)
+    mehd = bytes([version, 0, 0, 0]) + struct.pack(">Q" if version else ">I", 95_500)
+    moov = box(b"moov", box(b"mvhd", mvhd) + box(b"trak", b"")
+               + box(b"mvex", box(b"trex", bytes(24)) + box(b"mehd", mehd)))
+    path = tmp_path / "f.mp4"
+    path.write_bytes(box(b"ftyp", b"iso60000") + moov + box(b"moof", b""))
+    assert index.file_duration(path) == pytest.approx(95.5)
+
+
 def written(path: Path, data: bytes) -> Path:
     path.write_bytes(data)
     return path
@@ -842,6 +895,7 @@ def written(path: Path, data: bytes) -> Path:
     lambda p: written(p / "a.mp4", box(b"moov", box(b"trak", b""))),  # moov without mvhd
     lambda p: written(p / "a.webm", b""),
     lambda p: mp4(p / "a.mp4", 5, scale=0),                         # broken: no time scale
+    lambda p: mp4(p / "a.mp4", 0),                                  # fragmented, no mehd
     lambda p: p / "missing.mp4",
 ])
 def test_no_duration(tmp_path, make):

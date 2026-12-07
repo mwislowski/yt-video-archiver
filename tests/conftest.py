@@ -68,6 +68,7 @@ def pytest_collection_modifyitems(config, items):
 # --------------------------------------------------------------------------
 
 REAL_CONNECTED = yt2html.connected   # (the tests of it: test_connection.py)
+REAL_FETCH_IMAGE = yt2html.fetch_image   # (the tests of it: test_sections.py)
 
 
 @pytest.fixture(autouse=True)

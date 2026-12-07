@@ -362,7 +362,7 @@ PLeBgIYTbh-CwGJwFnluRTgBkvcM2q6jOO
 |---|---|
 | an address or id of a video | a video; also the name of its page or video file with `[VIDEO_ID]` (`Title [Z8lf5oWKfj0].html`) |
 | an address or id of a playlist | its videos, read from YouTube each time the index is made (see below) |
-| `Holiday.mp4` | a video file of your own in the output folder (`mp4`, `webm`, `m4v`, `mkv`; the name only, no folder) |
+| `Holiday.mp4` | a video file of your own in the output folder (`mp4`, `webm`, `m4v`, `mkv`; the name only, no folder). A name with eleven characters in square brackets, like `Tatry [1080p_60fps].mp4`, is yours too when the file is in the folder and no page or saved data there has that id |
 | `# Title` | the title of the index, at most once; without it, the file's name (`series`), or the playlist's title when the list has exactly one playlist |
 | `## Chapter`, `### …`, `#### …` | chapters on three levels, shown as written (a skipped level or an empty chapter stays) |
 | `> text` | a note: each such line is one paragraph; `**bold**`, `*italic*` or `_italic_`, `((grey))` (the grey the index uses for what the program adds; brackets inside in pairs, so `(((2020–2025)))` greys `(2020–2025)`); a link is `[text](https://address)` (an `http(s)://` address, up to the first `)`; with empty brackets, `[](https://address)`, the address itself shows); anything else stays as written, a bare address too. Notes after a video belong to it (shown with it, where `!layout` puts them), notes after a heading introduce the chapter, notes after a playlist follow all its videos; notes of a chapter stand at its indent, its videos and chapters one step in |

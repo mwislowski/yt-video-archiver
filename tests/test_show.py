@@ -415,6 +415,18 @@ def test_a_transcript_noted_as_missing_without_a_reason(info):
     assert not [label for label, _, _ in rows if label.startswith("transcript ")]
 
 
+@pytest.mark.parametrize("text, kind", [("null", "NoneType"), ("[1, 2]", "list")])
+def test_json_that_is_no_saved_data(capsys, tmp_path, text, kind):
+    """A .json file with null or a list (review C4: a traceback)."""
+    path = tmp_path / f"x [{ID}].info.json"
+    path.write_text(text, encoding="utf-8")
+    code, out = run(capsys, str(path), "-o", str(tmp_path), "--json", "show")
+    assert code == 1 and (f"FAILED: {path}: not saved data of yt2html (a JSON {kind}, not an "
+                          f"object): {path}") in out
+    # the same for --page load
+    assert yt2html.main([str(path), "-o", str(tmp_path), "--page", "load"]) == 1
+
+
 def test_brief(capsys, tmp_path, saved, info):
     made_page(tmp_path / f"Title [{ID}].html", saved)
     other = json.loads(saved.read_text(encoding="utf-8"))

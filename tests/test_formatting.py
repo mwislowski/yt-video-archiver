@@ -51,6 +51,20 @@ class TestLinkify:
     def render(self, text, duration=600):
         return yt2html.linkify(text, "VID", duration)
 
+    def test_url_ends_at_quotes_and_full_width_marks(self):
+        # „…”, «…», 「…」 and the full-width full stop are not part of an address (B14)
+        for text, url in [("zob. „https://example.com/a” dalej", "https://example.com/a"),
+                          ("«https://example.com/b» ok", "https://example.com/b"),
+                          ("見て https://example.com/c。次", "https://example.com/c"),
+                          ("「www.example.com/d」", "https://www.example.com/d")]:
+            assert f'<a href="{url}"' in self.render(text)
+        assert '<a href="https://pl.wikipedia.org/wiki/Łódź"' in self.render(
+            "https://pl.wikipedia.org/wiki/Łódź")                 # letters stay in it
+
+    def test_an_at_sign_without_a_handle_is_text(self):
+        assert self.render("czekaj @... dalej") == "czekaj @... dalej"     # B14
+        assert '<a href="https://www.youtube.com/@abc"' in self.render("@abc")
+
     def test_url_with_trailing_punctuation(self):
         html = self.render("See https://example.org/page.")
         assert '<a href="https://example.org/page"' in html

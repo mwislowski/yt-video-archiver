@@ -189,6 +189,16 @@ def test_interrupted_write_leaves_no_page(tmp_path, monkeypatch):
     assert not list(tmp_path.iterdir())             # nor its ".part"
 
 
+def test_a_lone_surrogate_does_not_fail_the_write(tmp_path):
+    """Half of a surrogate pair in a text (review C5: the video FAILED): U+FFFD;
+    a whole pair stays the character it makes."""
+    yt2html.write_atomically(tmp_path / "a.html", "x\ud83d y 😀 z")
+    assert (tmp_path / "a.html").read_text("utf-8") == "x� y \U0001f600 z"
+    assert yt2html.utf8("ok") == b"ok"
+    assert yt2html.data_text({"id": "x", "title": "a\udc00"}) .decode("utf-8").count("�") == 1
+    assert yt2html.avatar_hue("a\ud83d") == yt2html.avatar_hue("a�")
+
+
 def test_a_failed_write_leaves_no_part(tmp_path, monkeypatch):
     def refused(src, dst):
         raise OSError(22, "The parameter is incorrect")   # as Windows said (04.12.2026)

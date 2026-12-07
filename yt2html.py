@@ -926,8 +926,7 @@ def attributed_text(node: dict) -> dict:
         command = ((run.get("onTap") or {}).get("innertubeCommand") or {})
         url = (command.get("urlEndpoint") or {}).get("url")
         if url and run.get("startIndex") is not None and run.get("length"):
-            if url.startswith("//"):
-                url = "https:" + url
+            url = unwrap_redirect(url)   # "/t/terms" and "//x" as full addresses (review B15)
             links.append({"start": run["startIndex"], "length": run["length"], "url": url})
     return {"text": node.get("content") or "", "links": links}
 
@@ -1811,8 +1810,13 @@ def set_gaps(info: dict, gaps: dict) -> None:
 
 
 def read_saved(path: Path) -> dict:
-    """Saved data from their file."""
-    return json.loads(path.read_text(encoding="utf-8"))
+    """Saved data from their file; ValueError when the file holds JSON that
+    is no saved data (review C4: null, a list)."""
+    info = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(info, dict):
+        raise ValueError(f"not saved data of yt2html (a JSON {type(info).__name__}, "
+                         f"not an object): {path}")
+    return info
 
 
 def fetch_transcript(ydl: yt_dlp.YoutubeDL, info: dict, gaps: dict,
@@ -1953,7 +1957,12 @@ def fetch_image(url: str) -> str | None:
     """Download an image and return it as a data URI, or None on failure."""
     if not url:
         return None
-    request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+    if url.startswith("//"):   # an address without its scheme (review C2)
+        url = "https:" + url
+    try:
+        request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+    except ValueError:   # not an address urllib can open: no image, the page goes on
+        return None
     for _ in range(IMAGE_RETRIES):
         try:
             with urllib.request.urlopen(request, timeout=IMAGE_TIMEOUT) as response:
@@ -2016,7 +2025,7 @@ def image_key(url: str) -> str:
     """The key of an image in the page (the first 12 hex digits of the
     SHA-256 of its address): the page made again takes the image with the
     same address from it (images_of_page())."""
-    return hashlib.sha256(url.encode("utf-8")).hexdigest()[:12]
+    return hashlib.sha256(utf8(url)).hexdigest()[:12]
 
 
 def on_youtube(url: str) -> bool:
@@ -2157,7 +2166,7 @@ def published_date(info: dict) -> str:
 
 
 def avatar_hue(name: str) -> int:
-    return zlib.crc32(name.encode("utf-8")) % 360
+    return zlib.crc32(utf8(name)) % 360
 
 
 def initial_of(name: str) -> str:
@@ -2171,13 +2180,17 @@ def initial_of(name: str) -> str:
 # Turning plain text into HTML with clickable links
 # --------------------------------------------------------------------------
 
+# Marks that close or end what holds an address in other languages' texts and
+# never stand unencoded in one (review B14): „…”, «…», 「…」, the full-width
+# full stop and comma.
+URL_STOP = "“”„«»‹›「」『』。、，"
 TOKEN_RE = re.compile(
     r"""
-    (?P<url>\bhttps?://[^\s<>"]+|\bwww\.[^\s<>"]+\.[^\s<>"]+)
+    (?P<url>\bhttps?://[^\s<>"{STOP}]+|\bwww\.[^\s<>"{STOP}]+\.[^\s<>"{STOP}]+)
   | (?P<time>(?<![\w:.])(?:\d{1,2}:)?\d{1,2}:\d{2}(?![\w:]))
   | (?P<tag>(?<![\w&#/])\#\w+)
-  | (?P<mention>(?<![\w.@/])@[\w.\-]{3,30})
-    """,
+  | (?P<mention>(?<![\w.@/])@\w[\w.\-]{2,29})
+    """.replace("{STOP}", URL_STOP),
     re.VERBOSE,
 )
 
@@ -3975,7 +3988,7 @@ def cues_srt(cues: list[dict]) -> bytes:
                round(float(cues[i + 1]["start"]) * 1000) if i + 1 < len(cues) else start + 5000)
         blocks.append(f"{len(blocks) + 1}\n{srt_time(start)} --> {srt_time(max(end, start))}\n"
                       f"{cue.get('text') or ''}\n")
-    return "\n".join(blocks).encode("utf-8")
+    return utf8("\n".join(blocks))
 
 
 def srt_tracks(info: dict, spec: list) -> list[tuple[str, str, list[dict]]]:
@@ -6474,7 +6487,16 @@ def without_ip_addresses(value, where: str, left_out: list):
 
 def data_text(info: dict) -> bytes:
     """The data file's content: saved_form(), as JSON."""
-    return json.dumps(saved_form(info), ensure_ascii=False, indent=1).encode("utf-8")
+    return utf8(json.dumps(saved_form(info), ensure_ascii=False, indent=1))
+
+
+def utf8(text: str) -> bytes:
+    """Text as UTF-8; a lone surrogate (half of a pair, which YouTube's texts
+    may carry: review C5) becomes U+FFFD instead of failing the video."""
+    try:
+        return text.encode("utf-8")
+    except UnicodeEncodeError:
+        return text.encode("utf-16", "surrogatepass").decode("utf-16", "replace").encode("utf-8")
 
 
 def write_atomically(path: Path, content: str | bytes) -> None:
@@ -6484,7 +6506,7 @@ def write_atomically(path: Path, content: str | bytes) -> None:
     temporary = path.with_name(path.name + ".part")
     try:
         # bytes as they are, so a page has the same line ends on every system
-        temporary.write_bytes(content if isinstance(content, bytes) else content.encode("utf-8"))
+        temporary.write_bytes(content if isinstance(content, bytes) else utf8(content))
         os.replace(temporary, path)
     except BaseException:
         try:
@@ -8683,6 +8705,7 @@ def parse_args(argv=None) -> argparse.Namespace:
         import yt2html_index   # (here: that module imports this one)
         try:
             args.list = yt2html_index.read_list_file(list_file)
+            yt2html_index.settle_own_files(args.list, Path(args.output_dir))
             if args.json != "show":          # (show writes no index)
                 yt2html_index.check_index_target(list_file, Path(args.output_dir))
         except yt2html_index.ListFileError as error:

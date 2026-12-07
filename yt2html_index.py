@@ -109,7 +109,9 @@ def link_line(text: str) -> tuple[str, str] | None:
     video or playlist. The order: an address; a playlist id; a name with
     "[VIDEO_ID]" (a page, a video file); a video id; a file name with a
     video extension and no folder."""
-    if "://" in text or text.lower().startswith(YOUTUBE_HOSTS):
+    # an address copied without "https://" has a "/" after the host
+    # ("YouTube.Rewind.2018.mp4" is a file name: review C3)
+    if "://" in text or (text.lower().startswith(YOUTUBE_HOSTS) and "/" in text):
         if "://" not in text:
             text = "https://" + text       # copied from the address bar without it
         video_id = core.video_id_from_url(text)
@@ -133,6 +135,22 @@ def link_line(text: str) -> tuple[str, str] | None:
             and Path(text).suffix.lower().lstrip(".") in core.VIDEO_EXTENSIONS):
         return "file", text
     return None
+
+
+def settle_own_files(listing: "ListFile", folder: Path) -> None:
+    """A line with a video ending whose "[…]" of eleven characters only
+    looks like a video id ("Tatry [1080p_60fps].mp4"; review B11): a file of
+    the user's own when it lies in the folder and the folder has neither a
+    page nor saved data with that id (the user, 07.12.2026). Nothing is
+    asked of YouTube. A video file of yt2html whose page and data are gone
+    is one's own file then too; its id or address makes the page again."""
+    for item in listing.items():
+        if (item.kind == "video"
+                and Path(item.text).suffix.lower().lstrip(".") in core.VIDEO_EXTENSIONS
+                and "/" not in item.text and "\\" not in item.text
+                and (folder / item.text).is_file()
+                and not core.files_with_id(folder, item.ref, (".html", ".info.json"))):
+            item.kind, item.ref = "file", item.text
 
 
 def forced_date(value: str, today: dt.date | None = None) -> str:
@@ -588,18 +606,29 @@ def mp4_duration(file) -> float | None:
     for kind, start, size in boxes(None):
         if kind != b"moov":
             continue
+        scale = length = None
         for inner, inner_start, inner_size in boxes(start + size if size else None):
-            if inner != b"mvhd":
-                continue
-            version = file.read(4)[0]
-            if version == 1:
-                file.read(16)
-                scale, length = struct.unpack(">IQ", file.read(12))
-            else:
-                file.read(8)
-                scale, length = struct.unpack(">II", file.read(8))
-            return length / scale if scale else None   # (0: a broken file)
-        return None
+            if inner == b"mvhd":
+                version = file.read(4)[0]
+                if version == 1:
+                    file.read(16)
+                    scale, length = struct.unpack(">IQ", file.read(12))
+                else:
+                    file.read(8)
+                    scale, length = struct.unpack(">II", file.read(8))
+                if length:
+                    break
+            elif inner == b"mvex":   # (after mvhd, as the standard has it)
+                # a fragmented MP4 has 0 in mvhd and its length in mvex/mehd (in
+                # mvhd's units; review B16), when the file tells it at all
+                for part, _, _ in boxes(inner_start + inner_size if inner_size else None):
+                    if part == b"mehd":
+                        version = file.read(4)[0]
+                        length = struct.unpack(">Q" if version == 1 else ">I",
+                                               file.read(8 if version == 1 else 4))[0]
+                        break
+                break
+        return length / scale if scale and length else None   # (0: not told, or broken)
     return None
 
 
@@ -1834,6 +1863,11 @@ def channel_list(args: argparse.Namespace) -> int:
                 try:
                     video[2], video[4] = check_video(video[0], args)
                 except Exception as error:
+                    if core.no_connection(error):   # every check after it would fail too
+                        core.log(f"FAILED: no connection to YouTube "
+                                 f"({core.failure_reason(error)}): nothing was written. Run "
+                                 f"the same command again when the connection is back.")
+                        return 1
                     core.log(f"  {number}/{len(chosen)} {video[0]}: date not read "
                              f"({core.failure_reason(error)}); kept in the list")
                     continue

@@ -167,6 +167,22 @@ def test_a_missing_channel_is_named(capsys, channel, argv):
     assert yt2html.parse_args(["--channel", "@x", "2026", "last:1"]).channel_job[2].name == "2026"
 
 
+def test_no_connection_while_checking_stops(tmp_path, capsys, channel):
+    """The connection lost while checking the dates (review B12: every
+    candidate written, code 0): nothing is written, code 1."""
+    year = TODAY.year - 3
+    days = (TODAY - dt.date(year, 6, 1)).days
+    channel["entries"] = [entry(1, days), entry(2, days + 10)]
+    channel["days"] = {"CHANNELVI01": OSError("[Errno 11001] getaddrinfo failed"),
+                       "CHANNELVI02": OSError("[Errno 11001] getaddrinfo failed")}
+    target = tmp_path / "list.txt"
+    code, out = run(capsys, "@somebody", str(target), str(year))
+    assert code == 1 and not target.exists()
+    assert ("FAILED: no connection to YouTube ([Errno 11001] getaddrinfo failed): nothing was "
+            "written. Run the same command again when the connection is back.") in out
+    assert len(channel["asked"]) == 1                    # not the next one
+
+
 def test_a_list_that_cannot_be_written(tmp_path, capsys, channel, monkeypatch):
     channel["entries"] = [entry(1, 2)]
 

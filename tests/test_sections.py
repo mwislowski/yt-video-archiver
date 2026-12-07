@@ -40,6 +40,40 @@ def test_people_mentioned():
     assert '>Learn more</a> or send feedback' in html
 
 
+def test_relative_and_scheme_less_links_become_addresses():
+    """Links of YouTube's attributed texts as full addresses (review B15:
+    "/t/terms" stayed relative, a file:// link on the saved page)."""
+    node = {"content": "Terms and more",
+            "commandRuns": [{"startIndex": 0, "length": 5, "onTap": {"innertubeCommand": {
+                                "urlEndpoint": {"url": "/t/terms"}}}},
+                            {"startIndex": 10, "length": 4, "onTap": {"innertubeCommand": {
+                                "urlEndpoint": {"url": "//example.com/more"}}}}]}
+    assert [link["url"] for link in yt2html.attributed_text(node)["links"]] == [
+        "https://www.youtube.com/t/terms", "https://example.com/more"]
+
+
+def test_an_image_address_without_its_scheme(monkeypatch):
+    """"//yt3.ggpht.com/…" gets https: (review C2: the video FAILED); an
+    address urllib cannot open is no image, not an error."""
+    from conftest import REAL_FETCH_IMAGE
+    asked = []
+
+    class Response:
+        headers = type("H", (), {"get_content_type": lambda self: "image/png"})()
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+        def read(self): return b"\x89PNGdata"
+
+    def urlopen(request, timeout):
+        asked.append(request.full_url)
+        return Response()
+
+    monkeypatch.setattr(yt2html.urllib.request, "urlopen", urlopen)
+    assert REAL_FETCH_IMAGE("//yt3.ggpht.com/a").startswith("data:image/png;base64,")
+    assert asked == ["https://yt3.ggpht.com/a"]
+    assert REAL_FETCH_IMAGE("yt3.ggpht.com/a") is None and len(asked) == 1
+
+
 def test_podcast():
     podcast = extras(podcast_item())[0]
     assert podcast["title"] == "Explore the podcast"
