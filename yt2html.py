@@ -7801,6 +7801,7 @@ def download_video(source: str, args: argparse.Namespace, page: Path,
         try:
             yt_download(fresh, options(f"{variant['format']['format_id']}+{audio['format_id']}",
                                        target.stem))
+            into_name(target)
         except Exception as error:
             if no_connection(error):
                 raise   # nothing new yet: the video and the files after it as they were
@@ -7849,6 +7850,7 @@ def download_video(source: str, args: argparse.Namespace, page: Path,
             + f", m4a, {human_size(format_size(fresh, fmt))}")
         try:
             yt_download(fresh, options(fmt["format_id"], name.stem))
+            into_name(name)
         except Exception as error:
             reason = failure_reason(error)
             if no_connection(error):
@@ -7873,6 +7875,16 @@ def download_video(source: str, args: argparse.Namespace, page: Path,
     if failures:
         result["_failures"] = failures   # told to the run, not saved
     return result, fresh.get("formats"), new
+
+
+def into_name(target: Path) -> None:
+    """yt-dlp writes the ending in lower case; where the system tells case
+    apart, the new file takes the name of the one that was there
+    ("Film [id].MP4"), so it replaces it (review F1)."""
+    written = target.with_suffix(target.suffix.lower())
+    # (the same file where case does not count, as on Windows: nothing to do)
+    if written.is_file() and not (target.is_file() and os.path.samefile(written, target)):
+        os.replace(written, target)
 
 
 AUDIO_PRIORITY = ("dubbed", "auto-dubbed")   # audio:CODE without a role, in this order
@@ -8880,8 +8892,12 @@ def main(argv=None) -> int:
         page and the data), then the run stops (review A4)."""
         lost = None
         try:
+            # the saved data put aside (--json add with nothing missing) carry the
+            # page's choices too: --olang, the original track (review B7)
+            page_info = (outcome.get("info") if outcome.get("deferred") is None
+                         else outcome["deferred"])
             result, formats, new = download_video(source, args, outcome["target"], notes,
-                                                  outcome.get("info"), outcome.get("previous"))
+                                                  page_info, outcome.get("previous"))
         except PartlyDownloaded as part:
             result, formats, new, lost = part.result, part.formats, True, part.cause
             left = [key for key, entry in result["_gaps"].items()

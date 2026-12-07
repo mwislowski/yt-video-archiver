@@ -857,7 +857,9 @@ class Builder:
         and that the index shows nowhere else (not in this playlist, another
         one or a row of their own), in their old places' order; each once."""
         members: dict[str, list[tuple[int, str]]] = {}
-        pages = sorted(self.output_dir.glob("*.html")) if self.output_dir.is_dir() else []
+        # (any case, as files_with_id(): "*.html" misses ".HTML" on Linux, review F2)
+        pages = (sorted(p for p in self.output_dir.iterdir() if p.name.lower().endswith(".html"))
+                 if self.output_dir.is_dir() else [])
         # every "[…]" of eleven characters: a title may hold one too (its page's
         # yt2html:video-id tells which is the video's)
         for video_id in dict.fromkeys(found for path in pages

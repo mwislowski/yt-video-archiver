@@ -1504,6 +1504,14 @@ def test_videos_removed_from_the_playlist_stay_at_its_end(tmp_path):
     assert "TESTVIDEO07" not in result and "TESTVIDEO08" not in result
 
 
+def test_a_removed_video_s_page_in_capitals_is_found(tmp_path):
+    # review F2: "*.html" missed "Page [ID].HTML" where case counts
+    page(tmp_path, "TESTVIDEO04", name="Page [TESTVIDEO04].HTML", playlist=PLAYLIST_ID,
+         **{"playlist-position": "4"})
+    result = html(tmp_path, f"# Series\n{PLAYLIST_ID}\n", {PLAYLIST_ID: playlist("TESTVIDEO01")})
+    assert removed_rows(result) == ["TESTVIDEO04"]
+
+
 def test_a_removed_video_shown_elsewhere_is_shown_there_only(tmp_path):
     for n in (1, 2, 3):
         page(tmp_path, f"TESTVIDEO0{n}", published="2024-05-0" + str(n),

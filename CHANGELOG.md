@@ -24,6 +24,8 @@ All notable changes to this project. Versions before 1.0: the third number for f
 
 ### Fixed
 
+- **`--json add --video` with nothing missing in the saved data** chose the video's sound without them: the original language set with `--olang` (and the original track the page knew) was left out, so the file could get YouTube's default, a dub.
+- **On Linux and macOS:** `--video ovr` over `Title [id].MP4` (or `.M4A`) left the old file beside a new `.mp4` and recorded the old size; the new file now takes the name that was there. A page ending in `.HTML` is found for a video a playlist no longer has, so it stays in the index.
 - **Notes in a list file:** a bare address keeps its `*` and `_` (`https://x.org/_a_` got italics inside it), and emphasis that crosses another one (`**a *b** c*`) stays as written instead of making broken HTML.
 - **The guides:** on Linux and macOS a colon in a title also becomes `：` in file names (they said it stays `:`), and the summary of `--json show` lists qualities from the highest.
 - **The `--json show` hints work where they are given:** with `-o` they have it (`yt2html ID -o "C:\Videos" --json add …`), so the command does not download everything again in the current folder, and an id starting with `-` is given as the video's address.

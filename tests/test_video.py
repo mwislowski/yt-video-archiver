@@ -4,6 +4,7 @@ are faked: no test downloads anything."""
 import argparse
 import datetime as dt
 import json
+import os
 import re
 import urllib.parse
 from pathlib import Path
@@ -1489,3 +1490,50 @@ def test_carry_history_without_any():
     assert run["replaced"] == dt.date.today().isoformat() and run["added"] == []
     assert run["yt2html"] == yt2html.__version__
     assert yt2html.copy_runs({}) == ([], [], None)
+
+
+def test_the_saved_original_language_chooses_the_sound_with_nothing_missing(tmp_path, youtube,
+                                                                            capsys):
+    # review B7: --json add --video with nothing missing in the data put the
+    # saved data aside and chose the sound without them: YouTube's original
+    youtube["fresh"] = DUBS
+    assert yt2html.main([URL, "-o", str(tmp_path), "--json", "add"]) == 0
+    data_path = page(tmp_path).with_suffix(".info.json")   # as --olang pl saves it
+    data_path.write_text(json.dumps({**json.loads(data_path.read_text("utf-8")),
+                                     yt2html.OLANG_KEY: "pl"}), encoding="utf-8")
+    capsys.readouterr()
+    assert yt2html.main([URL, "-o", str(tmp_path), "--json", "add", "--video"]) == 0
+    assert "Nothing missing in the saved data" in capsys.readouterr().out
+    assert [d["format"] for d in youtube["downloads"]] == ["399+140-1"]   # the Polish track
+
+
+def test_ovr_replaces_a_file_whose_ending_is_in_capitals(tmp_path, youtube):
+    # review F1: yt-dlp writes ".mp4" and ".m4a"; where case counts, the new
+    # file takes the name that was there (on Windows they are one file)
+    youtube["fresh"] = DUBS
+    yt2html.main([URL, "-o", str(tmp_path), "--video", "audio:pl", "--json", "add"])
+    stem = page(tmp_path).stem
+    for ending in (".mp4", ".pl.dubbed.m4a"):
+        (tmp_path / (stem + ending)).rename(tmp_path / (stem + ending.upper()))
+    youtube["downloads"].clear()
+    assert yt2html.main([URL, "-o", str(tmp_path), "--video", "ovr,audio:pl",
+                         "--json", "add"]) == 0
+    assert len(youtube["downloads"]) == 2
+    names = sorted(p.name for p in tmp_path.iterdir() if not p.name.endswith((".html", ".json")))
+    assert names == sorted([stem + ".MP4", stem + ".PL.DUBBED.M4A"]) or os.name == "nt"
+    data = json.loads(page(tmp_path).with_suffix(".info.json").read_text("utf-8"))
+    assert data[yt2html.VIDEO_KEY]["video"]["file"] == stem + ".MP4"
+    assert data[yt2html.VIDEO_KEY]["video"]["size"] == 1234
+
+
+def test_into_name_leaves_one_file_alone(tmp_path, monkeypatch):
+    # where case does not count (Windows), ".mp4" and ".MP4" are one file
+    target = tmp_path / "Film [TESTVIDEO01].MP4"
+    (tmp_path / "Film [TESTVIDEO01].mp4").write_bytes(b"new")
+    target.write_bytes(b"old")
+    moved = []
+    monkeypatch.setattr(yt2html.os.path, "samefile", lambda a, b: True)
+    monkeypatch.setattr(yt2html.os, "replace", lambda a, b: moved.append((a, b)))
+    yt2html.into_name(target)
+    yt2html.into_name(tmp_path / "Film [TESTVIDEO01].mp4")   # its own name
+    assert moved == []
