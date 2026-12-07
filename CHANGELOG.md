@@ -7,6 +7,7 @@ All notable changes to this project. Versions before 1.0: the third number for f
 ### Removed
 
 - **Reading saved data and pages of older versions.** The code that brought them to today's form is gone: saved data of 0.13.1 and before (yt-dlp's data whole; the transcript's `missing` and `yt2html_transcript_missing`; a transcript or info cards saved as `null`; `yt2html_watch_page`; comments without their note; translations of one's own kept among YouTube's) are no longer read correctly, a page without `yt2html:data` no longer counts as made from its saved data (`--json add` and `--json show` say it was not), and `--json show` no longer says `unknown` for the images of a page made by 0.13.0 or before. Data and pages written by `--json refresh`, `--json add` that added something, or `--json merge` since 0.13.2 have today's form.
+- **The records of the old `--video sub:` (before 0.11.0).** Subtitle files recorded in `yt2html_video` are no longer shown (the *Video file* row, `downloaded:` in the line on machine translation, `subtitle files` in `--json show`), and `sub:` and `again` in the saved `--video` parameters are no longer left out of the *Command* row. The SRT files themselves are not touched.
 
 ### Changed
 

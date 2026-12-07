@@ -59,12 +59,11 @@ def rich(info):
     info["comments"][0][yt2html.MISSING_SINCE_KEY] = "2026-11-25"
     info[yt2html.CARDS_KEY] = [{"type": "video"}, {"type": "link"}]
     info[yt2html.VIDEO_KEY] = {
-        "date": "2026-11-22", "parameters": "720p,audio:es,sub:en",
+        "date": "2026-11-22", "parameters": "720p,audio:es",
         "video": {"file": f"Title [{ID}].mp4", "size": 11, "date": "2026-11-22",
                   "quality": "720p", "codec": "av1", "audio": "en", "audio_codec": "aac"},
         "extra_audio": [{"audio": "es", "role": "dubbed", "file": f"Title [{ID}].es.dubbed.m4a",
-                         "size": 5, "date": "2026-11-22"}],
-        "subtitles": [{"code": "en", "kind": "auto-generated", "file": "x.srt", "size": 3}]}
+                         "size": 5, "date": "2026-11-22"}]}
     return info
 
 
@@ -102,7 +101,6 @@ def test_the_block(capsys, tmp_path, info):
         "              images              saved",
         "              video file          saved: 720p av1 + en aac, 22.11.2026 "
         "(--video 720p,audio:es)",
-        "              subtitle files      saved: en (auto-generated) (--video sub:, before 0.11.0)",
         "              extra audio es      saved: dubbed",
         f"  Transcript: corrections: Title [{ID}].en.fixed.srt (25.11.2026)",
         "              possible: plain, timed, dual:de, dual:pl, dual:pl.translated, "

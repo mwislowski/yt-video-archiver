@@ -4290,13 +4290,10 @@ def format_transcript_spec(spec: list[tuple[str, str | None]]) -> str:
 
 def video_parameters(info: dict) -> str:
     """The --video parameters that shaped the files of the data, as they
-    would be given today: defaults, "ovr" (how, not what) and, from data
-    saved before --transcript srt, "again" and the sub: items left out."""
+    would be given today: defaults and "ovr" (how, not what) left out."""
     return ",".join(item.strip() for item in
                     ((info.get(VIDEO_KEY) or {}).get("parameters") or "").split(",")
-                    if item.strip() and item.strip() not in ("ovr", "again",
-                                                             f"{DEFAULT_MAX_HEIGHT}p")
-                    and not item.strip().startswith("sub:"))
+                    if item.strip() and item.strip() not in ("ovr", f"{DEFAULT_MAX_HEIGHT}p"))
 
 
 def about_command(info: dict, spec: list, theme: str, show_snapshot: bool,
@@ -4947,10 +4944,9 @@ def video_overview(info: dict) -> dict | None:
     table_rows = sorted(rows_of + list(alone.values()), key=language_order)
     # subtitles this copy holds (yellow; the user, 29.11.2026): (kind of cell,
     # code) of those the transcript was made from and of the subtitles of
-    # their own in its data, and the files --video sub: took before 0.12.0
+    # their own in its data
     transcript = info.get(TRANSCRIPT_KEY) or {}
-    taken_subs = {("author" if s["kind"] == "author" else "auto", s["code"])
-                  for s in downloaded.get("subtitles") or [] if s["kind"] != "translated"}
+    taken_subs = set()
     if transcript.get("language") and transcript.get("cues"):
         taken_subs.add(("auto" if transcript.get("kind") == "auto" else "author",
                         transcript["language"]))
@@ -5003,12 +4999,6 @@ def video_overview(info: dict) -> dict | None:
     if saved:
         translation += "; saved: " + ", ".join(f'<span class="chosen">{esc(code)}</span>'
                                                for code in saved)
-    translations = [s for s in downloaded.get("subtitles") or [] if s["kind"] == "translated"]
-    if translations:   # "; downloaded: de, pl (from en)": always one source, the transcript's
-        sources = [s["source"] for s in translations if s.get("source")]
-        translation += ("; downloaded: " + ", ".join(f'<span class="chosen">{esc(s["code"])}</span>'
-                                                     for s in translations)
-                        + (f" (from {esc(sources[0])})" if sources else ""))
     # the track in the video and the extra tracks: by their format when the
     # data say which, else (a file only found) the track's aac, as --video takes it
     extra = downloaded.get("extra_audio") or []
@@ -5213,7 +5203,7 @@ def render_video_formats(info: dict, own: list[tuple[str, str]] = ()) -> str:
 def about_video_file(info: dict, video_files: list[str] | None = None,
                      video_size: int | None = None) -> str:
     """The "Video file" row: the files --video downloaded, by day (variant
-    and size of the video, the extra tracks, the subtitles), then the files
+    and size of the video, the extra tracks), then the files
     only found next to the page (a video file found when the page was built
     counts too), else "not downloaded"; then how the list of formats came
     about (Deno, signed in). The planned default shows in the tables (marked)
@@ -5222,42 +5212,34 @@ def about_video_file(info: dict, video_files: list[str] | None = None,
     downloaded = info.get(VIDEO_KEY) or {}
     video = downloaded.get("video")
     extra = downloaded.get("extra_audio") or []
-    subs = downloaded.get("subtitles") or []
 
     def size(value):
         return esc(human_size(value).lstrip("~"))
 
-    def files(video_text, tracks, subtitles):
-        # "…; extra audio m4a: pl (dubbed), 69 MB; subtitles srt: en (author)"
+    def files(video_text, tracks):
+        # "…; extra audio m4a: pl (dubbed), 69 MB"
         parts = [video_text] if video_text else []
         if tracks:
             parts.append("extra audio m4a: "
                          + ", ".join(esc(a["audio"]) + (f" ({esc(a['role'])})" if a.get("role") else "")
                                      for a in tracks)
                          + f", {size(sum(a['size'] for a in tracks))}")
-        if subtitles:   # no sizes (small)
-            parts.append("subtitles srt: "
-                         + ", ".join(f"{esc(s['code'])} ("
-                                     + ("translated" + (f" from {esc(s['source'])}" if s.get("source")
-                                                        else "") if s["kind"] == "translated"
-                                        else esc(s["kind"])) + ")" for s in subtitles))
         return "; ".join(parts)
 
     groups = []
-    for day in sorted({e["date"] for e in [video or {}, *extra, *subs] if e.get("date")}):
+    for day in sorted({e["date"] for e in [video or {}, *extra] if e.get("date")}):
         same = video and video.get("date") == day
         text = (f"{esc(video['quality'])} {esc(video['codec'])} + "
                 f"{track_text(video.get('audio') or UNKNOWN_LANGUAGE, esc(video.get('audio_codec') or ''))}"
                 f", mp4, {size(video.get('size'))}") if same else ""
         groups.append(f"downloaded {dt.date.fromisoformat(day).strftime(DATE_FORMAT)}: "
-                      + files(text, [a for a in extra if a.get("date") == day],
-                              [s for s in subs if s.get("date") == day]))
+                      + files(text, [a for a in extra if a.get("date") == day]))
     text = ""
     if not (video and video.get("date")):   # a video file only found
         name, found_size = ((video_files[0], video_size) if video_files else
                             (video["file"], video.get("size")) if video else (None, None))
         text = (f"video {esc(name)}" + (f", {size(found_size)}" if found_size else "")) if name else ""
-    found = files(text, [a for a in extra if not a.get("date")], [s for s in subs if not s.get("date")])
+    found = files(text, [a for a in extra if not a.get("date")])
     if found:
         groups.append(f"next to the page: {found}")
     text = "; ".join(groups) or "not downloaded"
@@ -5586,11 +5568,6 @@ def contents_video_file(info: dict, gaps: dict, page=None) -> list[tuple]:
         rows.append(("video file", NOT_SAVED, [gap_state_text(note)]))
     else:
         rows.append(("video file", NOT_ASKED, []))
-    subtitles = record.get("subtitles") or []
-    if subtitles:
-        rows.append(("subtitle files", SAVED, [", ".join(
-            f"{s.get('code')} ({s.get('kind')})" for s in subtitles)
-            + " (--video sub:, before 0.11.0)"]))
     return rows
 
 
@@ -6926,7 +6903,7 @@ def merge_video_record(previous: dict, result: dict, image_new: bool) -> dict:
     the saved one; the extra tracks by (audio, role), the run's over the
     saved, the others kept in their order, also for a file no longer there
     (the user, 25.11.2026: its data stay; the page greys out its switch until
-    the file is back); the old sub: subtitles kept. "parameters": those of the image from
+    the file is back). "parameters": those of the image from
     the run that downloaded it (`image_new`), else the saved ones, with the
     audio: items of both."""
     if not previous:
@@ -6961,8 +6938,7 @@ def video_added(result: dict, previous: dict) -> list[str]:
     def dated(entries: list) -> set:
         return {(e.get("file"), e.get("date")) for e in entries if e}
 
-    known = dated([previous.get("video")] + (previous.get("extra_audio") or [])
-                  + (previous.get("subtitles") or []))
+    known = dated([previous.get("video")] + (previous.get("extra_audio") or []))
     today = dt.date.today().isoformat()
 
     def new(entry: dict | None) -> bool:
@@ -6971,8 +6947,6 @@ def video_added(result: dict, previous: dict) -> list[str]:
     added = ["video"] if new(result.get("video")) else []
     added += [f"extra audio {e['audio']}" + (f" ({e['role']})" if e.get("role") else "")
               for e in result.get("extra_audio") or [] if new(e)]
-    added += [f"subtitles {e['code']} ({e['kind']})"
-              for e in result.get("subtitles") or [] if new(e)]
     return added
 
 

@@ -556,7 +556,7 @@ def render_page(info):
     return yt2html.render_page(info, None, {}, dt.date(2026, 11, 12))
 
 
-# Subtitles (sub:) -------------------------------------------------------------------
+# Subtitles in the list of formats ----------------------------------------------------------
 
 TT = "https://www.youtube.com/api/timedtext?v=TESTVIDEO01&expire=1&lang="
 HLS = "https://manifest.googlevideo.com/api/manifest/hls_timedtext_playlist/id/1"
@@ -883,17 +883,14 @@ def test_video_file_row_by_day():
                   "audio_format": "140"},
         "extra_audio": [{"audio": "de", "role": "auto-dubbed", "file": "d.m4a", "size": 70 * MB,
                          "date": "2026-11-13", "audio_format": "140-3"},
-                        {"audio": "pl", "role": "dubbed", "file": "p.m4a", "size": 69 * MB}],
-        "subtitles": [{"code": "en", "kind": "author", "file": "e.srt", "size": 9,
-                       "date": "2026-11-12"}]}}
+                        {"audio": "pl", "role": "dubbed", "file": "p.m4a", "size": 69 * MB}]}}
     assert yt2html.about_video_file(info, ["01 v.mp4"], 293 * MB) == (
-        "downloaded 12.11.2026: 1080p, 30 fps av1 + en aac, mp4, 293 MB; subtitles srt: en (author); "
+        "downloaded 12.11.2026: 1080p, 30 fps av1 + en aac, mp4, 293 MB; "
         "downloaded 13.11.2026: extra audio m4a: de (auto-dubbed), 70 MB; "
         "next to the page: extra audio m4a: pl (dubbed), 69 MB; no video or audio formats in the data")
     # the video only found: from the data when nothing was found when building
     info[yt2html.VIDEO_KEY]["video"] = {"file": "v.mp4", "size": 2 * MB}
-    assert yt2html.about_video_file(info).startswith("downloaded 12.11.2026: subtitles srt: en (author); "
-                                                     "downloaded 13.11.2026: extra audio m4a: de (auto-dubbed)"
+    assert yt2html.about_video_file(info).startswith("downloaded 13.11.2026: extra audio m4a: de (auto-dubbed)"
                                                      ", 70 MB; next to the page: video v.mp4, 2 MB; extra")
     assert yt2html.about_video_file({"id": "x"}) == "not downloaded; no video or audio formats in the data"
 
@@ -1072,13 +1069,6 @@ def test_files_added_to_a_page_with_saved_data_left_as_it_is(tmp_path, youtube, 
             "from is not kept. To add the files as found next to the page: --json add; to keep "
             "their formats: download them again with --json add and ovr in --video. Next time, "
             "give --json add with --video.") in capsys.readouterr().out
-
-
-def test_the_command_row_leaves_out_old_parameters(info):
-    # data saved before --transcript srt: "again" and sub: are no part of --video now
-    info[yt2html.VIDEO_KEY] = {"parameters": "720p30, again, sub:pl, audio:pl"}
-    html = render_page(info)
-    assert "--video 720p30,audio:pl" in re.search(r'<code class="command">(.*?)</code>', html).group(1)
 
 
 # --------------------------------------------------------------------------
@@ -1317,8 +1307,7 @@ def test_merging_the_record():
     old = {"date": "2026-11-01", "parameters": "720p,audio:pl",
            "video": {"file": "a.mp4", "quality": "720p"},
            "extra_audio": [{"audio": "pl", "role": "dubbed", "file": "a.pl.m4a", "size": 1},
-                           {"audio": "en", "role": None, "file": "a.en.m4a"}],
-           "subtitles": [{"code": "en", "kind": "auto-generated"}]}
+                           {"audio": "en", "role": None, "file": "a.en.m4a"}]}
     new = {"date": "2026-11-26", "parameters": "ovr,1080p,audio:pl,audio:de",
            "video": {"file": "a.mp4", "quality": "1080p"},
            "extra_audio": [{"audio": "pl", "role": "dubbed", "file": "a.pl.m4a", "size": 2},
@@ -1327,7 +1316,6 @@ def test_merging_the_record():
     assert merged["date"] == "2026-11-26" and merged["video"]["quality"] == "1080p"
     assert [(e["audio"], e.get("size")) for e in merged["extra_audio"]] == [
         ("pl", 2), ("en", None), ("de", None)]               # the run's over the saved, in order
-    assert merged["subtitles"] == old["subtitles"]
     assert merged["parameters"] == "ovr,1080p,audio:pl,audio:de"
     # the image not downloaded now: its parameters stay
     assert yt2html.merge_video_record(old, {**new, "parameters": "audio:pl,audio:de"},

@@ -264,10 +264,8 @@ def test_update_helpers():
         "video": {"date": today},
         "extra_audio": [{"audio": "pl", "role": "dubbed", "date": today},
                         {"audio": "de", "role": None, "date": today},
-                        {"audio": "fr", "role": None}],
-        "subtitles": [{"code": "en", "kind": "author", "date": today},
-                      {"code": "pl", "kind": "translated"}]}, {}) == [
-        "video", "extra audio pl (dubbed)", "extra audio de", "subtitles en (author)"]
+                        {"audio": "fr", "role": None}]}, {}) == [
+        "video", "extra audio pl (dubbed)", "extra audio de"]
     info, record = {}, {}
     yt2html.note_update(info, record, [])
     assert info == {} and record == {}                         # nothing happened: no entry

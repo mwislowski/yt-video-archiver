@@ -180,12 +180,12 @@ def test_command_has_the_settings_that_shaped_the_page(info):
 
 
 def test_command_with_the_video(info):
-    # what --video took belongs to the copy: right after the id, without "again" (how, not what)
+    # what --video took belongs to the copy: right after the id, without "ovr" (how, not what)
     info[yt2html.CARDS_KEY] = []
     info[yt2html.LIMIT_KEY] = yt2html.DEFAULT_COMMENTS
-    info[yt2html.VIDEO_KEY] = {"date": "2026-11-13", "parameters": "720p30, again, audio:pl"}
+    info[yt2html.VIDEO_KEY] = {"date": "2026-11-13", "parameters": "720p30,ovr,audio:pl"}
     assert command(render(info)) == "yt2html TESTVIDEO01 --video 720p30,audio:pl --transcript"
-    info[yt2html.VIDEO_KEY]["parameters"] = "again"
+    info[yt2html.VIDEO_KEY]["parameters"] = "ovr"
     assert command(render(info)) == "yt2html TESTVIDEO01 --video --transcript"
     # the default left out, as "--transcript" stands for plain; a frame rate limit is not it
     info[yt2html.VIDEO_KEY]["parameters"] = "1080p,audio:pl"
