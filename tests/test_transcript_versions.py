@@ -99,7 +99,7 @@ def test_dual_into_the_original_and_the_row(info):
                                               "transcript bilingual"]
     assert row(html, "Transcript") == (
         "English (original language, auto-generated); 2 versions: timed, dual with Polish "
-        "(auto-translated); not available: timed:fi; dual:en: the original is English; "
+        "(auto-translated); not available: timed:fi (not in the saved data); dual:en: the original is English; "
         "shown as timed")
 
 
@@ -211,15 +211,17 @@ def test_ovr_is_not_a_version():
     assert not yt2html.parse_args(["URL", "--transcript"]).transcript_ovr
 
 
-def test_ovr_downloads_the_transcript_again_and_keeps_own_translations_that_fit(
-        capsys, saved, youtube):
+def test_ovr_downloads_the_transcript_again_and_drops_own_translations(capsys, saved, youtube):
+    """--transcript ovr replaces what is saved with YouTube's: one's own
+    translations go, also those that fit, and YouTube's are fetched for the
+    versions (the user, 07.12.2026; review B3: dual:pl,ovr dropped one's own
+    Polish without asking for YouTube's). One line says which fit."""
     data = json.loads(saved.read_text("utf-8"))
     transcript = data[yt2html.TRANSCRIPT_KEY]
     cues = [{"start": c["start"], "text": f"de {i}"} for i, c in enumerate(transcript["cues"])]
     own = transcript.setdefault("own", {})
     own["de"] = {"language": "de", "name": "German", "cues": cues,
                  "own": {"file": "x.de.own.srt", "date": "2026-11-01"}}
-    # Polish, which YouTube offers (refused before), of one's own now
     transcript["translations"].pop("pl", None)
     own["pl"] = {"language": "pl", "name": "Polish", "cues": cues,
                  "own": {"file": "x.pl.own.srt", "date": "2026-11-01"}}
@@ -233,13 +235,12 @@ def test_ovr_downloads_the_transcript_again_and_keeps_own_translations_that_fit(
     assert code == 0
     after = json.loads(saved.read_text("utf-8"))[yt2html.TRANSCRIPT_KEY]
     assert after["cues"][0]["text"] != "an old line"          # downloaded again
-    assert after["own"]["de"]["own"] and "de" not in after.get("translations", {})
-    assert "it" not in after["own"] and "it" not in after.get("translations", {})
-    assert "Own translation into 'it' dropped: it no longer fits the transcript" in out
-    assert "fix x.it.own.srt and merge it again." in out
+    assert "own" not in after                                   # all dropped
+    assert (f"  Note: --transcript ovr: your own versions are dropped: de, pl (fit the new "
+            f"transcript), it (does not fit: 1 line in it, {len(cues)} now); --json merge "
+            f"brings back the ones that fit.") in out
     asked = [url for url in youtube["ydl"].urls if "tlang" in url]
-    assert not any("tlang=de" in url or "tlang=pl" in url for url in asked)   # one's own
-    assert after["own"]["pl"]["own"]
+    assert any("tlang=pl" in url for url in asked) and "pl" in after["translations"]
 
 
 def with_own_work(saved):
@@ -741,8 +742,10 @@ def test_subtitles_of_their_own_on_the_page(info):
     # what the data have not: named with its reason
     info[yt2html.NOT_SAVED_KEY] = {"transcript pl.auto-generated": {"reason": "YouTube has none",
                                                                     "again": False}}
+    # the only version not there: the original instead (review B5)
     assert row(render(info, [("plain", "pl.auto-generated")]), "Transcript").endswith(
-        "not available: plain:pl.auto-generated (YouTube has none)")
+        "1 version: plain; not available: plain:pl.auto-generated (YouTube has none); the "
+        "original shown instead")
     # their SRT file under their kind
     assert yt2html.srt_tracks(info, [("timed", "pl.author")])[0][:2] == ("pl", "author")
 
@@ -851,8 +854,7 @@ def test_own_and_youtube_s_sections(info):
     html = render(info, [("dual", "pl"), ("timed", "pl.translated"), ("plain", "pl.own")])
     assert sections(html) == [("transcript bilingual", ' data-lang="pl" data-own'),
                               ("transcript with-timestamps", ' data-lang="pl"'),
-                              ("transcript", ' data-lang="pl" data-own'),
-                              ("transcript with-timestamps original", " hidden")]
+                              ("transcript", ' data-lang="pl" data-own')]   # a dual: no hidden copy (E3)
     assert "Polish, own translation" in html and "Polish, auto-translated" in html
     # the SRT files: YouTube's only; the Command row: without one's own
     assert [t[:2] for t in yt2html.srt_tracks(info, [("dual", "pl"), ("timed", "pl.translated")])] \
@@ -1262,3 +1264,82 @@ def test_follow_after_a_round_during_a_dub_starts_with_the_first(info, chromium,
     assert follow() == "Follow 2/3"
     presses("Follow 3/3", "Follow", "Follow 1/3")
     page.close()
+
+
+# Review B4, B5, D3, E3 (07.12.2026) --------------------------------------------------------
+
+def test_the_original_of_the_other_kind_is_named(info):
+    """timed:en.auto-generated when the original is the author's captions:
+    shown is the author's, named as for dual (review B4)."""
+    transcript = info[yt2html.TRANSCRIPT_KEY]
+    transcript["kind"] = "manual"
+    versions, notes = yt2html.resolve_versions([("timed", "en.auto-generated")], transcript)
+    assert versions == [("timed", None)]
+    assert notes == [f"timed:en.auto-generated: the original is {transcript['name']} (author); "
+                     "shown as timed"]
+    assert yt2html.resolve_versions([("timed", "en.author")], transcript)[1] == []
+    transcript["kind"] = "auto"
+    assert yt2html.resolve_versions([("plain", "en.auto-generated")], transcript)[1] == []
+    assert yt2html.resolve_versions([("plain", "en.author")], transcript)[1] == [
+        f"plain:en.author: the original is {transcript['name']} (auto-generated); shown as plain"]
+
+
+def test_the_only_version_not_there_brings_the_original(info):
+    """dual:pl refused, nothing else asked: the original as plain, its usual
+    note, the Transcript row saying why (review B5; the user, 07.12.2026)."""
+    transcript = info[yt2html.TRANSCRIPT_KEY]
+    transcript.get("translations", {}).pop("pl", None)
+    info[yt2html.NOT_SAVED_KEY] = {"transcript pl": {"reason": "YouTube refused it", "again": False}}
+    html = render(info, [("dual", "pl")])
+    assert sections(html) == [("transcript original", "")]
+    assert row(html, "Transcript").endswith(
+        "1 version: plain; not available: dual:pl (YouTube refused it); the original shown instead")
+    plain = render(info, [("plain", None)])
+    note = re.search(r'<section class="transcript original">.*?</p>', plain, re.S).group(0)
+    assert note in html                                           # the usual note
+    # another version there: nothing instead
+    assert sections(render(info, [("dual", "pl"), ("timed", None)])) == [
+        ("transcript with-timestamps original", "")]
+
+
+def test_a_dual_needs_no_hidden_copy(info):
+    """The player takes the original from a dual's first column (review E3)."""
+    assert sections(render(info, [("dual", "pl")])) == [("transcript bilingual", ' data-lang="pl"')]
+    assert sections(render(info, [("plain", "pl")]))[-1] == ("transcript with-timestamps original",
+                                                             " hidden")
+
+
+def test_a_note_of_the_translation_is_not_one_of_subtitles(info):
+    """plain:pl.author missing, the Polish translation refused: the refusal is
+    not the author's subtitles' reason (review D3)."""
+    info[yt2html.NOT_SAVED_KEY] = {"transcript pl": {"reason": "YouTube refused it", "again": False}}
+    text = row(render(info, [("plain", None), ("plain", "pl.author")]), "Transcript")
+    assert "not available: plain:pl.author (not in the saved data)" in text
+    assert "refused" not in text
+    info[yt2html.TRANSCRIPT_KEY].get("translations", {}).pop("pl", None)
+    assert "plain:pl (YouTube refused it)" in row(render(info, [("plain", None), ("plain", "pl")]),
+                                                  "Transcript")
+
+
+def test_page_versions_edges(info):
+    transcript = info[yt2html.TRANSCRIPT_KEY]
+    assert yt2html.page_versions([("srt", None)], transcript) == ([], False)   # nothing asked
+    assert yt2html.page_versions([("dual", "fi")], {"language": "en"}) == ([], False)  # no text
+    assert yt2html.page_versions([("dual", "fi")], transcript) == ([("plain", None)], True)
+
+
+def test_ovr_names_an_own_translation_into_the_new_language(capsys, info):
+    transcript = info[yt2html.TRANSCRIPT_KEY]
+    cues = [{"start": c["start"], "text": "x"} for c in transcript["cues"]]
+    yt2html.drop_own_versions(transcript, {transcript["language"]: {"cues": cues}}, None, None)
+    assert (f"your own versions are dropped: {transcript['language']} (does not fit: the "
+            "transcript is now in that language)") in capsys.readouterr().out
+    yt2html.drop_own_versions(transcript, {}, None, None)
+    assert capsys.readouterr().out == ""                         # nothing own: nothing said
+
+
+def test_a_translation_s_note_for_its_translated_version(info):
+    info[yt2html.TRANSCRIPT_KEY].get("translations", {}).pop("pl", None)
+    info[yt2html.NOT_SAVED_KEY] = {"transcript pl": {"reason": "YouTube refused it", "again": False}}
+    assert "plain:pl.translated (YouTube refused it)" in row(
+        render(info, [("plain", None), ("plain", "pl.translated")]), "Transcript")

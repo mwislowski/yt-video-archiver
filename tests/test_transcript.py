@@ -509,12 +509,18 @@ class TestOriginalUncertain:
         assert "uncertain" not in html and "English (original language, auto-generated)" in html
 
     def test_no_transcript_section_no_note(self, info):
-        # a bilingual version YouTube could not give makes no section
+        # without a transcript section no note; a bilingual version YouTube could not
+        # give, the only one, brings the original, with its usual note (review B5)
         info.update(without_audio_tracks())
         html = yt2html.render_page(info, None, {}, dt.date(2026, 11, 5),
-                                   transcript_spec=[("dual", "it")])
-        assert 'class="note uncertain"' not in html
-        assert ".transcript .note{color:var(--muted);font-size:12px;" in html   # grey
+                                   transcript_spec=[("plain", None)])
+        bare = yt2html.render_page({**info, yt2html.TRANSCRIPT_KEY: None}, None, {},
+                                   dt.date(2026, 11, 5), transcript_spec=[("dual", "it")])
+        assert 'class="note uncertain"' not in bare
+        assert ".transcript .note{color:var(--muted);font-size:12px;" in bare   # grey
+        instead = yt2html.render_page(info, None, {}, dt.date(2026, 11, 5),
+                                      transcript_spec=[("dual", "it")])
+        assert instead.count('class="note uncertain"') == html.count('class="note uncertain"') == 1
 
     def test_a_transcript_of_an_unknown_language(self, info):
         info.update(without_audio_tracks())

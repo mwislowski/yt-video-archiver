@@ -372,14 +372,19 @@ def test_corrections_with_transcript_ovr_and_page_ovr(capsys, tmp_path, saved, y
     run(capsys, "--json", "merge", str(fixed_srt(tmp_path)), "-o", str(tmp_path))
     code, out = run(capsys, "TESTVIDEO01", "-o", str(tmp_path), "--json", "add",
                     "--transcript", "plain,ovr")
-    assert code == 0 and data(saved)[yt2html.TRANSCRIPT_KEY]["fixed"]["file"].endswith(".en.fixed.srt")
-    # no longer fitting: dropped, with a message
+    # ovr replaces them too, even when they fit (the user, 07.12.2026): said, with --json merge
+    assert code == 0 and "fixed" not in data(saved)[yt2html.TRANSCRIPT_KEY]
+    assert ("  Note: --transcript ovr: your own versions are dropped: en corrections (fit); "
+            "--json merge brings back the ones that fit.") in out
+    # no longer fitting: said so
+    run(capsys, "--json", "merge", str(fixed_srt(tmp_path)), "-o", str(tmp_path))
     old = data(saved)
     old[yt2html.TRANSCRIPT_KEY]["fixed"]["cues"][1]["start"] = 7.0
     saved.write_text(json.dumps(old), encoding="utf-8")
     code, out = run(capsys, "TESTVIDEO01", "-o", str(tmp_path), "--json", "add",
                     "--transcript", "plain,ovr")
-    assert "Own corrections of the transcript dropped: they no longer fit it (line 2 starts" in out
+    assert ("your own versions are dropped: en corrections (do not fit: its lines start at "
+            "other times)") in out
     assert "fixed" not in data(saved)[yt2html.TRANSCRIPT_KEY]
     # --page ovr --json add names what is lost
     run(capsys, "--json", "merge", str(fixed_srt(tmp_path)), "-o", str(tmp_path))

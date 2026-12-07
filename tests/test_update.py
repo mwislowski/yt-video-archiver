@@ -353,7 +353,18 @@ def test_refresh_saved_counts_and_comments(info):
              yt2html.YT_COUNT_KEY: "12"}
     stats = yt2html.refresh_saved(info, fresh)
     assert stats == {"new": 1, "gone": 0, "back": 0}             # limited: nothing gone
-    assert info["comment_count"] == 8 and info[yt2html.LIMIT_KEY] == 1
+    # the saved data had all (no limit): they still say so (review B13)
+    assert info["comment_count"] == 8 and info[yt2html.LIMIT_KEY] is None
+    info[yt2html.LIMIT_KEY] = 1000
+    yt2html.refresh_saved(info, {**fresh, yt2html.LIMIT_KEY: 2})
+    assert info[yt2html.LIMIT_KEY] == 1000                      # the wider one
+    yt2html.refresh_saved(info, {**fresh, yt2html.LIMIT_KEY: 2000})
+    assert info[yt2html.LIMIT_KEY] == 2000
+    yt2html.refresh_saved(info, {**fresh, yt2html.LIMIT_KEY: None})
+    assert info[yt2html.LIMIT_KEY] is None
+    old = {k: v for k, v in info.items() if k != yt2html.LIMIT_KEY}   # none saved: the fresh one
+    yt2html.refresh_saved(old, {**fresh, yt2html.LIMIT_KEY: 5})
+    assert old[yt2html.LIMIT_KEY] == 5
     fresh = {"comments": [comment("NEW")], "comment_count": None}  # Ctrl+C
     yt2html.refresh_saved(info, fresh)
     assert info["comment_count"] is None

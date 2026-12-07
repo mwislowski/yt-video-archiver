@@ -118,13 +118,18 @@ def test_output_folder_option(capsys, info_file, tmp_path):
     assert code == 0 and len(list(out_dir.glob("*.html"))) == 1
 
 
-def test_bilingual_without_saved_translation_saves_nothing(capsys, info_file, tmp_path):
+def test_a_version_not_in_the_data_is_left_out_with_a_note(capsys, info_file, tmp_path):
+    # never fetched and never noted (review B10/D3, variant b): the page is
+    # made without it, the original instead, and both places say so
     out_dir = tmp_path / "pages"
     code, out = run(capsys, "--page", "load", str(info_file), "-o", str(out_dir),
                     "--transcript", "dual:de")
-    assert code == 1
-    assert "no dual:de in the data (no transcript translation or subtitles of it)" in out
-    assert not list(out_dir.glob("*.html"))
+    assert code == 0
+    assert "Note: no dual:de in the saved data; the page is made without it." in out
+    html = next(out_dir.glob("*.html")).read_text("utf-8")
+    assert ("not available: dual:de (not in the saved data); the original shown instead"
+            in html)
+    assert '<section class="transcript original"' in html
 
 
 def test_no_transcript_without_the_option(capsys, info_file, tmp_path):
@@ -146,8 +151,9 @@ def test_bilingual_missing_at_download_is_a_note(capsys, info, tmp_path):
     out_dir.mkdir()
     saved = out_dir / "x.info.json"
     saved.write_text(json.dumps(info), encoding="utf-8")
-    code, _ = run(capsys, "--page", "load", str(saved), "-o", str(out_dir),
-                  "--transcript", "dual:de,dual:pl")
+    code, out = run(capsys, "--page", "load", str(saved), "-o", str(out_dir),
+                    "--transcript", "dual:de,dual:pl")
+    assert "in the saved data" not in out   # its note says why, no other word
     html = next(out_dir.glob("*.html")).read_text("utf-8")
     assert code == 0 and html.count('class="transcript bilingual"') == 1 and 'data-lang="de"' not in html
     assert ("; 1 version: dual with Polish (auto-translated); not available: dual:de "

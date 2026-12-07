@@ -1696,9 +1696,15 @@ def resolve_versions(spec: list, transcript: dict | None
         code, _ = split_code(language)
         own = code is None or (original and base_language(code) == base_language(original))
         shown = "timed" if version == "dual" and own else version
+        kind = split_code(language)[1]
         if shown != version:
             notes.append(f"{version_text(version, language)}: the original is {name}; "
                          f"shown as timed")
+        elif own and code and kind in TRACK_KINDS and kind != original_kind(transcript):
+            # the original's own captions of the other kind are not in the data
+            # (review B4): what is shown, named as for dual
+            notes.append(f"{version_text(version, language)}: the original is {name} "
+                         f"({original_kind(transcript)}); shown as {shown}")
         entry = (shown, None if own else version_source(transcript, version, language))
         if entry in versions:
             notes.append(f"{version_text(version, language)}: the same as "
@@ -1706,6 +1712,12 @@ def resolve_versions(spec: list, transcript: dict | None
             continue
         versions.append(entry)
     return versions, notes
+
+
+def original_kind(transcript: dict) -> str:
+    """The kind of the captions the transcript was made from, as TRACK_KINDS
+    name them."""
+    return "auto-generated" if transcript.get("kind") == "auto" else "author"
 
 
 def translations_of(transcript: dict) -> dict[str, dict]:
@@ -2878,6 +2890,19 @@ def render_license(license_info: dict) -> str:
             f'<h2>{esc(license_info.get("title") or "License")}</h2><p>{text}</p></section>')
 
 
+def page_versions(spec: list, transcript: dict) -> tuple[list[tuple[str, str | None]], bool]:
+    """The versions the page shows: those of resolve_versions() the data
+    have; when none of them is there but the transcript is, the original as
+    plain (review B5: a page without a transcript while the player and the
+    SRT files had it; the user, 07.12.2026). Returns (versions, whether the
+    original stands in for them)."""
+    resolved, _ = resolve_versions(spec, transcript)
+    versions = [(v, source) for v, source in resolved if available(transcript, source)]
+    if resolved and not versions and transcript.get("cues"):
+        return [("plain", None)], True
+    return versions, False
+
+
 def render_transcripts(transcript: dict, chapters: list[dict], video_id: str,
                        spec: list[tuple[str, str | None]]) -> list[str]:
     """One transcript section per version, in the order of the spec as this
@@ -2892,9 +2917,8 @@ def render_transcripts(transcript: dict, chapters: list[dict], video_id: str,
     When more than one plain or timed version is shown, the timed ones get
     "with timestamps" in their grey note.
     """
-    versions, _ = resolve_versions(spec, transcript)
+    versions, _ = page_versions(spec, transcript)
     tracks = transcript.get("tracks") or {}
-    versions = [(v, source) for v, source in versions if available(transcript, source)]
     several = sum(version != "dual" for version, _ in versions) > 1
     sections = []
     for version, language in versions:
@@ -2914,7 +2938,10 @@ def render_transcripts(transcript: dict, chapters: list[dict], video_id: str,
             sections.append(render_transcript(
                 translated_transcript(transcript, translation_entry(transcript, language)),
                 chapters, video_id, timed, note_suffix=suffix))
-    if versions and all(language is not None for _, language in versions):
+    # no version shows the original's text (a dual's first column does: the
+    # player takes it, review E3): it comes hidden, for the lines under the video
+    if versions and all(language is not None and version != "dual"
+                        for version, language in versions):
         sections.append(render_transcript(transcript, chapters, video_id, True, hidden=True))
     return sections
 
@@ -4459,23 +4486,26 @@ def about_transcript(info: dict, spec: list) -> str:
         return f'{esc(track.get("name") or track.get("language"))} ({kind})'
 
     resolved, notes = resolve_versions(spec, transcript)
+    shown, instead = page_versions(spec, transcript)
     versions = [version if language is None else
                 f"dual with {translated(language)}" if version == "dual" else
                 f"{version} in {own_subtitles(language)}" if language in tracks else
                 f"{version} in {translated(language)}"
-                for version, language in resolved if available(transcript, language)]
+                for version, language in shown]
     text = f"{esc(name)} ({features}); {plural(len(versions), 'version')}: {', '.join(versions)}"
     missing = transcript_gaps(info)
     absent = [(version, language) for version, language in resolved
               if not available(transcript, language)]
 
     def why(language):
-        entry = missing.get(language) or missing.get(split_code(language)[0])
-        return f" ({esc(gap_text(entry))})" if entry else ""
+        entry = why_missing(missing, language)
+        return f" ({esc(gap_text(entry)) if entry else 'not in the saved data'})"
 
     if absent:   # "not available: dual:fi (YouTube offers no translation …)"
         text += "; not available: " + ", ".join(f"{version}:{esc(language)}{why(language)}"
                                                 for version, language in absent)
+        if instead:
+            text += "; the original shown instead"
     if notes:
         text += "; " + "; ".join(esc(note) for note in notes)
     fixed = transcript.get("fixed") or {}
@@ -4487,6 +4517,14 @@ def about_transcript(info: dict, spec: list) -> str:
         files = [f"{code} ({kind})" for code, kind, _ in srt_tracks(info, spec)]
         text += "; SRT files next to the page: " + (esc(", ".join(files)) if files else "none")
     return text
+
+
+def why_missing(missing: dict, source: str) -> dict | None:
+    """The note (NOT_SAVED_KEY entry) on why a version's source is not saved.
+    A note of the language alone is its translation's: only a source without
+    a kind (or the translation) falls back to it (review D3)."""
+    code, kind = split_code(source)
+    return missing.get(source) or (missing.get(code) if kind in (None, "translated") else None)
 
 
 def format_date(iso: str) -> str:
@@ -6605,9 +6643,10 @@ def missing_for_update(info: dict, args: argparse.Namespace) -> tuple[bool, list
     saved = info.get(TRANSCRIPT_KEY) or {}
     own = set(own_of(saved))
     if getattr(args, "transcript_ovr", False):   # downloaded again, whatever is saved
-        # (own translations kept if they fit: keep_own_translations(); the
-        # original's language is left out once the transcript is known)
-        return True, source_keys(args.transcript, info, None, own)
+        # (one's own versions are dropped, drop_own_versions(): YouTube's are
+        # fetched for them; the original's language is left out once the
+        # transcript is known)
+        return True, source_keys(args.transcript, info, None)
     if TRANSCRIPT_KEY not in info:
         note = transcript_gap(info)
         if note and not note.get("again"):
@@ -6686,8 +6725,7 @@ def update_transcript(info: dict, args: argparse.Namespace, whole: bool,
                 set_gaps(info, gaps)
                 return []
             info[TRANSCRIPT_KEY] = transcript
-            keep_own_translations(transcript, own)
-            keep_fixed(transcript, fixed)
+            drop_own_versions(transcript, own, fixed, (saved or {}).get("language"))
             kept = keep_youtube_translations(transcript, saved or {}, split_keys(targets)[0], gaps)
             set_gaps(info, gaps)
             return (["transcript"] + [f"translation {language}"
@@ -6765,24 +6803,42 @@ def transcript_parts(transcript: dict) -> list[str]:
     return parts
 
 
-def keep_own_translations(transcript: dict, own: dict) -> None:
-    """--transcript ovr: the translations of one's own that still fit the
-    transcript downloaded again (the same lines at the same times) are kept;
-    the others are dropped, with a message (their SRT file can be fixed and
-    merged again)."""
-    for language, entry in own.items():
-        if base_language(language) == base_language(transcript.get("language")):
-            log(f"  Own translation into '{language}' dropped: the transcript is now in that "
-                f"language.")
-            continue
+def drop_own_versions(transcript: dict, own: dict, fixed: dict | None,
+                      language: str | None) -> None:
+    """--transcript ovr replaces what is saved with YouTube's: one's own
+    translations and corrections are dropped, even those that still fit (the
+    user, 07.12.2026: who gives ovr expects it; --json merge brings them
+    back, knowingly). One line says what was dropped and whether it fits the
+    new transcript, by --json merge's rule (check_own_cues())."""
+    def misfit(cues: list) -> str | None:
+        saved = transcript.get("cues") or []
+        if len(cues) != len(saved):
+            return f"{plural(len(cues), 'line')} in it, {len(saved)} now"
         try:
-            check_own_cues(entry.get("cues") or [], transcript)
-        except ValueError as problem:
-            log(f"  Own translation into '{language}' dropped: it no longer fits the "
-                f"transcript ({problem}); fix {entry.get('own', {}).get('file') or 'its file'} "
-                f"and merge it again.")
-            continue
-        set_own(transcript, language, entry)
+            check_own_cues(cues, transcript)
+        except ValueError:
+            return "its lines start at other times"
+        return None
+
+    fits, parts = [], []
+    for code, entry in own.items():
+        why = ("the transcript is now in that language"
+               if base_language(code) == base_language(transcript.get("language"))
+               else misfit(entry.get("cues") or []))
+        if why:
+            parts.append(f"{code} (does not fit: {why})")
+        else:
+            fits.append(code)
+    if fits:
+        parts.insert(0, ", ".join(fits) + (" (fit" if len(fits) > 1 else " (fits")
+                     + " the new transcript)")
+    if (fixed or {}).get("cues"):
+        why = misfit(fixed["cues"])
+        parts.append(f"{language or 'the'} corrections ("
+                     + (f"do not fit: {why})" if why else "fit)"))
+    if parts:
+        log("  Note: --transcript ovr: your own versions are dropped: " + ", ".join(parts)
+            + "; --json merge brings back the ones that fit.")
 
 
 # Each video's entry of UPDATES_KEY made in this run (a command): a second file
@@ -6912,9 +6968,17 @@ def refresh_saved(info: dict, fresh: dict) -> dict | None:
     info["comments"] = merged
     # None (Ctrl+C) as yt-dlp leaves it; else the number kept, as for a download
     info["comment_count"] = None if fresh.get("comment_count") is None else len(merged)
-    info[LIMIT_KEY] = fresh.get(LIMIT_KEY)
+    # the wider limit stays: a smaller one adds the newest and keeps the rest,
+    # which the page then narrows (narrow_saved_comments(); review B13, the
+    # user, 07.12.2026: the data said "limited to 2" with hundreds)
+    info[LIMIT_KEY] = wider_limit(info.get(LIMIT_KEY, fresh.get(LIMIT_KEY)), fresh.get(LIMIT_KEY))
     note_comments(info)   # the rest came, or Ctrl+C again
     return stats
+
+
+def wider_limit(a: int | None, b: int | None) -> int | None:
+    """The wider of two comment limits; None is no limit."""
+    return None if a is None or b is None else max(a, b)
 
 
 def merge_video_record(previous: dict, result: dict, image_new: bool) -> dict:
@@ -7046,21 +7110,6 @@ def merge_fixed(path: Path, info: dict, data_path: Path, transcript: dict, langu
     log(f"  The page is unchanged; to show it: yt2html \"{data_path.name}\"{folder} --page load "
         f"--transcript")
     return data_path
-
-
-def keep_fixed(transcript: dict, fixed: dict | None) -> None:
-    """--transcript ovr: one's own corrections stay when they still fit the
-    transcript downloaded again (its lines at its times), else they are
-    dropped with a message."""
-    if not (fixed or {}).get("cues"):
-        return
-    try:
-        check_own_cues(fixed["cues"], transcript)
-    except ValueError as problem:
-        log(f"  Own corrections of the transcript dropped: they no longer fit it ({problem}); "
-            f"fix {fixed.get('file') or 'their file'} and merge it again.")
-        return
-    transcript["fixed"] = fixed
 
 
 def merge_own_translation(source: str, args: argparse.Namespace,
@@ -7243,10 +7292,11 @@ def archive(source: str, args: argparse.Namespace, playlist: dict | None = None,
     for version, source in (resolve_versions(args.transcript, saved)[0]
                             if args.load_page and saved else []):
         code, _ = split_code(source)
-        if not available(saved, source) and source not in missing and code not in missing:
-            raise TranscriptError(f"no {version_text(version, source)} in the data (no "
-                                  f"transcript translation or subtitles of it); nothing was "
-                                  f"saved.")
+        # not there and never noted: the page is made without it, and says so
+        # (review B10/D3, the user's decision of 07.12.2026)
+        if not available(saved, source) and not why_missing(missing, source):
+            log(f"  Note: no {version_text(version, source)} in the saved data; "
+                f"the page is made without it.")
 
     # An existing page (possibly renamed by the user) keeps its name when it
     # is made again; otherwise the name follows yt-dlp's video file name.

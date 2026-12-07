@@ -16,8 +16,18 @@ All notable changes to this project. Versions before 1.0: the third number for f
 - **One command is one run for a video:** `--json merge` with several files of one video records them in one run (before, one run each, at the same minute).
 - **The guides group the `--page` parameters:** `ovr` and `load` say how the run makes the page, the others what the page holds. *About this copy* in the full guide says that the *Command* row leaves out the versions showing a translation of your own.
 
+### Changed
+
+- **`--transcript ovr` replaces your own translations and corrections too.** It downloads the transcript again from YouTube, so your own versions are dropped even when they still fit, and YouTube's are fetched for the versions asked for (before, `dual:pl,ovr` dropped a Polish translation of yours that no longer fitted and fetched nothing in its place). One line names them and says which fit the new transcript; `--json merge` brings them back.
+- **`--page load` with a version the data lack and never noted no longer fails the video:** the page is made without it, with `Note: no dual:de in the saved data; the page is made without it.`, and the *Transcript* row says `not available: dual:de (not in the saved data)`, as for a version noted only under its language (`plain:pl.author` with the Polish translation refused), which showed no reason or the translation's.
+- **A page whose only versions are not available shows the original** as `plain`, with its usual note, and the *Transcript* row adds `the original shown instead` (before, the page had no transcript, though its SRT file and the player's subtitles had one).
+- **A page with `dual` no longer holds a hidden copy of the original:** the player takes the original from the dual's first column, so the page is smaller.
+
 ### Fixed
 
+- **`timed:en.auto-generated` of a video whose transcript is the author's captions** shows those with a note (`the original is English (author); shown as timed`), as `dual:en` of it does; it showed them without a word.
+- **The *Transcript* row no longer gives a translation's reason for subtitles of their own:** `plain:pl.author` missing, with the Polish translation refused, said `YouTube refused …`.
+- **`--json refresh --page comments:N` keeps the wider comment limit in the saved data:** a smaller N adds the newest comments and keeps the rest, and the page shows N of them, but the data said `limited to N` with hundreds.
 - **Videos no longer fail on odd texts and images from YouTube:** an image address without its scheme (`//yt3.ggpht.com/…`) is downloaded with `https:` (one that cannot be opened is a missing image, not a failed video), and half of a surrogate pair in a text becomes `�` in the page, the data and the SRT files.
 - **`--json show` and `--page load` on a `.json` file that holds `null` or a list** say it is no saved data of yt2html (`FAILED: …`) instead of a traceback.
 - **Links in texts:** an address ends at `”`, `»`, `」` and the full-width full stop and comma (they were taken into it), `@...` is no longer a link to a channel, and links of the AI summary and *People mentioned* that YouTube gives as `/t/terms` or `//…` are full addresses (they opened a file on the computer).

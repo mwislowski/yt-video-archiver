@@ -155,7 +155,7 @@ The data a page is made from can be saved next to it as `Title [id].info.json`. 
 | `merge` | a translation or corrections of your own (an SRT file) merged into them; no page | no |
 | `show` | shown: what they hold and what they lack; nothing changes (`show:brief`: one line per video) | no |
 
-What you save is not lost by accident: a refresh keeps comments YouTube no longer shows, earlier titles, descriptions and chapters, and your own translations. Only `--page ovr --json add` starts again from YouTube, and the console names what it replaces.
+What you save is not lost by accident: a refresh keeps comments YouTube no longer shows, earlier titles, descriptions and chapters, and your own translations (only `--transcript ovr` replaces them with YouTube's, and says so). Only `--page ovr --json add` starts again from YouTube, and the console names what it replaces.
 
 **A translation of your own**, when YouTube refuses its own:
 
