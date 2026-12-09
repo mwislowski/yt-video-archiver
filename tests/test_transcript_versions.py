@@ -379,16 +379,41 @@ def test_olang_parsing(capsys):
     assert yt2html.parse_args(["URL", "--olang", "PT-br"]).olang == "pt-BR"
     for argv, message in (
             (["--olang", "jp"], "'jp' is not a language code"),
-            (["--olang", "en", "--transcript", "dual:en-GB"],
-             "dual:en-GB is the original itself (--olang en): nothing to put beside it; use timed"),
-            (["--olang", "en", "--transcript", "plain,plain:en"],
-             "plain and plain:en are the same transcript (--olang en); give one of them"),
             (["--olang", "en", "--page", "load"],
              "--olang chooses what is downloaded, so it cannot be used with --page load"),
             (["--olang", "en", "--json", "merge"], "cannot be used with --json merge")):
         with pytest.raises(SystemExit):
             yt2html.parse_args(["URL", *argv])
         assert message in capsys.readouterr().err, argv
+
+
+
+def test_olang_contradictions_are_notes_as_without_it(capsys, saved, youtube):
+    """A version that --olang makes the original itself is a note from the
+    data, as without --olang, not an error (the user, 08.12.2026: the same
+    contradiction, treated the same)."""
+    for argv in (["--transcript", "dual:en-GB"], ["--transcript", "plain,plain:en"]):
+        assert yt2html.parse_args(["URL", "--olang", "en", *argv]).olang == "en"
+    assert yt2html.main(["TESTVIDEO01", "-o", str(saved.parent), "--json", "add",
+                         "--olang", "en", "--transcript", "plain,plain:en,dual:en-GB"]) == 0
+    out = capsys.readouterr().out
+    assert "  Transcript: plain:en: the same as plain; shown once." in out
+    assert "  Transcript: dual:en-GB: the original is English; shown as timed." in out
+
+
+def test_olang_dual_into_it_is_a_translation_while_the_saved_transcript_is_another(
+        capsys, saved, youtube):
+    """--olang pl without ovr keeps the English transcript, so dual:pl is
+    YouTube's translation into Polish, asked for as one (before: refused as
+    the original before anything was read)."""
+    assert yt2html.main(["TESTVIDEO01", "-o", str(saved.parent), "--json", "add",
+                         "--olang", "pl", "--transcript", "plain,dual:pl"]) == 0
+    out = capsys.readouterr().out
+    assert "the saved transcript is in 'en', not in 'pl' (--olang)" in out
+    assert "No translation into pl: " in out       # asked for (the fake has no English now)
+    assert "shown as timed" not in out
+    gap = json.loads(saved.read_text("utf-8"))[yt2html.NOT_SAVED_KEY]["transcript pl"]
+    assert gap["date"] != "2026-11-05"              # the fixture's refusal, asked again
 
 
 def dubbed():

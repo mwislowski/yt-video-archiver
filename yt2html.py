@@ -8737,14 +8737,10 @@ def parse_args(argv=None) -> argparse.Namespace:
         parser.error(f"--olang chooses what is downloaded, so it cannot be used with "
                      f"{offline}; use --json add --transcript ovr to download the "
                      f"transcript again in that language")
-    for version, language in args.transcript if args.olang else []:
-        if language and base_language(split_code(language)[0]) == base_language(args.olang):
-            if version == "dual":
-                parser.error(f"dual:{language} is the original itself (--olang {args.olang}): "
-                             f"nothing to put beside it; use timed")
-            if (version, None) in args.transcript:
-                parser.error(f"{version} and {version}:{language} are the same transcript "
-                             f"(--olang {args.olang}); give one of them")
+    # A version that --olang makes the original itself (dual:pl, plain beside
+    # plain:pl with --olang pl) is a note from the data, as without --olang
+    # (resolve_versions(); the user, 08.12.2026): the saved transcript may
+    # still be in another language, where dual:pl is a translation.
     if args.video_formats:
         used = [name for name, on in (
             ("--page", args.page is not None), ("--index", args.index is not None),

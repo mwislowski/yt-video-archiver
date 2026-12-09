@@ -4,6 +4,10 @@ All notable changes to this project. Versions before 1.0: the third number for f
 
 ## [Unreleased]
 
+### Changed
+
+- **`--olang` no longer refuses a version in the language it sets:** `dual:pl` or `plain,plain:pl` with `--olang pl` were errors before anything was read; now, as without `--olang`, the page shows `dual:pl` as `timed` and the same version once, with the usual note (`Transcript: dual:pl: the original is Polish; shown as timed.`). With saved data whose transcript is still in another language (until `--transcript ovr`), `dual:pl` is its translation into Polish, which the error refused.
+
 ## [0.15.4] - 2026-12-07
 
 ### Removed
