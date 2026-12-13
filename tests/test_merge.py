@@ -97,7 +97,7 @@ def test_the_page_then_from_the_data(capsys, tmp_path, saved):
     html = page(tmp_path)
     assert "German, own translation" in html and "auto-translated" not in html
     assert "<span class=\"text\">Zeilen</span>" in html
-    assert row(html, "Transcript").endswith("2 versions: plain, dual with German "
+    assert row(html, "Transcript").endswith("2 versions: plain, dual of the original and German "
                                             "(own translation)")
     assert row(html, "Page built").startswith(TODAY.strftime(yt2html.DATE_FORMAT))
     # the command makes the rest of the copy: the translation is not YouTube's
@@ -257,8 +257,8 @@ def test_own_translations_under_the_languages_table(info):
     assert lines[-1] == ('own translations: <span class="chosen">de</span> (added 22.11.2026), '
                          '<span class="chosen">fr</span> (added 25.11.2026)')
     assert row(html, "Transcript").endswith(
-        "4 versions: plain, dual with FR (own translation), dual with Polish "
-        "(auto-translated), dual with DE (own translation)")
+        "4 versions: plain, dual of the original and FR (own translation), dual of the original and Polish "
+        "(auto-translated), dual of the original and DE (own translation)")
     assert html.count(", own translation</span>") == 2 and "Polish, auto-translated" in html
     # only YouTube's translation in the command
     assert '<code class="command">yt2html TESTVIDEO01 --page comments:all,cards:no --transcript plain,dual:pl</code>' in html
@@ -274,7 +274,7 @@ def test_only_an_own_translation_shown(info):
     own_info(info, de="2026-11-22")
     html = yt2html.render_page(info, None, {}, dt.date(2026, 11, 5),
                                transcript_spec=[("dual", "de")])
-    assert row(html, "Transcript").endswith("1 version: dual with DE (own translation)")
+    assert row(html, "Transcript").endswith("1 version: dual of the original and DE (own translation)")
     # the command does not claim a version the page does not have
     assert '<code class="command">yt2html TESTVIDEO01 --page comments:all,cards:no</code>' in html
 
@@ -298,7 +298,7 @@ def test_own_beside_youtube_s_translation(capsys, tmp_path, saved):
     html = page(tmp_path)
     # without a kind: one's own first; by name: YouTube's
     assert row(html, "Transcript").endswith(
-        "3 versions: dual with Polish (own translation), dual with Polish (auto-translated), "
+        "3 versions: dual of the original and Polish (own translation), dual of the original and Polish (auto-translated), "
         "plain in Polish (own translation)")
     assert len(re.findall(r'data-columns="[^"]*\bpl\b', html)) == 3 and "Raz" in html
 
@@ -332,7 +332,7 @@ def test_corrections_of_the_transcript(capsys, tmp_path, saved):
     assert "Hello and welcome!" in html and "English, auto-generated, with own corrections" in html
     assert '<span class="text">Lines</span><span class="text">pl: lines</span>' in html
     assert row(html, "Transcript").endswith(
-        f"2 versions: plain, dual with Polish (auto-translated); the original with own "
+        f"2 versions: plain, dual of the original (with own corrections) and Polish (auto-translated); the original with own "
         f"corrections ({srt.name}, {TODAY.strftime(yt2html.DATE_FORMAT)}); SRT files next to "
         f"the page: en (auto-generated), pl (translated)")
     # the SRT file of the original: YouTube's text

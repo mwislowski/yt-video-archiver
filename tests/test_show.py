@@ -103,8 +103,8 @@ def test_the_block(capsys, tmp_path, info):
         "(--video 720p,audio:es)",
         "              extra audio es      saved: dubbed",
         f"  Transcript: corrections: Title [{ID}].en.fixed.srt (25.11.2026)",
-        "              possible: plain, timed, dual:de, dual:pl, dual:pl.translated, "
-        "plain:es.auto-generated",
+        "              possible: plain, timed, timed:en.fixed, timed:en.auto-generated, dual:de, "
+        "dual:pl, dual:pl.translated, plain:es.auto-generated",
         f"  Next to it: page, mp4 (described), 3 SRTs: Title [{ID}] old.srt, "
         "en (auto-generated), pl (own)",
         f"              missing: Title [{ID}].es.dubbed.m4a",

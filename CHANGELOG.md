@@ -6,11 +6,17 @@ All notable changes to this project. Versions before 1.0: the third number for f
 
 ### Added
 
+- **Any two versions side by side:** `--transcript dual:LEFT+RIGHT`, e.g. `dual:de+pl` (two translations), `dual:pl.own+pl.translated` (your own beside YouTube's), `dual:en.auto-generated+en.fixed` (YouTube's text beside your corrections), `dual:de.author+pl`. Whether they fit is told by the data: the same lines at the same moments, else the left one as `timed`, with a note; one side missing, the other as `timed`; both the same, `timed`. `dual:CODE` is the original beside CODE. Swapped sides are another card.
+- **`.fixed`** names the original with your own corrections; the original's own kind (`timed:en.auto-generated`) now names YouTube's text when the data have corrections, so the page can show it beside them or instead.
 - **Videos made together by several channels** (YouTube's *Collaborations*): each channel is shown under the video as one alone, with its avatar, name, badge and subscribers, side by side; saved data keep them in `yt2html_collaborators`. Copies saved before get them at their next `--json refresh`.
 - **The channel's avatar at full size:** the page keeps it also at the size it was uploaded (e.g. 1254×1254), and a click on the avatar under the video opens it in a new tab; it is shown small as before. A page made again takes it from the old page; pages made before get it at their next rebuild (one image more to download).
 
 ### Changed
 
+- **A version that is not there no longer brings the original in its place:** when none of the versions asked for is in the data, the page has no transcript (before: the original as `plain`, `the original shown instead`); `dual:pl` whose translation YouTube refused shows the original as `timed`, with a note, since `dual:pl` is the original beside Polish.
+- **The *Transcript* row names every dual the same way:** `dual of the original and Polish (own translation)` (before: `dual with Polish (own translation)`), `dual of German (auto-translated) and Polish (own translation)`.
+- **`dual:pl.author` is no longer an error:** a side may be any version; whether its lines fit the original's is told by the data.
+- **`--transcript` errors only for what the words show;** everything that depends on the data is a note.
 - **`--olang` no longer refuses a version in the language it sets:** `dual:pl` or `plain,plain:pl` with `--olang pl` were errors before anything was read; now, as without `--olang`, the page shows `dual:pl` as `timed` and the same version once, with the usual note (`Transcript: dual:pl: the original is Polish; shown as timed.`). With saved data whose transcript is still in another language (until `--transcript ovr`), `dual:pl` is its translation into Polish, which the error refused.
 - **The page says what each column of a transcript holds** (`data-columns`, in place of `data-lang` and `data-own`), and the player takes the lines under the video and the language buttons from it; nothing changes on the page as it is (a step before pairs in `dual`). Pages made before keep working as they are.
 - **`--json show` folds the runs in `Data`** as the *Downloaded* row of the page does (`updated or refreshed 15× (29.11–08.12.2026), last 08.12.2026 01:05`), instead of a line for each run; `--json show:full` still lists each run, now with its time (`updated 29.11.2026 19:42 (own translation pl)`).

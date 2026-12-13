@@ -38,12 +38,12 @@ def row(html, name):
     # the same version twice, as it turns out now: once
     ([("plain", None), ("plain", "en")], [("plain", None)],
      ["plain:en: the same as plain; shown once"]),
-    ([("timed", None), ("dual", "en-US"), ("dual", "pl")], [("timed", None), ("dual", "pl")],
+    ([("timed", None), ("dual", "en-US"), ("dual", "pl")], [("timed", None), ("dual", (None, "pl"))],
      ["dual:en-US: the original is English; shown as timed",
       "dual:en-US: the same as timed; shown once"]),
 ])
 def test_resolve_versions(info, spec, versions, notes):
-    assert yt2html.resolve_versions(spec, info[yt2html.TRANSCRIPT_KEY]) == (versions, notes)
+    assert yt2html.resolve_versions(spec, info[yt2html.TRANSCRIPT_KEY]) == (versions, notes, [])
 
 
 def test_the_languages_to_ask_for():
@@ -97,7 +97,7 @@ def test_dual_into_the_original_and_the_row(info):
     assert [c for c, _ in sections(html)] == ["transcript with-timestamps original",
                                               "transcript bilingual"]
     assert row(html, "Transcript") == (
-        "English (original language, auto-generated); 2 versions: timed, dual with Polish "
+        "English (original language, auto-generated); 2 versions: timed, dual of the original and Polish "
         "(auto-translated); not available: timed:fi (not in the saved data); dual:en: the original is English; "
         "shown as timed")
 
@@ -169,10 +169,12 @@ def test_own_versions_need_saved_data(capsys, spec, message):
 
 def test_an_own_version_the_data_lack_is_not_available(info):
     """Not an error of the video (before: KeyError, the video FAILED): the
-    page is made, its Transcript row says what is not there."""
+    page is made, its Transcript row says what is not there; dual:pl.own is
+    the original beside it, so the original stays as timed (the user, 09.12.2026)."""
     html = render(info, [("plain", None), ("dual", "pl.own")])
     assert "not available: dual:pl.own" in row(html, "Transcript")
-    assert sections(html) == [("transcript original", ' data-columns="original"')]
+    assert sections(html) == [("transcript original", ' data-columns="original"'),
+                              ("transcript with-timestamps original", ' data-columns="original"')]
 
 
 def test_page_ovr_with_an_own_version_makes_the_page(capsys, saved, youtube, monkeypatch, info):
@@ -411,7 +413,7 @@ def test_olang_dual_into_it_is_a_translation_while_the_saved_transcript_is_anoth
     out = capsys.readouterr().out
     assert "the saved transcript is in 'en', not in 'pl' (--olang)" in out
     assert "No translation into pl: " in out       # asked for (the fake has no English now)
-    assert "shown as timed" not in out
+    assert "the original is" not in out             # pl is not the original here
     gap = json.loads(saved.read_text("utf-8"))[yt2html.NOT_SAVED_KEY]["transcript pl"]
     assert gap["date"] != "2026-11-05"              # the fixture's refusal, asked again
 
@@ -505,7 +507,8 @@ def test_srt_is_a_parameter_not_a_version():
     assert yt2html.transcript_spec("timed:pl,SRT") == [("timed", "pl"), ("srt", None)]
     args = yt2html.parse_args(["URL", "--transcript", "dual:pl,srt"])
     assert args.transcript_srt and ("srt", None) in args.transcript
-    assert yt2html.resolve_versions(args.transcript, {"language": "en"})[0] == [("dual", "pl")]
+    assert yt2html.resolve_versions(args.transcript, {"language": "en", "translations": {
+        "pl": {"cues": []}}})[0] == [("dual", (None, "pl"))]
 
 
 def test_cues_srt():
@@ -628,6 +631,7 @@ def with_polish(author=True, auto=False):
     ("timed:PT-br.Auto-Generated", [("timed", "pt-BR.auto-generated")]),
     ("plain:pl.translated,plain:pl.own", [("plain", "pl.translated"), ("plain", "pl.own")]),
     ("dual:pl.own", [("dual", "pl.own")]),
+    ("dual:pl.author", [("dual", "pl.author")]),      # whether its lines fit: the data
 ])
 def test_kinds_in_the_spec(value, expected):
     assert yt2html.transcript_spec(value) == expected
@@ -635,9 +639,7 @@ def test_kinds_in_the_spec(value, expected):
 
 @pytest.mark.parametrize("value, message", [
     ("plain:pl.dubbed", "'plain:pl.dubbed': the kind after the code is one of author, "
-                        "auto-generated, translated, own, e.g. plain:pl.author"),
-    ("dual:pl.author", "'dual:pl.author': dual puts the translation of the same lines beside the "
-                       "original, so only dual:pl, dual:pl.translated or dual:pl.own"),
+                        "auto-generated, translated, own, fixed, e.g. plain:pl.author"),
     ("timed:jp.author", "'timed:jp.author': 'jp' is not a language code"),
     ("plain:pl.author,plain:PL.author", "'plain:pl.author' is given more than once"),
 ])
@@ -756,8 +758,8 @@ def test_subtitles_of_their_own_on_the_page(info):
         "3 versions: plain, timed in Polish (by the author), timed in Polish (auto-translated)")
     # the same source twice: once (without a kind YouTube's translation comes
     # before the author's subtitles)
-    versions, notes = yt2html.resolve_versions([("timed", "pl"), ("timed", "pl.translated")],
-                                               transcript)
+    versions, notes, _ = yt2html.resolve_versions([("timed", "pl"), ("timed", "pl.translated")],
+                                                  transcript)
     assert versions == [("timed", "pl")]
     assert notes == ["timed:pl.translated: the same as timed:pl; shown once"]
     translation = transcript["translations"].pop("pl")
@@ -766,10 +768,12 @@ def test_subtitles_of_their_own_on_the_page(info):
     # what the data have not: named with its reason
     info[yt2html.NOT_SAVED_KEY] = {"transcript pl.auto-generated": {"reason": "YouTube has none",
                                                                     "again": False}}
-    # the only version not there: the original instead (review B5)
-    assert row(render(info, [("plain", "pl.auto-generated")]), "Transcript").endswith(
-        "1 version: plain; not available: plain:pl.auto-generated (YouTube has none); the "
-        "original shown instead")
+    # the only version not there: no transcript on the page (review B5's original
+    # instead is gone, the user, 09.12.2026)
+    html = render(info, [("plain", "pl.auto-generated")])
+    assert row(html, "Transcript").endswith(
+        "no versions shown; not available: plain:pl.auto-generated (YouTube has none)")
+    assert sections(html) == []
     # their SRT file under their kind
     assert yt2html.srt_tracks(info, [("timed", "pl.author")])[0][:2] == ("pl", "author")
 
@@ -1299,7 +1303,7 @@ def test_the_original_of_the_other_kind_is_named(info):
     shown is the author's, named as for dual (review B4)."""
     transcript = info[yt2html.TRANSCRIPT_KEY]
     transcript["kind"] = "manual"
-    versions, notes = yt2html.resolve_versions([("timed", "en.auto-generated")], transcript)
+    versions, notes, _ = yt2html.resolve_versions([("timed", "en.auto-generated")], transcript)
     assert versions == [("timed", None)]
     assert notes == [f"timed:en.auto-generated: the original is {transcript['name']} (author); "
                      "shown as timed"]
@@ -1310,22 +1314,23 @@ def test_the_original_of_the_other_kind_is_named(info):
         f"plain:en.author: the original is {transcript['name']} (auto-generated); shown as plain"]
 
 
-def test_the_only_version_not_there_brings_the_original(info):
-    """dual:pl refused, nothing else asked: the original as plain, its usual
-    note, the Transcript row saying why (review B5; the user, 07.12.2026)."""
+def test_a_dual_without_its_translation_is_the_original_as_timed(info):
+    """dual:pl refused: dual:pl is the original beside pl, so the original
+    stays as timed, with a note, and the Transcript row says why (the
+    user, 09.12.2026: case 4; review B5's "the original shown instead" is
+    gone); with timed asked too, once."""
     transcript = info[yt2html.TRANSCRIPT_KEY]
     transcript.get("translations", {}).pop("pl", None)
     info[yt2html.NOT_SAVED_KEY] = {"transcript pl": {"reason": "YouTube refused it", "again": False}}
     html = render(info, [("dual", "pl")])
-    assert sections(html) == [("transcript original", ' data-columns="original"')]
+    assert sections(html) == [("transcript with-timestamps original", ' data-columns="original"')]
     assert row(html, "Transcript").endswith(
-        "1 version: plain; not available: dual:pl (YouTube refused it); the original shown instead")
-    plain = render(info, [("plain", None)])
-    note = re.search(r'<section class="transcript original" data-columns="original">.*?</p>', plain, re.S).group(0)
-    assert note in html                                           # the usual note
-    # another version there: nothing instead
+        "1 version: timed; not available: dual:pl (YouTube refused it); dual:pl: pl not "
+        "available; shown as timed")
     assert sections(render(info, [("dual", "pl"), ("timed", None)])) == [
         ("transcript with-timestamps original", ' data-columns="original"')]
+    # a plain or timed version not there: nothing, not even the original
+    assert sections(render(info, [("timed", "pl")])) == []
 
 
 def test_a_dual_needs_no_hidden_copy(info):
@@ -1347,11 +1352,10 @@ def test_a_note_of_the_translation_is_not_one_of_subtitles(info):
                                                   "Transcript")
 
 
-def test_page_versions_edges(info):
+def test_resolve_versions_edges(info):
     transcript = info[yt2html.TRANSCRIPT_KEY]
-    assert yt2html.page_versions([("srt", None)], transcript) == ([], False)   # nothing asked
-    assert yt2html.page_versions([("dual", "fi")], {"language": "en"}) == ([], False)  # no text
-    assert yt2html.page_versions([("dual", "fi")], transcript) == ([("plain", None)], True)
+    assert yt2html.resolve_versions([("srt", None)], transcript) == ([], [], [])   # nothing asked
+    assert yt2html.resolve_versions([("dual", "fi")], transcript)[0] == [("timed", None)]
 
 
 def test_ovr_names_an_own_translation_into_the_new_language(capsys, info):
@@ -1437,5 +1441,172 @@ def test_the_columns_say_what_feeds_the_lines_and_the_buttons(info, chromium, tm
             for button, shown in presses:
                 page.locator(".langs .lang").filter(has_text=re.compile("^" + button)).click()
                 assert page.inner_text(".now-playing .translation") == shown, (name, button)
+        finally:
+            page.close()
+
+
+# Any two versions side by side: dual:LEFT+RIGHT (the user, 08-09.12.2026;
+# step 5b, 13.12.2026) ------------------------------------------------------------
+
+def with_pairs(info, fixes=False):
+    """The fixture's transcript with German too (YouTube's), Polish of one's
+    own beside YouTube's, the author's German subtitles at other times and
+    the author's French at the same ones; with one's own corrections."""
+    transcript = info[yt2html.TRANSCRIPT_KEY]
+    cues = transcript["cues"]
+    transcript["translations"]["de"] = {"language": "de", "name": "German",
+                                        "cues": [{"start": c["start"], "text": "de: " + c["text"]}
+                                                 for c in cues]}
+    with_own(info)
+    transcript["tracks"] = {
+        "de.author": {"language": "de", "name": "German", "kind": "author",
+                      "cues": [{"start": 0.5, "text": "Hallo"}]},
+        "fr.author": {"language": "fr", "name": "French", "kind": "author",
+                      "cues": [{"start": c["start"], "text": "fr: " + c["text"]} for c in cues]}}
+    if fixes:
+        transcript["fixed"] = {"file": "Title [TESTVIDEO01].en.fixed.srt", "date": "2026-11-25",
+                               "cues": [{"start": c["start"], "text": "fixed: " + c["text"]}
+                                        for c in cues]}
+    return transcript
+
+
+@pytest.mark.parametrize("value, expected", [
+    ("dual:de+pl", [("dual", "de+pl")]),
+    ("dual:DE.author+pl.own", [("dual", "de.author+pl.own")]),
+    ("dual:pl+de,dual:de+pl", [("dual", "pl+de"), ("dual", "de+pl")]),   # swapped: two cards
+    ("timed:en.fixed,dual:en.auto-generated+en.fixed",
+     [("timed", "en.fixed"), ("dual", "en.auto-generated+en.fixed")]),
+])
+def test_pairs_in_the_spec(value, expected):
+    assert yt2html.transcript_spec(value) == expected
+
+
+@pytest.mark.parametrize("value, message", [
+    ("dual:+pl", "'dual:+pl': a version on each side of the +"),
+    ("dual:de+", "'dual:de+': a version on each side of the +"),
+    ("dual:de+pl+fr", "'dual:de+pl+fr': dual shows two versions, not 3"),
+    ("dual:pl+PL", "'dual:pl+pl': the same version on both sides; timed:pl shows it once"),
+    ("timed:de+pl", "'timed:de+pl': only dual shows two versions side by side"),
+    ("dual:de+pl,dual:DE+pl", "'dual:de+pl' is given more than once"),
+    ("dual:de+pl.dubbed", "the kind after the code is one of"),
+])
+def test_pair_errors_only_what_the_words_show(value, message):
+    import argparse
+    with pytest.raises(argparse.ArgumentTypeError, match=re.escape(message)):
+        yt2html.transcript_spec(value)
+
+
+def test_the_six_cases_of_a_pair(info):
+    transcript = with_pairs(info)
+    resolve = lambda *spec: yt2html.resolve_versions(list(spec), transcript)
+    # (1) both there, the same lines: dual; swapped columns are another card
+    assert resolve(("dual", "de+pl"), ("dual", "pl+de"))[0] == [
+        ("dual", ("de", "pl.own")), ("dual", ("pl.own", "de"))]
+    assert resolve(("dual", "pl.own+pl.translated"))[0] == [("dual", ("pl.own", "pl"))]
+    assert resolve(("dual", "fr.author+pl"))[0] == [("dual", ("fr.author", "pl.own"))]
+    # (2) lines at other times: the left as timed
+    assert resolve(("dual", "de.author+pl")) == (
+        [("timed", "de.author")], ["dual:de.author+pl: their lines do not match; shown as "
+                                   "timed:de.author"], [])
+    # (3) both the same source: timed
+    transcript["own"].clear()
+    assert resolve(("dual", "pl+pl.translated")) == (
+        [("timed", "pl")], ["dual:pl+pl.translated: both are pl; shown as timed:pl"], [])
+    # (4) one not there: the other as timed, and named as not available
+    assert resolve(("dual", "de+it")) == (
+        [("timed", "de")], ["dual:de+it: it not available; shown as timed:de"], [("dual:de+it", "it")])
+    # a side without a kind in dual: a translation only (not the author's French)
+    assert resolve(("dual", "fr+pl"))[1] == ["dual:fr+pl: fr not available; shown as timed:pl"]
+    # (5) neither: left out
+    assert resolve(("dual", "it+fi")) == ([], [], [("dual:it+fi", "it"), ("dual:it+fi", "fi")])
+    # (6) the same card as one before: once (dual:XX is the original beside XX)
+    assert resolve(("dual", "pl"), ("dual", "en+pl")) == (
+        [("dual", (None, "pl"))], ["dual:en+pl: the same as dual:en+pl; shown once"], [])
+    # the original on the right
+    assert resolve(("dual", "pl+en"))[0] == [("dual", ("pl", None))]
+
+
+def test_the_original_with_and_without_corrections(info):
+    transcript = with_pairs(info, fixes=True)
+    resolve = lambda *spec: yt2html.resolve_versions(list(spec), transcript)
+    # without a kind and .fixed: with them; its own kind: YouTube's text
+    assert resolve(("timed", None), ("timed", "en.fixed"))[0] == [("timed", None)]
+    assert resolve(("timed", "en.auto-generated"))[0] == [("timed", yt2html.ORIGINAL_YOUTUBE)]
+    assert resolve(("dual", "en.auto-generated+en.fixed"))[0] == [
+        ("dual", (yt2html.ORIGINAL_YOUTUBE, None))]
+    # without corrections: its own kind is the original as it is, .fixed not there
+    transcript.pop("fixed")
+    assert resolve(("timed", "en.auto-generated"), ("timed", None)) == (
+        [("timed", None)], ["timed: the same as timed; shown once"], [])
+    assert resolve(("timed", "en.fixed")) == ([], [], [("timed:en.fixed", yt2html.ORIGINAL_FIXED)])
+    html = render(info, [("plain", None), ("timed", "en.fixed")])
+    assert ("not available: timed:en.fixed (no own corrections in the saved data)"
+            in row(html, "Transcript"))
+
+
+def test_pairs_on_the_page(info):
+    transcript = with_pairs(info, fixes=True)
+    html = render(info, [("dual", "de+pl.translated"), ("dual", "en.auto-generated+en"),
+                         ("dual", "fr.author+pl")])
+    found = sections(html)
+    assert found == [("transcript bilingual", ' data-columns="de pl"'),
+                     ("transcript bilingual", ' data-columns="youtube original"'),
+                     ("transcript bilingual", ' data-columns="track pl+own"')]
+    assert ("German, auto-translated · Polish, auto-translated" in html
+            and "English, auto-generated · English, auto-generated, with own corrections" in html
+            and "French, by the author · Polish, own translation" in html)
+    assert row(html, "Transcript").startswith(
+        "English (original language, auto-generated); 3 versions: dual of German (auto-translated) "
+        "and Polish (auto-translated), dual of the original and the original (with own "
+        "corrections), dual of French (by the author) and Polish (own translation)")
+    first = transcript["cues"][0]["text"]
+    pair = html[html.index('data-columns="youtube original"'):]
+    assert pair.index(f">{first}<") < pair.index(f">fixed: {first}<")   # YouTube's left
+    # no card with the original (corrected): it comes hidden for the lines under the video
+    assert sections(render(info, [("dual", "de+pl")]))[-1] == (
+        "transcript with-timestamps original", ' hidden data-columns="original"')
+    assert len(sections(render(info, [("dual", "de+en")]))) == 1      # the original beside de
+    assert len(sections(render(info, [("timed", "en.auto-generated")]))) == 2   # YouTube's: hidden too
+
+
+def test_pairs_and_the_srt_files_the_command_and_what_is_asked_for(info):
+    transcript = with_pairs(info, fixes=True)
+    spec = [("dual", "de+pl.own"), ("dual", "pl+de"), ("dual", "en.auto-generated+fr.author"),
+            ("timed", "en.fixed")]        # (pl without a kind: one's own first)
+    # SRT: YouTube's of each column, never one's own or the corrections
+    assert [t[:2] for t in yt2html.srt_tracks(info, spec)] == [
+        ("de", "translated"), ("en", "auto-generated"), ("fr", "author")]
+    assert yt2html.source_keys([("timed", "de.fixed"), ("dual", "pl+en.fixed")], info, None) == ["pl"]
+    # Command (until step 5c): versions with one's own work left out, the others as written
+    html = render(info, spec)
+    assert re.search(r'<code class="command">(.*?)</code>', html).group(1).endswith(
+        "--transcript dual:en.auto-generated+fr.author")
+    # --json add asks for each side as dual would (one's own and corrections: nothing)
+    assert yt2html.source_keys([("dual", "de+pl.own"), ("dual", "it+fr.author")], info, "en") == [
+        "de", "it", "fr.author"]
+
+
+@pytest.mark.browser
+def test_pairs_made_by_the_program_in_the_player(info, chromium, tmp_path):
+    with_pairs(info, fixes=True)
+    first = info[yt2html.TRANSCRIPT_KEY]["cues"][0]["text"]
+    for spec, buttons in (([("dual", "de+pl.translated")], ["de", "pl"]),
+                          ([("dual", "en.auto-generated+en")], [])):
+        path = tmp_path / "Title [TESTVIDEO01].html"
+        path.write_text(render(info, spec), encoding="utf-8")
+        shutil.copy(SHORT, tmp_path / "Title [TESTVIDEO01].webm")
+        page = chromium.new_page()
+        try:
+            page.goto(path.as_uri())
+            page.click(".fact.play")
+            page.wait_for_function("document.querySelector('video').readyState >= 1")
+            page.evaluate("document.querySelector('video').pause()")
+            page.click("[data-do=subtitles]")
+            assert page.locator(".langs .lang").all_inner_texts() == buttons
+            # under the video the original with one's own corrections, never YouTube's text
+            assert page.inner_text(".now-playing .current") == f"fixed: {first}"
+            if buttons:
+                page.locator(".langs .lang").nth(0).click()
+                assert page.inner_text(".now-playing .translation") == f"de: {first}"
         finally:
             page.close()

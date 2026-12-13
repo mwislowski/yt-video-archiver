@@ -292,10 +292,10 @@ class TestSpec:
 
     @pytest.mark.parametrize("value, message", [
         # anything unknown, "none" too (without the option there is no transcript)
-        ("none", "'none' is not a parameter (use plain, timed, dual:CODE, srt or ovr, a "
+        ("none", "'none' is not a parameter (use plain, timed, dual:CODE, dual:CODE+CODE, srt or ovr, a "
                  "version with :CODE for a language)"),
         ("https://www.youtube.com/watch?v=x", "is not a parameter (use plain, timed, dual:CODE, "
-                                              "srt or ovr, a version with :CODE for a language); "
+                                              "dual:CODE+CODE, srt or ovr, a version with :CODE for a language); "
                                               "the video's address goes before --transcript"),
         ("dual:jp", "'dual:jp': 'jp' is not a language code (e.g. pl, en, pt-BR)"),
         ("plain:jp", "'plain:jp': 'jp' is not a language code"),

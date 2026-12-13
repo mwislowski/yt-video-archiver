@@ -1681,9 +1681,12 @@ def source_keys(spec: list, info: dict, original: str | None,
     (it comes first); one in the original's language (`original`, if known)
     is the original itself."""
     keys = []
+    # each side of a pair as a dual of its own (dual:de+pl asks for de and pl)
+    spec = [(version, side) for version, token in spec
+            for side in (token.split("+") if token else [token])]
     for version, token in spec:
         code, kind = split_code(token)
-        if not code or version in ("ovr", "srt") or kind == "own":
+        if not code or version in ("ovr", "srt") or kind in ("own", "fixed"):
             continue
         if original and base_language(code) == base_language(original):
             continue
@@ -1743,8 +1746,10 @@ def version_source(transcript: dict, version: str, token: str) -> str:
 
 def available(transcript: dict, source: str | None) -> bool:
     """Whether the data have a version's source (version_source())."""
-    if source is None:
+    if source is None or source == ORIGINAL_YOUTUBE:
         return True
+    if source == ORIGINAL_FIXED:
+        return False
     code, kind = split_code(source)
     if kind == "own":
         return code in own_of(transcript)
@@ -1759,39 +1764,133 @@ def translation_entry(transcript: dict, source: str) -> dict | None:
     return (own_of(transcript) if kind == "own" else translations_of(transcript)).get(code)
 
 
-def resolve_versions(spec: list, transcript: dict | None
-                     ) -> tuple[list[tuple[str, str | None]], list[str]]:
-    """The versions this video's page shows, and what changed on the way:
-    a code in the original's language (any region) is the original (None);
-    dual into it has nothing beside it, so it is timed; another language is
-    its source in the data (version_source()); the same version twice, as
-    it turns out now, is shown once. Returns (versions, notes)."""
-    transcript = transcript or {}
+# The original's sources besides None (the original as the page shows it,
+# with one's own corrections where the data have them): YouTube's text when
+# the data have corrections (the original's own kind named, timed:en.auto-
+# generated), and the corrections asked for (.fixed) when they have none
+ORIGINAL_YOUTUBE, ORIGINAL_FIXED = "=youtube", "=fixed"
+
+
+def has_fixes(transcript: dict) -> bool:
+    return bool((transcript.get("fixed") or {}).get("cues"))
+
+
+def column_source(transcript: dict, token: str | None, in_dual: bool) -> str | None:
+    """Where a version (or a column of dual) comes from in the data: None for
+    the original as the page shows it, ORIGINAL_YOUTUBE or ORIGINAL_FIXED,
+    else version_source() (in dual a translation only, unless a kind names
+    other subtitles). A code in the original's language (any region) is
+    the original (the user, 08.12.2026: without a kind with one's own
+    corrections, .fixed those explicitly, its own kind YouTube's text)."""
+    if token is None:
+        return None
     original = transcript.get("language")
-    name = transcript.get("name") or original
-    versions, notes = [], []
+    code, kind = split_code(token)
+    if original and base_language(code) == base_language(original):
+        if kind == "fixed":
+            return None if has_fixes(transcript) else ORIGINAL_FIXED
+        if kind == original_kind(transcript) and has_fixes(transcript):
+            return ORIGINAL_YOUTUBE
+        return None
+    return version_source(transcript, "dual" if in_dual else "timed", token)
+
+
+def source_token(transcript: dict, source: str | None) -> str | None:
+    """A source as --transcript names it ("en.auto-generated", "en.fixed")."""
+    language = transcript.get("language") or "und"
+    return {ORIGINAL_YOUTUBE: f"{language}.{original_kind(transcript)}",
+            ORIGINAL_FIXED: f"{language}.fixed"}.get(source, source)
+
+
+def shown_text(transcript: dict, entry: tuple) -> str:
+    """A version as resolved, in the words of --transcript."""
+    version, source = entry
+    if version == "dual":
+        language = transcript.get("language") or "und"
+        return f"dual:{'+'.join(source_token(transcript, s) or language for s in source)}"
+    return version_text(version, source_token(transcript, source))
+
+
+def entry_sources(entry: tuple) -> list[str | None]:
+    """The sources of a resolved version: both columns of dual."""
+    return list(entry[1]) if entry[0] == "dual" else [entry[1]]
+
+
+def source_starts(transcript: dict, source: str | None) -> list[int]:
+    """The moments (ms) the lines of a source start: subtitles of their own
+    have theirs, everything else the original's (translations are aligned
+    to its lines)."""
+    track = (transcript.get("tracks") or {}).get(source or "")
+    cues = track.get("cues") if track else transcript.get("cues")
+    return [round(float(cue.get("start") or 0) * 1000) for cue in cues or []]
+
+
+def resolve_versions(spec: list, transcript: dict | None
+                     ) -> tuple[list[tuple], list[str], list[tuple[str, str | None]]]:
+    """The versions this video's page shows, what changed on the way, and
+    what is not available. A code in the original's language is the
+    original (column_source()); dual is two columns, dual:XX the original
+    beside XX (the user, 09.12.2026), resolved as a pair: (1) both there and
+    their lines the same, dual; (2) lines that differ: the left as timed;
+    (3) both the same source: timed; (4) one not there: the other as timed;
+    (5) neither: left out (review B5's original instead is gone); (6) a
+    version that turns out the same as one before is shown once. A version
+    not there is left out too. Returns (versions: (version, source) or
+    ("dual", (left, right)); notes; absent: (the version as written, the
+    source not there))."""
+    transcript = transcript or {}
+    name = transcript.get("name") or transcript.get("language")
+    versions, notes, absent = [], [], []
     for version, language in spec:
         if version in ("ovr", "srt"):
             continue
-        code, _ = split_code(language)
-        own = code is None or (original and base_language(code) == base_language(original))
-        shown = "timed" if version == "dual" and own else version
-        kind = split_code(language)[1]
-        if shown != version:
-            notes.append(f"{version_text(version, language)}: the original is {name}; "
-                         f"shown as timed")
-        elif own and code and kind in TRACK_KINDS and kind != original_kind(transcript):
-            # the original's own captions of the other kind are not in the data
-            # (review B4): what is shown, named as for dual
-            notes.append(f"{version_text(version, language)}: the original is {name} "
-                         f"({original_kind(transcript)}); shown as {shown}")
-        entry = (shown, None if own else version_source(transcript, version, language))
+        written = version_text(version, language)
+        if version == "dual":
+            tokens = language.split("+") if "+" in language else [None, language]
+            sources = [column_source(transcript, token, True) for token in tokens]
+            there = [available(transcript, source) for source in sources]
+            for source, ok in zip(sources, there):
+                if not ok:
+                    absent.append((written, source))
+            if not any(there):
+                continue
+            if not all(there):
+                entry = ("timed", sources[there.index(True)])
+                lost = tokens[there.index(False)]
+                notes.append(f"{written}: {lost} not available; shown as "
+                             f"{shown_text(transcript, entry)}")
+            elif sources[0] == sources[1]:
+                entry = ("timed", sources[0])
+                notes.append(f"{written}: the original is {name}; shown as timed"
+                             if sources[0] is None and "+" not in language else
+                             f"{written}: both are {source_token(transcript, sources[0]) or name}; "
+                             f"shown as {shown_text(transcript, entry)}")
+            elif source_starts(transcript, sources[0]) != source_starts(transcript, sources[1]):
+                entry = ("timed", sources[0])
+                notes.append(f"{written}: their lines do not match; shown as "
+                             f"{shown_text(transcript, entry)}")
+            else:
+                entry = ("dual", tuple(sources))
+        else:
+            code, kind = split_code(language)
+            source = column_source(transcript, language, False)
+            original = transcript.get("language")
+            if (code and kind in TRACK_KINDS and original
+                    and base_language(code) == base_language(original)
+                    and kind != original_kind(transcript)):
+                # the original's own captions of the other kind are not in the data
+                # (review B4): what is shown, named as for dual
+                notes.append(f"{written}: the original is {name} "
+                             f"({original_kind(transcript)}); shown as {version}")
+            if not available(transcript, source):
+                absent.append((written, source))
+                continue
+            entry = (version, source)
         if entry in versions:
-            notes.append(f"{version_text(version, language)}: the same as "
-                         f"{version_text(*entry) if entry[1] else entry[0]}; shown once")
+            notes.append(f"{written}: the same as {shown_text(transcript, entry)}; shown once")
             continue
         versions.append(entry)
-    return versions, notes
+    return versions, notes, absent
 
 
 def original_kind(transcript: dict) -> str:
@@ -1823,7 +1922,8 @@ def own_shown(transcript: dict | None, spec: list | None) -> list[tuple[str, str
     version without one is "not available" on the page, not an error)."""
     transcript = transcript or {}
     own = own_of(transcript)
-    shown = [source for _, source in resolve_versions(spec or [], transcript)[0] if source]
+    shown = [source for entry in resolve_versions(spec or [], transcript)[0]
+             for source in entry_sources(entry) if source]
     return [(code, own[code]["own"].get("date") or "")
             for code, kind in map(split_code, dict.fromkeys(shown))
             if kind == "own" and code in own]
@@ -2986,59 +3086,50 @@ def render_license(license_info: dict) -> str:
             f'<h2>{esc(license_info.get("title") or "License")}</h2><p>{text}</p></section>')
 
 
-def page_versions(spec: list, transcript: dict) -> tuple[list[tuple[str, str | None]], bool]:
-    """The versions the page shows: those of resolve_versions() the data
-    have; when none of them is there but the transcript is, the original as
-    plain (review B5: a page without a transcript while the player and the
-    SRT files had it; the user, 07.12.2026). Returns (versions, whether the
-    original stands in for them)."""
-    resolved, _ = resolve_versions(spec, transcript)
-    versions = [(v, source) for v, source in resolved if available(transcript, source)]
-    if resolved and not versions and transcript.get("cues"):
-        return [("plain", None)], True
-    return versions, False
+def source_transcript(transcript: dict, source: str | None) -> dict:
+    """A source as a transcript of its own, for a section or a column: the
+    original as the page shows it (fixed_view()), YouTube's text of the
+    original, subtitles of their own, a translation (the original's lines)."""
+    if source is None:
+        return fixed_view(transcript)
+    if source == ORIGINAL_YOUTUBE:   # (not the lines under the video: "youtube")
+        return {**{key: value for key, value in transcript.items() if key != "fixed"},
+                "youtube": True}
+    tracks = transcript.get("tracks") or {}
+    if source in tracks:
+        return track_transcript(tracks[source])
+    return translated_transcript(fixed_view(transcript), translation_entry(transcript, source))
 
 
 def render_transcripts(transcript: dict, chapters: list[dict], video_id: str,
                        spec: list[tuple[str, str | None]]) -> list[str]:
     """One transcript section per version, in the order of the spec as this
-    video resolves it (resolve_versions()); a version in a language the data
-    have no translation into is left out (the Transcript row says why).
+    video resolves it (resolve_versions()); a version the data lack is left
+    out (the Transcript row says why).
 
-    The original's sections are marked "original" (the lines under the video
-    come from them); a page without one gets the original as a hidden
-    section for that, so they are always the original's. A translation's
-    sections carry its language (the buttons beside Subtitles); subtitles of
-    their own in another language (other lines, other times) carry neither.
-    When more than one plain or timed version is shown, the timed ones get
-    "with timestamps" in their grey note.
+    Each section says what its columns hold (column_tokens()): the
+    original's column feeds the lines under the video; a page where no
+    section shows the original (with one's own corrections) gets it as a
+    hidden section for that (the user, 09.12.2026: only as the carrier, and
+    none when the page shows no transcript). A translation's columns give
+    the buttons beside Subtitles. When more than one plain or timed version
+    is shown, the timed ones get "with timestamps" in their grey note.
     """
-    versions, _ = page_versions(spec, transcript)
-    tracks = transcript.get("tracks") or {}
+    versions = resolve_versions(spec, transcript)[0]
     several = sum(version != "dual" for version, _ in versions) > 1
     sections = []
-    for version, language in versions:
+    for version, source in versions:
         if version == "dual":
-            sections.append(render_bilingual_transcript(
-                transcript, translation_entry(transcript, language), chapters, video_id))
+            left, right = (source_transcript(transcript, s) for s in source)
+            sections.append(render_dual_transcript(left, right, chapters, video_id))
             continue
         timed = version == "timed"
         suffix = "with timestamps" if timed and several else ""
-        if language is None:
-            sections.append(render_transcript(transcript, chapters, video_id, timed,
-                                              note_suffix=suffix))
-        elif language in tracks:
-            sections.append(render_transcript(track_transcript(tracks[language]), chapters,
-                                              video_id, timed, note_suffix=suffix))
-        else:
-            sections.append(render_transcript(
-                translated_transcript(transcript, translation_entry(transcript, language)),
-                chapters, video_id, timed, note_suffix=suffix))
-    # no version shows the original's text (a dual's first column does: the
-    # player takes it, review E3): it comes hidden, for the lines under the video
-    if versions and all(language is not None and version != "dual"
-                        for version, language in versions):
-        sections.append(render_transcript(transcript, chapters, video_id, True, hidden=True))
+        sections.append(render_transcript(source_transcript(transcript, source), chapters,
+                                          video_id, timed, note_suffix=suffix))
+    if versions and None not in (s for entry in versions for s in entry_sources(entry)):
+        sections.append(render_transcript(fixed_view(transcript), chapters, video_id, True,
+                                          hidden=True))
     return sections
 
 
@@ -3165,34 +3256,40 @@ def column_tokens(versions: list[dict]) -> str:
     def token(version: dict) -> str:
         if version.get("translation"):
             return (version.get("language") or "") + ("+own" if version.get("own") else "")
-        return "track" if version.get("track") else "original"
+        if version.get("track"):
+            return "track"
+        return "youtube" if version.get("youtube") else "original"
     return " ".join(token(version) for version in versions)
 
 
 def render_bilingual_transcript(transcript: dict, translation: dict,
                                 chapters: list[dict], video_id: str) -> str:
     """Timestamped transcript with the translation in a second column."""
-    cues = transcript.get("cues") or []
-    translated = dict(zip(map(id, cues), translated_texts(cues, translation)))
-    original_label = transcript_note(transcript)
-    target_label = (f'{translation.get("name") or translation.get("language")}, '
-                    + ("own translation" if translation.get("own") else "auto-translated"))
+    return render_dual_transcript(transcript, translated_transcript(transcript, translation),
+                                  chapters, video_id)
+
+
+def render_dual_transcript(left: dict, right: dict, chapters: list[dict], video_id: str) -> str:
+    """Two versions of the same lines side by side, each a transcript of its
+    own (source_transcript()): the left one's times, both columns described
+    in the heading and in data-columns (the user, 08-09.12.2026)."""
+    rows = list(zip(left.get("cues") or [], right.get("cues") or []))
+    beside = {id(cue): other for cue, other in rows}
     parts = []
-    for group in group_by_chapters(cues, chapters):
+    for group in group_by_chapters([cue for cue, _ in rows], chapters):
         if group["title"] is not None:
             parts.append(f'<h3>{esc(group["title"])}</h3>')
         for cue in group["cues"]:
-            original, _ = speaker_html(cue["text"])
-            translated_html, _ = speaker_html(translated[id(cue)])
+            first, _ = speaker_html(cue["text"])
+            second, _ = speaker_html(beside[id(cue)]["text"])
             parts.append(f'<div class="bi-row" data-c="{cue_start(cue)}"><span class="time">'
                          f'{time_link(video_id, cue["start"])}</span>'
-                         f'<span class="text">{original}</span>'
-                         f'<span class="text">{translated_html}</span></div>')
+                         f'<span class="text">{first}</span>'
+                         f'<span class="text">{second}</span></div>')
     # Both columns in their order, beside the heading like plain and timed
     # (the user, 30.11.2026).
-    note = note_html(f"{original_label} \u00b7 {target_label}")
-    columns = column_tokens([{}, {"translation": True, **translation}])
-    return (f'<section class="transcript bilingual" data-columns="{esc(columns)}">'
+    note = note_html(f"{transcript_note(left)} \u00b7 {transcript_note(right)}")
+    return (f'<section class="transcript bilingual" data-columns="{esc(column_tokens([left, right]))}">'
             f'<h2>Transcript{note}</h2>{"".join(parts)}</section>')
 
 
@@ -3238,6 +3335,8 @@ def render_transcript(transcript: dict, chapters: list[dict], video_id: str,
         # video while that track plays (the user, 29.11.2026)
         attributes = (f' data-track="{esc(transcript.get("language") or "")}"'
                       + (" data-dub" if transcript.get("speech") else ""))
+    elif transcript.get("youtube"):   # the original as YouTube gave it: not the lines under the video
+        attributes = ""
     else:
         css += " original"
         attributes = " hidden" if hidden else ""
@@ -4175,16 +4274,18 @@ def srt_tracks(info: dict, spec: list) -> list[tuple[str, str, list[dict]]]:
     translations = translations_of(transcript)   # YouTube's (one's own: no file)
     tracks = {}
     kind = "auto-generated" if transcript.get("kind") == "auto" else "author"
-    for version, language in resolve_versions(spec, transcript)[0]:
-        if language is None or version == "dual":   # dual: the original beside it too
-            tracks.setdefault((transcript.get("language") or "und", kind), transcript["cues"])
-        own_tracks = transcript.get("tracks") or {}
-        if language in own_tracks:   # subtitles of their own: "pl.author"
-            track = own_tracks[language]
-            tracks.setdefault((track.get("language") or split_code(language)[0],
-                               track.get("kind")), track.get("cues") or [])
-        elif language in translations:
-            tracks.setdefault((language, "translated"), translations[language].get("cues") or [])
+    own_tracks = transcript.get("tracks") or {}
+    for entry in resolve_versions(spec, transcript)[0]:
+        for language in entry_sources(entry):   # (both columns of dual)
+            if language in (None, ORIGINAL_YOUTUBE):   # the original: YouTube's text
+                tracks.setdefault((transcript.get("language") or "und", kind), transcript["cues"])
+            elif language in own_tracks:   # subtitles of their own: "pl.author"
+                track = own_tracks[language]
+                tracks.setdefault((track.get("language") or split_code(language)[0],
+                                   track.get("kind")), track.get("cues") or [])
+            elif language in translations:
+                tracks.setdefault((language, "translated"),
+                                  translations[language].get("cues") or [])
     return [(code, kind, cues) for (code, kind), cues in tracks.items()]
 
 
@@ -4511,11 +4612,16 @@ def about_command(info: dict, spec: list, theme: str, show_snapshot: bool,
     if page:
         parts += ["--page", ",".join(page)]
     # a translation of one's own does not come from YouTube: the versions
-    # that show one are left out, and --transcript too when nothing else is
+    # that show one are left out, and --transcript too when nothing else is;
+    # so are, until the rule for pairs (notes 5.4, step 5c), the versions with
+    # one's own corrections asked for (.fixed) on either side
     transcript = info.get(TRANSCRIPT_KEY) or {}
+
+    def own_work(version: str, token: str) -> bool:
+        return any(split_code(side)[1] == "fixed" or split_code(
+            version_source(transcript, version, side))[1] == "own" for side in token.split("+"))
     spec = [(version, language) for version, language in spec
-            if not (language and split_code(version_source(transcript, version, language))[1]
-                    == "own")]
+            if not (language and own_work(version, language))]
     if transcript_asked(info) and spec:   # the option alone means plain
         versions = format_transcript_spec(spec)
         parts += ["--transcript"] + ([versions] if versions != "plain" else [])
@@ -4616,39 +4722,41 @@ def about_transcript(info: dict, spec: list) -> str:
     if info.get(OLANG_KEY):
         features += ", the original set in the command"
     name = transcript.get("name") or transcript.get("language") or ""
-    def translated(source):
+    tracks = transcript.get("tracks") or {}
+
+    def named(source):   # a source in words (the user, 13.12.2026: one way for every dual)
+        if source is None:
+            return "the original" + (" (with own corrections)" if has_fixes(transcript) else "")
+        if source == ORIGINAL_YOUTUBE:
+            return "the original"
+        if source in tracks:
+            track = tracks[source]
+            kind = "by the author" if track.get("kind") == "author" else "auto-generated"
+            return f'{esc(track.get("name") or track.get("language"))} ({kind})'
         translation = translation_entry(transcript, source) or {}
         kind = "own translation" if split_code(source)[1] == "own" else "auto-translated"
         return f'{esc(translation.get("name") or split_code(source)[0])} ({kind})'
 
-    tracks = transcript.get("tracks") or {}
-
-    def own_subtitles(key):
-        track = tracks[key]
-        kind = "by the author" if track.get("kind") == "author" else "auto-generated"
-        return f'{esc(track.get("name") or track.get("language"))} ({kind})'
-
-    resolved, notes = resolve_versions(spec, transcript)
-    shown, instead = page_versions(spec, transcript)
-    versions = [version if language is None else
-                f"dual with {translated(language)}" if version == "dual" else
-                f"{version} in {own_subtitles(language)}" if language in tracks else
-                f"{version} in {translated(language)}"
-                for version, language in shown]
-    text = f"{esc(name)} ({features}); {plural(len(versions), 'version')}: {', '.join(versions)}"
+    shown, notes, absent = resolve_versions(spec, transcript)
+    versions = [f"dual of {named(source[0])} and {named(source[1])}" if version == "dual" else
+                version if source is None else
+                f"{version} in {named(source)}" for version, source in shown]
+    text = (f"{esc(name)} ({features}); "
+            + (f"{plural(len(versions), 'version')}: {', '.join(versions)}" if versions
+               else "no versions shown"))   # (none there: the page has no transcript)
     missing = transcript_gaps(info)
-    absent = [(version, language) for version, language in resolved
-              if not available(transcript, language)]
 
-    def why(language):
-        entry = why_missing(missing, language)
+    def why(source):
+        if source == ORIGINAL_FIXED:
+            return " (no own corrections in the saved data)"
+        entry = why_missing(missing, source)
         return f" ({esc(gap_text(entry)) if entry else 'not in the saved data'})"
 
     if absent:   # "not available: dual:fi (YouTube offers no translation …)"
-        text += "; not available: " + ", ".join(f"{version}:{esc(language)}{why(language)}"
-                                                for version, language in absent)
-        if instead:
-            text += "; the original shown instead"
+        text += "; not available: " + ", ".join(
+            esc(written) + (f": {esc(source_token(transcript, source))}" if "+" in written
+                            else "") + why(source)
+            for written, source in absent)
     if notes:
         text += "; " + "; ".join(esc(note) for note in notes)
     fixed = transcript.get("fixed") or {}
@@ -5849,6 +5957,9 @@ def show_versions(transcript: dict) -> list[str]:
     if not transcript.get("cues"):
         return []
     versions = ["plain", "timed"]
+    if has_fixes(transcript):   # the corrected original, and YouTube's text beside it
+        language = transcript.get("language") or "und"
+        versions += [f"timed:{language}.fixed", f"timed:{language}.{original_kind(transcript)}"]
     youtube, own = translations_of(transcript), own_of(transcript)
     for code in sorted(set(youtube) | set(own)):
         if code in own:
@@ -6235,7 +6346,7 @@ def render_page(info: dict, thumbnail: str | None, avatar_uris: dict[str, str],
     spec = [("plain", None)] if transcript_spec is None else transcript_spec
     if transcript and spec:  # "none" (an empty spec) also hides a stored one
         chapters = next((m.get("items") or [] for m in markers if m.get("id") == "chapters"), [])
-        sections = render_transcripts(fixed_view(transcript), chapters, video_id, spec)
+        sections = render_transcripts(transcript, chapters, video_id, spec)
         if sections and original_uncertain(info):   # once, under the first heading
             sections[0] = sections[0].replace("</h2>", "</h2>" + uncertain_note(info))
         body.extend(sections)
@@ -7494,14 +7605,12 @@ def archive(source: str, args: argparse.Namespace, playlist: dict | None = None,
 
     saved = info.get(TRANSCRIPT_KEY) or {}
     missing = transcript_gaps(info)
-    for version, source in (resolve_versions(args.transcript, saved)[0]
+    for written, source in (resolve_versions(args.transcript, saved)[2]
                             if args.load_page and saved else []):
-        code, _ = split_code(source)
         # not there and never noted: the page is made without it, and says so
         # (review B10/D3, the user's decision of 07.12.2026)
-        if not available(saved, source) and not why_missing(missing, source):
-            log(f"  Note: no {version_text(version, source)} in the saved data; "
-                f"the page is made without it.")
+        if not why_missing(missing, source or ""):
+            log(f"  Note: no {written} in the saved data; the page is made without it.")
 
     # An existing page (possibly renamed by the user) keeps its name when it
     # is made again; otherwise the name follows yt-dlp's video file name.
@@ -8437,22 +8546,37 @@ TRANSCRIPT_VERSIONS = ("plain", "timed", "dual")
 def transcript_spec(value: str) -> list[tuple[str, str | None]]:
     """Parse --transcript: "" (the option alone: plain) or comma-separated
     versions, each with a language code or without one (the original):
-    "plain,timed:pl,dual:de"; "srt" (an SRT file for each of them, next to
-    the page) and "ovr" (the saved transcript downloaded again, with --json). Without the option there is no transcript ([], the
-    parser's default).
+    "plain,timed:pl,dual:de"; dual also with two, "dual:de+pl" (any two
+    versions side by side; the user, 08-09.12.2026); "srt" (an SRT file for
+    each of them, next to the page) and "ovr" (the saved transcript
+    downloaded again, with --json). Without the option there is no
+    transcript ([], the parser's default).
 
-    Returns the versions in the given order as (version, language) pairs,
-    srt and ovr as ("srt", None), ("ovr", None). Any case of letters ("Plain", "dual:PT-br").
-    Raises ArgumentTypeError (before anything is fetched) for unknown
-    versions ("none" too: without the option there is no transcript), also
-    for an address taken as versions ("--transcript URL"), dual without a
-    language code and a version given twice in the same words.
-    """
+    Returns the versions in the given order as (version, language) pairs, a
+    pair as "de+pl"; srt and ovr as ("srt", None), ("ovr", None). Any case
+    of letters ("Plain", "dual:PT-br"). Raises ArgumentTypeError (before
+    anything is fetched) only for what the words show: unknown versions
+    ("none" too: without the option there is no transcript), also an address
+    taken as versions ("--transcript URL"), dual without a language code, a
+    pair with an empty side, more than two or the same twice, two versions
+    in plain or timed, and a version given twice in the same words. Whether
+    the data have it, and whether a pair's lines match, is told by notes
+    (resolve_versions())."""
     if not value.strip():
         return [("plain", None)]
     items = [item.strip().lower() for item in value.split(",")]
     if any(not item for item in items):
         raise argparse.ArgumentTypeError(f"empty item in '{value}' (check the commas)")
+
+    def column(token: str, item: str, version: str) -> str:
+        code, dot, kind = token.partition(".")
+        check_code(code, item)
+        if dot and kind not in SOURCE_KINDS + ("fixed",):
+            raise argparse.ArgumentTypeError(
+                f"'{item}': the kind after the code is one of "
+                f"{', '.join(SOURCE_KINDS + ('fixed',))}, e.g. {version}:{code}.author")
+        return standard_code(code) + (f".{kind}" if kind else "")
+
     spec = []
     for item in items:
         version, colon, language = item.partition(":")
@@ -8460,28 +8584,31 @@ def transcript_spec(value: str) -> list[tuple[str, str | None]]:
             entry = (item, None)
         elif version not in TRANSCRIPT_VERSIONS:
             raise argparse.ArgumentTypeError(
-                f"'{item}' is not a parameter (use plain, timed, dual:CODE, srt or ovr, a "
-                f"version with :CODE for a language); the video's address goes before "
-                f"--transcript")
+                f"'{item}' is not a parameter (use plain, timed, dual:CODE, dual:CODE+CODE, srt "
+                f"or ovr, a version with :CODE for a language); the video's address goes "
+                f"before --transcript")
         elif version == "dual" and not language:
             raise argparse.ArgumentTypeError("'dual' needs a language code, e.g. dual:pl")
         elif colon and not language:
             raise argparse.ArgumentTypeError(f"'{item}': a language code goes after the colon")
+        elif "+" in language:
+            sides = language.split("+")
+            if version != "dual":
+                raise argparse.ArgumentTypeError(
+                    f"'{item}': only dual shows two versions side by side, e.g. dual:de+pl")
+            if any(not side for side in sides):
+                raise argparse.ArgumentTypeError(f"'{item}': a version on each side of the +, "
+                                                 f"e.g. dual:de+pl")
+            if len(sides) > 2:
+                raise argparse.ArgumentTypeError(f"'{item}': dual shows two versions, not "
+                                                 f"{len(sides)}")
+            sides = [column(side, item, version) for side in sides]
+            if sides[0] == sides[1]:
+                raise argparse.ArgumentTypeError(f"'{item}': the same version on both sides; "
+                                                 f"timed:{sides[0]} shows it once")
+            entry = (version, "+".join(sides))
         else:
-            code, dot, kind = language.partition(".")
-            if language:
-                check_code(code, item)
-            if dot and kind not in SOURCE_KINDS:
-                raise argparse.ArgumentTypeError(
-                    f"'{item}': the kind after the code is one of {', '.join(SOURCE_KINDS)}, "
-                    f"e.g. {version}:{code}.author")
-            if version == "dual" and kind in TRACK_KINDS:
-                raise argparse.ArgumentTypeError(
-                    f"'{item}': dual puts the translation of the same lines beside the "
-                    f"original, so only dual:{code}, dual:{code}.translated or "
-                    f"dual:{code}.own")
-            entry = (version, (standard_code(code) + (f".{kind}" if kind else ""))
-                     if language else None)
+            entry = (version, column(language, item, version) if language else None)
         if entry in spec:
             raise argparse.ArgumentTypeError(f"'{item}' is given more than once")
         spec.append(entry)
@@ -8808,10 +8935,12 @@ def parse_args(argv=None) -> argparse.Namespace:
         help="also add the transcript (without this option the page has none): alone, "
              "as continuous text in the original language; or versions, comma-separated, "
              "shown in this order: plain (continuous text), timed (one line per caption), "
-             "dual:CODE (timed, with the translation into that language beside it), each "
+             "dual:CODE (timed, with the translation into that language beside it), "
+             "dual:LEFT+RIGHT (any two versions side by side, e.g. dual:de+pl), each "
              "with :CODE for a language (plain:pl, timed:de: your own translation, else "
              "YouTube's, else the author's subtitles, else the automatic ones of a dub; "
-             ".own, .translated, .author or .auto-generated after the code chooses one) or "
+             ".own, .translated, .author or .auto-generated after the code chooses one; "
+             ".fixed: the original with your own corrections) or "
              "without, for "
              "the original; srt (each version's subtitles also as an SRT file next to the page); "
              "ovr (with --json: the saved transcript downloaded again). What YouTube has not or "

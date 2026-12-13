@@ -2,6 +2,7 @@
 
 import io
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -120,16 +121,18 @@ def test_output_folder_option(capsys, info_file, tmp_path):
 
 def test_a_version_not_in_the_data_is_left_out_with_a_note(capsys, info_file, tmp_path):
     # never fetched and never noted (review B10/D3, variant b): the page is
-    # made without it, the original instead, and both places say so
+    # made without it, both places say so; dual:de is the original beside de,
+    # so the original stays as timed (the user, 09.12.2026: review B5's
+    # "the original shown instead" is gone)
     out_dir = tmp_path / "pages"
     code, out = run(capsys, "--page", "load", str(info_file), "-o", str(out_dir),
                     "--transcript", "dual:de")
     assert code == 0
     assert "Note: no dual:de in the saved data; the page is made without it." in out
     html = next(out_dir.glob("*.html")).read_text("utf-8")
-    assert ("not available: dual:de (not in the saved data); the original shown instead"
-            in html)
-    assert '<section class="transcript original"' in html
+    assert ("1 version: timed; not available: dual:de (not in the saved data); dual:de: de "
+            "not available; shown as timed" in html)
+    assert '<section class="transcript with-timestamps original"' in html
 
 
 def test_no_transcript_without_the_option(capsys, info_file, tmp_path):
@@ -155,10 +158,11 @@ def test_bilingual_missing_at_download_is_a_note(capsys, info, tmp_path):
                     "--transcript", "dual:de,dual:pl")
     assert "in the saved data" not in out   # its note says why, no other word
     html = next(out_dir.glob("*.html")).read_text("utf-8")
-    assert code == 0 and html.count('class="transcript bilingual"') == 1 and 'data-lang="de"' not in html
-    assert ("; 1 version: dual with Polish (auto-translated); not available: dual:de "
-            "(YouTube offers no translation of this transcript into &#x27;de&#x27; (available: pl))"
-            in html)
+    assert code == 0 and html.count('class="transcript bilingual"') == 1 and " de" not in "".join(
+        re.findall(r'data-columns="([^"]*)"', html))
+    assert ("; 2 versions: timed, dual of the original and Polish (auto-translated); not available: "
+            "dual:de (YouTube offers no translation of this transcript into &#x27;de&#x27; "
+            "(available: pl)); dual:de: de not available; shown as timed" in html)
 
 
 def test_bilingual_for_a_video_without_captions(capsys, info, tmp_path, monkeypatch):

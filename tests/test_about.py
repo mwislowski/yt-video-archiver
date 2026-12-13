@@ -441,7 +441,7 @@ def test_transcript_language_features_and_versions(info):
     spec = [("timed", None), ("dual", "pl"), ("dual", "de")]
     assert row(render(info, transcript_spec=spec), "Transcript") == (
         "English (original language, auto-generated); 3 versions: timed, "
-        "dual with Polish (auto-translated), dual with German (auto-translated)")
+        "dual of the original and Polish (auto-translated), dual of the original and German (auto-translated)")
 
 
 def test_the_row_describes_the_page_not_the_saved_data(info):

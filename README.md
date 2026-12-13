@@ -126,6 +126,7 @@ Options combine, e.g. `yt2html --index series.txt -o "D:\Videos" --page comments
 | `plain` | continuous text, without timestamps |
 | `timed` | one line per caption, each with its timestamp |
 | `dual:CODE` | like `timed`, with the translation into that language (e.g. `dual:pl`) in a second column |
+| `dual:LEFT+RIGHT` | any two versions side by side, e.g. `dual:de+pl` |
 | `plain:pl`, `timed:de` | the transcript in another language only |
 | `srt` | each version also as an SRT file next to the page, for a player such as VLC |
 
