@@ -14,6 +14,7 @@ All notable changes to this project. Versions before 1.0: the third number for f
 ### Changed
 
 - **A version that is not there no longer brings the original in its place:** when none of the versions asked for is in the data, the page has no transcript (before: the original as `plain`, `the original shown instead`); `dual:pl` whose translation YouTube refused shows the original as `timed`, with a note, since `dual:pl` is the original beside Polish.
+- **The *Command* row keeps what YouTube gives of a dual with your work on one side:** the other side as `timed` (`dual:pl.own+pl.translated` → `timed:pl.translated`), your corrections as YouTube's text (`dual:en.auto-generated+en.fixed` → `timed`); a version that comes out twice is written once.
 - **The *Transcript* row names every dual the same way:** `dual of the original and Polish (own translation)` (before: `dual with Polish (own translation)`), `dual of German (auto-translated) and Polish (own translation)`.
 - **`dual:pl.author` is no longer an error:** a side may be any version; whether its lines fit the original's is told by the data.
 - **`--transcript` errors only for what the words show;** everything that depends on the data is a note.

@@ -4583,6 +4583,54 @@ def video_parameters(info: dict) -> str:
                     if item.strip() and item.strip() not in ("ovr", f"{DEFAULT_MAX_HEIGHT}p"))
 
 
+def command_versions(transcript: dict, spec: list) -> list[tuple[str, str | None]]:
+    """The --transcript versions of the Command row: what makes from YouTube
+    alone a copy equivalent to this page (the user's decisions of 13.12.2026,
+    variant (b)). A side YouTube cannot give, one's own translation (by name,
+    or as the data take a side without a kind), is left out: a pair keeps its
+    other side as timed, a version or a pair of one's own alone goes. One's
+    own corrections are YouTube's text from scratch: .fixed and the
+    original's own kind are the original without a kind (a pair of the
+    original twice is timed, the original beside X dual:X). A version that
+    turns out the same as one before is written once (the command would
+    stop on it). The rest stays as written: the data decide it the same way
+    from scratch."""
+    language = transcript.get("language")
+
+    def own(version: str, token: str) -> bool:
+        return split_code(version_source(transcript, version, token))[1] == "own"
+
+    def youtube(token: str) -> str | None:   # the original from scratch: None
+        code, kind = split_code(token)
+        if (language and kind in ("fixed",) + TRACK_KINDS
+                and base_language(code) == base_language(language)):
+            return None
+        return token
+
+    versions = []
+    for version, token in spec:
+        if not token:
+            entry = (version, token)
+        else:
+            sides = token.split("+")
+            kept = [youtube(side) for side in sides if not own(version, side)]
+            if not kept:
+                continue
+            if version != "dual":
+                entry = (version, kept[0])
+            elif len(sides) == 2 and len(kept) == 1:   # its other side alone
+                entry = ("timed", kept[0])
+            elif len(kept) == 2 and kept[0] is None:   # the original beside X
+                entry = ("timed", None) if kept[1] is None else ("dual", kept[1])
+            elif len(kept) == 2:
+                entry = ("dual", f"{kept[0]}+{kept[1] or language}")
+            else:
+                entry = ("timed", None) if kept[0] is None else ("dual", kept[0])
+        if entry not in versions:
+            versions.append(entry)
+    return versions
+
+
 def about_command(info: dict, spec: list, theme: str, show_snapshot: bool,
                   no_avatars: bool) -> str:
     """The command that makes an equivalent copy today: the settings that
@@ -4611,17 +4659,9 @@ def about_command(info: dict, spec: list, theme: str, show_snapshot: bool,
         page.append(f"theme:{theme}")
     if page:
         parts += ["--page", ",".join(page)]
-    # a translation of one's own does not come from YouTube: the versions
-    # that show one are left out, and --transcript too when nothing else is;
-    # so are, until the rule for pairs (notes 5.4, step 5c), the versions with
-    # one's own corrections asked for (.fixed) on either side
-    transcript = info.get(TRANSCRIPT_KEY) or {}
-
-    def own_work(version: str, token: str) -> bool:
-        return any(split_code(side)[1] == "fixed" or split_code(
-            version_source(transcript, version, side))[1] == "own" for side in token.split("+"))
-    spec = [(version, language) for version, language in spec
-            if not (language and own_work(version, language))]
+    # what YouTube cannot give is left out (command_versions()), and
+    # --transcript too when nothing else is
+    spec = command_versions(info.get(TRANSCRIPT_KEY) or {}, spec)
     if transcript_asked(info) and spec:   # the option alone means plain
         versions = format_transcript_spec(spec)
         parts += ["--transcript"] + ([versions] if versions != "plain" else [])

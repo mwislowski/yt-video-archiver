@@ -1577,10 +1577,10 @@ def test_pairs_and_the_srt_files_the_command_and_what_is_asked_for(info):
     assert [t[:2] for t in yt2html.srt_tracks(info, spec)] == [
         ("de", "translated"), ("en", "auto-generated"), ("fr", "author")]
     assert yt2html.source_keys([("timed", "de.fixed"), ("dual", "pl+en.fixed")], info, None) == ["pl"]
-    # Command (until step 5c): versions with one's own work left out, the others as written
+    # Command (step 5c): what YouTube gives from scratch
     html = render(info, spec)
     assert re.search(r'<code class="command">(.*?)</code>', html).group(1).endswith(
-        "--transcript dual:en.auto-generated+fr.author")
+        "--transcript timed:de,dual:fr.author,timed")
     # --json add asks for each side as dual would (one's own and corrections: nothing)
     assert yt2html.source_keys([("dual", "de+pl.own"), ("dual", "it+fr.author")], info, "en") == [
         "de", "it", "fr.author"]
@@ -1610,3 +1610,26 @@ def test_pairs_made_by_the_program_in_the_player(info, chromium, tmp_path):
                 assert page.inner_text(".now-playing .translation") == f"de: {first}"
         finally:
             page.close()
+
+
+@pytest.mark.parametrize("spec, command", [
+    # the user's table of 13.12.2026 (YovHdlRN7VM: de, fr, es of one's own)
+    ("timed,dual:de+fr,dual:pl.own+pl.translated,dual:es+es.auto-generated",
+     "timed,timed:pl.translated,timed:es.auto-generated"),
+    ("plain,dual:pl", "plain"),                             # pl without a kind: one's own
+    ("timed,dual:en.auto-generated+en.fixed", "timed"),     # the original twice, once
+    ("dual:en.fixed+pl.translated", "dual:pl.translated"),  # the original beside X: dual:X
+    ("dual:it+pl.translated", "dual:it+pl.translated"),     # YouTube's: as written
+    ("dual:pl.translated+en.fixed", "dual:pl.translated+en"),
+    ("plain:en.fixed,timed:fr.author,dual:fr.author+fr", "plain,timed:fr.author"),
+    ("dual:en", "dual:en"),          # as written: the data decide it the same way from scratch
+    ("dual:en.fixed", "timed"),      # the original beside itself (dual needs a code)
+])
+def test_the_command_keeps_what_youtube_gives(info, spec, command):
+    transcript = info[yt2html.TRANSCRIPT_KEY]
+    for code in ("de", "fr", "es"):
+        yt2html.set_own(transcript, code, {"language": code, "cues": transcript["cues"],
+                                           "own": {"file": f"x.{code}.own.srt", "date": "2026-12-01"}})
+    with_own(info)
+    assert yt2html.format_transcript_spec(yt2html.command_versions(
+        transcript, yt2html.transcript_spec(spec))) == command
