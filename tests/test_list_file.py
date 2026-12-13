@@ -193,9 +193,9 @@ def test_several_settings_on_a_line(tmp_path):
 
 @pytest.mark.parametrize("text, message", [
     ("!tumbnails: no\n", "line 1: unknown setting: !tumbnails: no "
-                         "(known: !numbers, !thumbnails, !layout, !dates, !theme)"),
+                         "(known: !numbers, !thumbnails, !layout, !dates, !theme, !banner)"),
     ("!no-numbers\n", "line 1: unknown setting: !no-numbers (known: !numbers, !thumbnails, "
-                      "!layout, !dates, !theme)"),
+                      "!layout, !dates, !theme, !banner)"),
     ("!theme: blue\n", "line 1: !theme: blue: !theme is one of: auto, light, dark "
                        "(e.g. !theme: dark)"),
     ("!numbers: no !layout: cards !numbers: yes\n", "line 1: !numbers is given twice"),

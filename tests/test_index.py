@@ -1669,3 +1669,88 @@ def test_line_numbers_count_only_line_breaks(tmp_path):
                                      "(comments start with //)")
     path.write_bytes("TESTVIDEO01\r> one\u2028two\n".encode("utf-8"))
     assert [item.ref for item in index.read_list_file(str(path)).items()] == ["TESTVIDEO01"]
+
+
+# !banner: an image above the title, like a channel's (the user, 13.12.2026) -------------
+
+ID1 = "TESTVIDEO01"
+
+PNG = (b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x02\x00\x00"
+       b"\x00\x90wS\xde\x00\x00\x00\x0cIDATx\x9cc\xf8\x0f\x00\x00\x01\x01\x00\x05\x18\xd8N\x00"
+       b"\x00\x00\x00IEND\xaeB`\x82")
+
+
+def test_a_banner_above_the_title(tmp_path):
+    (tmp_path / "Jak To Robili baner.png").write_bytes(PNG)
+    import base64
+    embedded = f'<img class="banner" src="data:image/png;base64,{base64.b64encode(PNG).decode()}" alt="">'
+    # a name with spaces as written; quotes around it go
+    for line in ("!banner: Jak To Robili baner.png", '!banner: "Jak To Robili baner.png"',
+                 "!layout: cards !banner: Jak To Robili baner.png"):
+        page, builder = build(tmp_path, f"{line}\n# Series\n{ID1}\n")
+        assert f'{embedded}\n<h1 class="title">Series</h1>' in page, line
+        assert not [n for n in builder.console_notes(advice=False) if "banner" in n]
+    assert index.read_list_file(write_list(tmp_path, "!banner: x.png\n")).settings[
+        "theme"] == "auto"                                      # the others as before
+    # none: nothing
+    assert 'class="banner"' not in html(tmp_path, f"# Series\n{ID1}\n")
+    # cards: the cards' corners; the other layouts square
+    assert ".index .banner{display:block;width:100%;height:auto;margin:0 0 16px}" in index.INDEX_CSS
+    assert ".index.layout-cards .banner{border-radius:8px}" in index.INDEX_CSS
+
+
+def test_a_banner_not_there_is_a_note(tmp_path):
+    page, builder = build(tmp_path, f"// x\n!banner: missing.jpg\n{ID1}\n")
+    assert 'class="banner"' not in page
+    assert builder.console_notes(advice=False)[0] == (
+        f"line 2: !banner: no such file: missing.jpg (looked for in {tmp_path}); "
+        "the index is made without it")
+    (tmp_path / "notes.txt").write_text("not an image", encoding="utf-8")
+    page, builder = build(tmp_path, f"!banner: notes.txt\n{ID1}\n")
+    assert 'class="banner"' not in page
+    assert builder.console_notes(advice=False)[0] == (
+        "line 1: !banner: not an image: notes.txt; the index is made without it")
+
+
+@pytest.mark.parametrize("text, message", [
+    ("!banner:\n", "line 1: !banner names an image file in the output folder, "
+                   "e.g. !banner: Banner.jpg"),
+    ('!banner: ""\n', "!banner names an image file"),
+    ("!banner: a.jpg\n!banner: b.jpg\n", "line 2: !banner is given twice"),
+    (f"{ID1}\n!banner: a.jpg\n", "line 2: !banner: a.jpg: settings go at the top of the file"),
+])
+def test_banner_errors(tmp_path, text, message):
+    with pytest.raises(index.ListFileError, match=re.escape(message)):
+        index.read_list_file(write_list(tmp_path, text))
+
+
+@pytest.mark.browser
+def test_the_banner_in_the_browser(tmp_path, chromium):
+    import struct, zlib
+    def png(width, height):
+        def chunk(kind, data):
+            return (struct.pack(">I", len(data)) + kind + data
+                    + struct.pack(">I", zlib.crc32(kind + data) & 0xffffffff))
+        raw = b"".join(b"\0" + b"\x80\x40\x20" * width for _ in range(height))
+        return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2,
+                                                                0, 0, 0))
+                + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b""))
+    (tmp_path / "b.png").write_bytes(png(600, 100))
+    for layout, radius in (("cards", "8px"), ("plain", "0px"), ("compact", "0px")):
+        path = tmp_path / "index.html"
+        path.write_text(html(tmp_path, f"!layout: {layout} !banner: b.png\n# Series\n{ID1}\n"),
+                        encoding="utf-8")
+        page = chromium.new_page(viewport={"width": 1280, "height": 900})
+        try:
+            page.goto(path.as_uri())
+            banner, title = page.locator(".banner"), page.locator("h1.title")
+            box, main = banner.bounding_box(), page.locator("main").bounding_box()
+            assert banner.evaluate("e => getComputedStyle(e).borderTopLeftRadius") == radius, layout
+            assert abs(box["width"] / box["height"] - 6) < 0.05              # not cropped
+            assert title.bounding_box()["y"] - (box["y"] + box["height"]) >= 16
+            pad = page.evaluate("parseFloat(getComputedStyle(document.querySelector('main'))"
+                                ".paddingLeft) + parseFloat(getComputedStyle(document."
+                                "querySelector('main')).paddingRight)")
+            assert abs(box["width"] - (main["width"] - pad)) < 1               # the column's width
+        finally:
+            page.close()

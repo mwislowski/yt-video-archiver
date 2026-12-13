@@ -5,7 +5,7 @@ a page name with "[VIDEO_ID]"), playlists, video files of the user's own,
 an optional title ("# Title"), chapters ("##" to "####"), notes ("> text"),
 a title of the user's own for the next video or playlist ("= Title"),
 comments ("// text") and settings ("!numbers: no", "!thumbnails: no",
-"!layout: compact"). The
+"!layout: compact", "!banner: Banner.jpg"). The
 whole file is checked before anything is downloaded; a line that is not
 understood stops the run with its number.
 
@@ -21,6 +21,7 @@ shown) for when YouTube cannot be reached.
 from __future__ import annotations
 
 import argparse
+import base64
 import datetime as dt
 import html
 import json
@@ -48,6 +49,9 @@ import yt2html as core
 SETTINGS = {"numbers": ("yes", "no"), "thumbnails": ("yes", "no"),
             "layout": ("plain", "compact", "cards"), "dates": ("yes", "no"),
             "theme": ("auto", "light", "dark")}
+# Settings whose value is the user's own, kept as written: !banner, an image
+# file in the output folder shown above the title (the user, 13.12.2026)
+FREE_SETTINGS = ("banner",)
 LEVELS = 3   # chapters: "##" (1) to "####" (3)
 # Details of one video or file, on "=" lines above it: "!key: value", several
 # on a line (a value ends at the next "!" or at the end of the line). A "="
@@ -93,6 +97,7 @@ class ListFile:
     title: str                     # "" without "#" or with an empty "#"
     settings: dict[str, str]       # every key of SETTINGS, with the default if not given
     children: list                 # Item, Chapter and str (a note: one paragraph)
+    banner: tuple[str, int] | None = None   # (!banner's file name, its line)
 
     def items(self, children: list | None = None):
         """Every Item, in the order of the file."""
@@ -212,6 +217,7 @@ def read_list_file(name: str) -> ListFile:
 
     title = None                   # (text, line) of the "#" line
     settings = {key: values[0] for key, values in SETTINGS.items()}
+    banner = None                  # (file name, line) of !banner
     given: set[str] = set()        # the settings written in the file
     root = Chapter(0, "", 0)
     open_chapters = [root]
@@ -245,10 +251,22 @@ def read_list_file(name: str) -> ListFile:
             for part in line.split("!")[1:]:       # several on a line, as "=" details
                 setting = "!" + part.strip()
                 key, _, value = part.partition(":")
-                key, value = key.strip().lower(), value.strip().lower()
-                if key not in SETTINGS:
+                key, value = key.strip().lower(), value.strip()
+                if key not in SETTINGS and key not in FREE_SETTINGS:
                     fail(number, f"unknown setting: {setting} (known: "
-                                 + ", ".join(f"!{k}" for k in SETTINGS) + ")")
+                                 + ", ".join(f"!{k}" for k in (*SETTINGS, *FREE_SETTINGS)) + ")")
+                if key in given:
+                    fail(number, f"!{key} is given twice")
+                if key == "banner":   # a file name as written: spaces, any case; quotes around it go
+                    if len(value) >= 2 and value[0] == value[-1] == '"':
+                        value = value[1:-1].strip()
+                    if not value:
+                        fail(number, "!banner names an image file in the output folder, "
+                                     "e.g. !banner: Banner.jpg")
+                    given.add(key)
+                    banner = (value, number)
+                    continue
+                value = value.lower()
                 if value not in SETTINGS[key]:
                     fail(number, f"{setting}: !{key} is one of: " + ", ".join(SETTINGS[key])
                                  + f" (e.g. !{key}: {SETTINGS[key][-1]})")
@@ -330,7 +348,7 @@ def read_list_file(name: str) -> ListFile:
         owner = item if kind != "playlist" else None   # notes after a playlist follow it
     if pending:
         fail(pending["line"], "a '=' line must stand directly above a video, playlist or file")
-    return ListFile(path, title[0] if title else "", settings, root.children)
+    return ListFile(path, title[0] if title else "", settings, root.children, banner)
 
 
 def index_path(list_file: str, output_dir: Path) -> Path:
@@ -1129,6 +1147,9 @@ INDEX_CSS = """
 .index .note p:last-child{margin-bottom:0}
 .index .playlist-note .days{color:var(--muted)}
 .index .note .aside{color:var(--muted)}
+/* !banner above the title: the cards' corners with cards, square with the others */
+.index .banner{display:block;width:100%;height:auto;margin:0 0 16px}
+.index.layout-cards .banner{border-radius:8px}
 /* The layouts (!layout). plain: the note of a row under its thumbnail (or
    round button), from its left edge to the right; compact: beside it, under
    the title and the line; both without frames, the notes of chapters too.
@@ -1404,6 +1425,28 @@ PLAYER_JS = r"""
 """
 
 
+def render_banner(listing: ListFile, builder: "Builder") -> str:
+    """!banner: the image above the title, embedded as the covers are (the
+    user, 13.12.2026: like a channel's banner); a file not there or no image:
+    a note, and the index without it."""
+    if not listing.banner:
+        return ""
+    name, line = listing.banner
+    path = builder.output_dir / name
+    try:
+        data = path.read_bytes() if path.is_file() else None
+    except OSError:
+        data = None
+    kind = core.sniff_image_type(data) if data else None
+    if not kind:
+        builder.notes.append((line, f"line {line}: !banner: "
+                              + (f"not an image: {name}" if data else
+                                 f"no such file: {name} (looked for in {builder.output_dir})")
+                              + "; the index is made without it", ""))
+        return ""
+    return f'<img class="banner" src="data:{kind};base64,{base64.b64encode(data).decode()}" alt="">'
+
+
 def render_index(listing: ListFile, playlists: dict[str, dict | None], output_dir: Path,
                  theme: str = "auto", today: dt.date | None = None) -> tuple[str, Builder]:
     """The index page, and the builder with its notes for the console."""
@@ -1430,6 +1473,7 @@ def render_index(listing: ListFile, playlists: dict[str, dict | None], output_di
         "<body>",
         render_player(),
         f'<main class="page index layout-{builder.layout}">',
+        render_banner(listing, builder),
         f'<h1 class="title">{core.esc(title)}</h1>',
         *body,
         f'<footer class="footer">Index made with yt2html on {today.strftime(core.DATE_FORMAT)}.'

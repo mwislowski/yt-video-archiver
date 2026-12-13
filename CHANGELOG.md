@@ -4,6 +4,12 @@ All notable changes to this project. Versions before 1.0: the third number for f
 
 ## [Unreleased]
 
+## [0.15.6] - 2026-12-13
+
+### Added
+
+- **`!banner: Banner.jpg` in a list file:** an image of your own above the index's title, like a channel's banner (a file in the output folder, embedded in the index); rounded corners with `!layout: cards`, square otherwise. A file not there or no image is a note, and the index is made without it.
+
 ## [0.15.5] - 2026-12-13
 
 ### Added
@@ -539,7 +545,8 @@ First release.
 - Themes with `--theme`: `auto` (follows the device), `dark`, `light`.
 - `--save-json` and `--from-json` to keep the data and rebuild pages without downloading.
 
-[Unreleased]: https://github.com/mwislowski/yt-video-archiver/compare/v0.15.5...HEAD
+[Unreleased]: https://github.com/mwislowski/yt-video-archiver/compare/v0.15.6...HEAD
+[0.15.6]: https://github.com/mwislowski/yt-video-archiver/compare/v0.15.5...v0.15.6
 [0.15.5]: https://github.com/mwislowski/yt-video-archiver/compare/v0.15.4...v0.15.5
 [0.15.4]: https://github.com/mwislowski/yt-video-archiver/compare/v0.15.3...v0.15.4
 [0.15.3]: https://github.com/mwislowski/yt-video-archiver/compare/v0.15.2...v0.15.3
