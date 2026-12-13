@@ -97,6 +97,18 @@ def test_license(tmp_path):
     assert "Creative Commons" in info[yt2html.LICENSE_KEY]["runs"][0]["text"]
 
 
+def test_a_video_made_together(tmp_path):
+    # YouTube's Collaborations (x7Z_1miRWB8, "Masters of Scale and Reid Hoffman",
+    # 10.12.2026): both channels from the watch page, the owner's count not yt-dlp's
+    html, info = archive(tmp_path, "x7Z_1miRWB8")
+    channels = info[yt2html.COLLABORATORS_KEY]
+    assert [c["channel_id"] for c in channels] == ["UCiemDAS1bXMBTx3jIIOukFg",
+                                                   "UCmeNQxKCoV3cULPuPbcj7Ag"]
+    assert all(c["subscribers"] and c["subscribers"] >= 10_000 and c["avatar"] for c in channels)
+    assert info["channel_follower_count"] == channels[0]["subscribers"]
+    assert html.count('<div class="channel">') == 2 and "full-avatar" in html
+
+
 def test_info_cards(tmp_path):
     html, info = archive(tmp_path, "EBQzfbqFKN0")
     cards = info[yt2html.CARDS_KEY]

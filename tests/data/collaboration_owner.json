@@ -1,0 +1,653 @@
+{
+ "contents": {
+  "twoColumnWatchNextResults": {
+   "results": {
+    "results": {
+     "contents": [
+      {
+       "videoSecondaryInfoRenderer": {
+        "owner": {
+         "videoOwnerRenderer": {
+          "navigationEndpoint": {
+           "commandMetadata": {
+            "interactionLoggingCommandMetadata": {
+             "screenVisualElement": {
+              "uiType": 269990
+             }
+            }
+           },
+           "showDialogCommand": {
+            "panelLoadingStrategy": {
+             "inlineContent": {
+              "dialogViewModel": {
+               "header": {
+                "dialogHeaderViewModel": {
+                 "headline": {
+                  "content": "Collaborators"
+                 }
+                }
+               },
+               "customContent": {
+                "listViewModel": {
+                 "listItems": [
+                  {
+                   "listItemViewModel": {
+                    "title": {
+                     "content": "Masters of Scale",
+                     "commandRuns": [
+                      {
+                       "startIndex": 0,
+                       "length": 16,
+                       "onTap": {
+                        "innertubeCommand": {
+                         "commandMetadata": {
+                          "webCommandMetadata": {
+                           "url": "/channel/UCiemDAS1bXMBTx3jIIOukFg",
+                           "webPageType": "WEB_PAGE_TYPE_CHANNEL",
+                           "rootVe": 3611,
+                           "apiUrl": "/youtubei/v1/browse"
+                          }
+                         },
+                         "browseEndpoint": {
+                          "browseId": "UCiemDAS1bXMBTx3jIIOukFg",
+                          "canonicalBaseUrl": "/channel/UCiemDAS1bXMBTx3jIIOukFg"
+                         }
+                        }
+                       }
+                      }
+                     ],
+                     "styleRuns": [
+                      {
+                       "startIndex": 0,
+                       "length": 16
+                      },
+                      {
+                       "fontColor": 4294967295
+                      },
+                      {
+                       "weightLabel": "FONT_WEIGHT_BOLD"
+                      },
+                      {
+                       "startIndex": 16,
+                       "styleRunExtensions": {
+                        "styleRunColorMapExtension": {
+                         "colorMap": [
+                          {
+                           "key": "USER_INTERFACE_THEME_DARK",
+                           "value": 4289374890
+                          },
+                          {
+                           "key": "USER_INTERFACE_THEME_LIGHT",
+                           "value": 4284506208
+                          }
+                         ]
+                        }
+                       }
+                      }
+                     ],
+                     "attachmentRuns": [
+                      {
+                       "startIndex": 16,
+                       "length": 0,
+                       "element": {
+                        "type": {
+                         "imageType": {
+                          "image": {
+                           "sources": [
+                            {
+                             "clientResource": {
+                              "imageName": "CHECK_CIRCLE_FILLED"
+                             },
+                             "width": 14,
+                             "height": 14
+                            }
+                           ]
+                          }
+                         }
+                        },
+                        "properties": {
+                         "layoutProperties": {
+                          "height": {
+                           "value": 14,
+                           "unit": "DIMENSION_UNIT_POINT"
+                          },
+                          "width": {
+                           "value": 14,
+                           "unit": "DIMENSION_UNIT_POINT"
+                          },
+                          "margin": {
+                           "left": {
+                            "value": 4,
+                            "unit": "DIMENSION_UNIT_POINT"
+                           }
+                          }
+                         }
+                        }
+                       },
+                       "alignment": "ALIGNMENT_VERTICAL_CENTER"
+                      }
+                     ]
+                    },
+                    "subtitle": {
+                     "content": "‎⁨@MastersofScale_⁩ • ⁨161K subscribers⁩"
+                    },
+                    "trailingButtons": {
+                     "buttons": [
+                      {}
+                     ]
+                    },
+                    "leadingAccessory": {
+                     "avatarViewModel": {
+                      "image": {
+                       "sources": [
+                        {
+                         "url": "https://yt3.ggpht.com/md6sasZiZefY3eGda9Zv87BOcjZwT4KEOjReSU-A2PLWPWKDsmOyPwRK29-Jt9Qjv-EtFhByliY=s88-c-k-c0x00ffffff-no-rj"
+                        }
+                       ],
+                       "processor": {
+                        "borderImageProcessor": {
+                         "circular": true
+                        }
+                       }
+                      },
+                      "accessibilityText": "Masters of Scale. Go to channel.",
+                      "avatarImageSize": "AVATAR_SIZE_M",
+                      "endpoint": {
+                       "innertubeCommand": {
+                        "commandMetadata": {
+                         "webCommandMetadata": {
+                          "url": "/@MastersofScale_",
+                          "webPageType": "WEB_PAGE_TYPE_CHANNEL",
+                          "rootVe": 3611,
+                          "apiUrl": "/youtubei/v1/browse"
+                         }
+                        },
+                        "browseEndpoint": {
+                         "browseId": "UCiemDAS1bXMBTx3jIIOukFg",
+                         "canonicalBaseUrl": "/@MastersofScale_"
+                        }
+                       }
+                      }
+                     }
+                    }
+                   }
+                  },
+                  {
+                   "listItemViewModel": {
+                    "title": {
+                     "content": "Reid Hoffman",
+                     "commandRuns": [
+                      {
+                       "startIndex": 0,
+                       "length": 12,
+                       "onTap": {
+                        "innertubeCommand": {
+                         "commandMetadata": {
+                          "webCommandMetadata": {
+                           "url": "/channel/UCmeNQxKCoV3cULPuPbcj7Ag",
+                           "webPageType": "WEB_PAGE_TYPE_CHANNEL",
+                           "rootVe": 3611,
+                           "apiUrl": "/youtubei/v1/browse"
+                          }
+                         },
+                         "browseEndpoint": {
+                          "browseId": "UCmeNQxKCoV3cULPuPbcj7Ag",
+                          "canonicalBaseUrl": "/channel/UCmeNQxKCoV3cULPuPbcj7Ag"
+                         }
+                        }
+                       }
+                      }
+                     ],
+                     "styleRuns": [
+                      {
+                       "startIndex": 0,
+                       "length": 12
+                      },
+                      {
+                       "fontColor": 4294967295
+                      },
+                      {
+                       "weightLabel": "FONT_WEIGHT_BOLD"
+                      }
+                     ]
+                    },
+                    "subtitle": {
+                     "content": "‎⁨@reidhoffman⁩ • ⁨118K subscribers⁩"
+                    },
+                    "trailingButtons": {
+                     "buttons": [
+                      {}
+                     ]
+                    },
+                    "leadingAccessory": {
+                     "avatarViewModel": {
+                      "image": {
+                       "sources": [
+                        {
+                         "url": "https://yt3.ggpht.com/EW2Zwi9-6P2KOUSLRu96UtN-yzmSrjUxFGHShCPwQ9smxhzh2n1dZXZDqEIj58FIDd0rSo0-=s88-c-k-c0x00ffffff-no-rj"
+                        }
+                       ],
+                       "processor": {
+                        "borderImageProcessor": {
+                         "circular": true
+                        }
+                       }
+                      },
+                      "accessibilityText": "Reid Hoffman. Go to channel.",
+                      "avatarImageSize": "AVATAR_SIZE_M",
+                      "endpoint": {
+                       "innertubeCommand": {
+                        "commandMetadata": {
+                         "webCommandMetadata": {
+                          "url": "/@reidhoffman",
+                          "webPageType": "WEB_PAGE_TYPE_CHANNEL",
+                          "rootVe": 3611,
+                          "apiUrl": "/youtubei/v1/browse"
+                         }
+                        },
+                        "browseEndpoint": {
+                         "browseId": "UCmeNQxKCoV3cULPuPbcj7Ag",
+                         "canonicalBaseUrl": "/@reidhoffman"
+                        }
+                       }
+                      }
+                     }
+                    }
+                   }
+                  }
+                 ]
+                }
+               }
+              }
+             },
+             "screenVe": 269990
+            }
+           }
+          },
+          "avatarStack": {
+           "avatarStackViewModel": {
+            "avatars": [
+             {
+              "avatarViewModel": {
+               "image": {
+                "sources": [
+                 {
+                  "url": "https://yt3.ggpht.com/md6sasZiZefY3eGda9Zv87BOcjZwT4KEOjReSU-A2PLWPWKDsmOyPwRK29-Jt9Qjv-EtFhByliY=s88-c-k-c0x00ffffff-no-rj"
+                 }
+                ],
+                "processor": {
+                 "borderImageProcessor": {
+                  "circular": true
+                 }
+                }
+               }
+              }
+             },
+             {
+              "avatarViewModel": {
+               "image": {
+                "sources": [
+                 {
+                  "url": "https://yt3.ggpht.com/EW2Zwi9-6P2KOUSLRu96UtN-yzmSrjUxFGHShCPwQ9smxhzh2n1dZXZDqEIj58FIDd0rSo0-=s88-c-k-c0x00ffffff-no-rj"
+                 }
+                ],
+                "processor": {
+                 "borderImageProcessor": {
+                  "circular": true
+                 }
+                }
+               }
+              }
+             }
+            ],
+            "avatarClusterSize": "AVATAR_SIZE_S",
+            "layoutType": "AVATAR_STACK_LAYOUT_CLUSTER"
+           }
+          },
+          "attributedTitle": {
+           "content": "Masters of Scale and Reid Hoffman",
+           "commandRuns": [
+            {
+             "startIndex": 0,
+             "length": 33,
+             "onTap": {
+              "innertubeCommand": {
+               "commandMetadata": {
+                "interactionLoggingCommandMetadata": {
+                 "screenVisualElement": {
+                  "uiType": 269990
+                 }
+                }
+               },
+               "showDialogCommand": {
+                "panelLoadingStrategy": {
+                 "inlineContent": {
+                  "dialogViewModel": {
+                   "header": {
+                    "dialogHeaderViewModel": {
+                     "headline": {
+                      "content": "Collaborators"
+                     }
+                    }
+                   },
+                   "customContent": {
+                    "listViewModel": {
+                     "listItems": [
+                      {
+                       "listItemViewModel": {
+                        "title": {
+                         "content": "Masters of Scale",
+                         "commandRuns": [
+                          {
+                           "startIndex": 0,
+                           "length": 16,
+                           "onTap": {
+                            "innertubeCommand": {
+                             "commandMetadata": {
+                              "webCommandMetadata": {
+                               "url": "/channel/UCiemDAS1bXMBTx3jIIOukFg",
+                               "webPageType": "WEB_PAGE_TYPE_CHANNEL",
+                               "rootVe": 3611,
+                               "apiUrl": "/youtubei/v1/browse"
+                              }
+                             },
+                             "browseEndpoint": {
+                              "browseId": "UCiemDAS1bXMBTx3jIIOukFg",
+                              "canonicalBaseUrl": "/channel/UCiemDAS1bXMBTx3jIIOukFg"
+                             }
+                            }
+                           }
+                          }
+                         ],
+                         "styleRuns": [
+                          {
+                           "startIndex": 0,
+                           "length": 16
+                          },
+                          {
+                           "fontColor": 4294967295
+                          },
+                          {
+                           "weightLabel": "FONT_WEIGHT_BOLD"
+                          },
+                          {
+                           "startIndex": 16,
+                           "styleRunExtensions": {
+                            "styleRunColorMapExtension": {
+                             "colorMap": [
+                              {
+                               "key": "USER_INTERFACE_THEME_DARK",
+                               "value": 4289374890
+                              },
+                              {
+                               "key": "USER_INTERFACE_THEME_LIGHT",
+                               "value": 4284506208
+                              }
+                             ]
+                            }
+                           }
+                          }
+                         ],
+                         "attachmentRuns": [
+                          {
+                           "startIndex": 16,
+                           "length": 0,
+                           "element": {
+                            "type": {
+                             "imageType": {
+                              "image": {
+                               "sources": [
+                                {
+                                 "clientResource": {
+                                  "imageName": "CHECK_CIRCLE_FILLED"
+                                 },
+                                 "width": 14,
+                                 "height": 14
+                                }
+                               ]
+                              }
+                             }
+                            },
+                            "properties": {
+                             "layoutProperties": {
+                              "height": {
+                               "value": 14,
+                               "unit": "DIMENSION_UNIT_POINT"
+                              },
+                              "width": {
+                               "value": 14,
+                               "unit": "DIMENSION_UNIT_POINT"
+                              },
+                              "margin": {
+                               "left": {
+                                "value": 4,
+                                "unit": "DIMENSION_UNIT_POINT"
+                               }
+                              }
+                             }
+                            }
+                           },
+                           "alignment": "ALIGNMENT_VERTICAL_CENTER"
+                          }
+                         ]
+                        },
+                        "subtitle": {
+                         "content": "‎⁨@MastersofScale_⁩ • ⁨161K subscribers⁩"
+                        },
+                        "trailingButtons": {
+                         "buttons": [
+                          {}
+                         ]
+                        },
+                        "leadingAccessory": {
+                         "avatarViewModel": {
+                          "image": {
+                           "sources": [
+                            {
+                             "url": "https://yt3.ggpht.com/md6sasZiZefY3eGda9Zv87BOcjZwT4KEOjReSU-A2PLWPWKDsmOyPwRK29-Jt9Qjv-EtFhByliY=s88-c-k-c0x00ffffff-no-rj"
+                            }
+                           ],
+                           "processor": {
+                            "borderImageProcessor": {
+                             "circular": true
+                            }
+                           }
+                          },
+                          "accessibilityText": "Masters of Scale. Go to channel.",
+                          "avatarImageSize": "AVATAR_SIZE_M",
+                          "endpoint": {
+                           "innertubeCommand": {
+                            "commandMetadata": {
+                             "webCommandMetadata": {
+                              "url": "/@MastersofScale_",
+                              "webPageType": "WEB_PAGE_TYPE_CHANNEL",
+                              "rootVe": 3611,
+                              "apiUrl": "/youtubei/v1/browse"
+                             }
+                            },
+                            "browseEndpoint": {
+                             "browseId": "UCiemDAS1bXMBTx3jIIOukFg",
+                             "canonicalBaseUrl": "/@MastersofScale_"
+                            }
+                           }
+                          }
+                         }
+                        }
+                       }
+                      },
+                      {
+                       "listItemViewModel": {
+                        "title": {
+                         "content": "Reid Hoffman",
+                         "commandRuns": [
+                          {
+                           "startIndex": 0,
+                           "length": 12,
+                           "onTap": {
+                            "innertubeCommand": {
+                             "commandMetadata": {
+                              "webCommandMetadata": {
+                               "url": "/channel/UCmeNQxKCoV3cULPuPbcj7Ag",
+                               "webPageType": "WEB_PAGE_TYPE_CHANNEL",
+                               "rootVe": 3611,
+                               "apiUrl": "/youtubei/v1/browse"
+                              }
+                             },
+                             "browseEndpoint": {
+                              "browseId": "UCmeNQxKCoV3cULPuPbcj7Ag",
+                              "canonicalBaseUrl": "/channel/UCmeNQxKCoV3cULPuPbcj7Ag"
+                             }
+                            }
+                           }
+                          }
+                         ],
+                         "styleRuns": [
+                          {
+                           "startIndex": 0,
+                           "length": 12
+                          },
+                          {
+                           "fontColor": 4294967295
+                          },
+                          {
+                           "weightLabel": "FONT_WEIGHT_BOLD"
+                          }
+                         ]
+                        },
+                        "subtitle": {
+                         "content": "‎⁨@reidhoffman⁩ • ⁨118K subscribers⁩"
+                        },
+                        "trailingButtons": {
+                         "buttons": [
+                          {}
+                         ]
+                        },
+                        "leadingAccessory": {
+                         "avatarViewModel": {
+                          "image": {
+                           "sources": [
+                            {
+                             "url": "https://yt3.ggpht.com/EW2Zwi9-6P2KOUSLRu96UtN-yzmSrjUxFGHShCPwQ9smxhzh2n1dZXZDqEIj58FIDd0rSo0-=s88-c-k-c0x00ffffff-no-rj"
+                            }
+                           ],
+                           "processor": {
+                            "borderImageProcessor": {
+                             "circular": true
+                            }
+                           }
+                          },
+                          "accessibilityText": "Reid Hoffman. Go to channel.",
+                          "avatarImageSize": "AVATAR_SIZE_M",
+                          "endpoint": {
+                           "innertubeCommand": {
+                            "commandMetadata": {
+                             "webCommandMetadata": {
+                              "url": "/@reidhoffman",
+                              "webPageType": "WEB_PAGE_TYPE_CHANNEL",
+                              "rootVe": 3611,
+                              "apiUrl": "/youtubei/v1/browse"
+                             }
+                            },
+                            "browseEndpoint": {
+                             "browseId": "UCmeNQxKCoV3cULPuPbcj7Ag",
+                             "canonicalBaseUrl": "/@reidhoffman"
+                            }
+                           }
+                          }
+                         }
+                        }
+                       }
+                      }
+                     ]
+                    }
+                   }
+                  }
+                 },
+                 "screenVe": 269990
+                }
+               }
+              }
+             }
+            }
+           ],
+           "styleRuns": [
+            {
+             "startIndex": 0,
+             "length": 33
+            },
+            {
+             "startIndex": 16,
+             "length": 1,
+             "styleRunExtensions": {
+              "styleRunColorMapExtension": {
+               "colorMap": [
+                {
+                 "key": "USER_INTERFACE_THEME_DARK",
+                 "value": 4289374890
+                },
+                {
+                 "key": "USER_INTERFACE_THEME_LIGHT",
+                 "value": 4284506208
+                }
+               ]
+              }
+             }
+            },
+            {
+             "startIndex": 0,
+             "length": 33,
+             "fontColor": 4294967295
+            }
+           ],
+           "attachmentRuns": [
+            {
+             "startIndex": 16,
+             "element": {
+              "type": {
+               "imageType": {
+                "image": {
+                 "sources": [
+                  {
+                   "clientResource": {
+                    "imageName": "CHECK_CIRCLE_FILLED"
+                   },
+                   "width": 14,
+                   "height": 14
+                  }
+                 ]
+                }
+               }
+              },
+              "properties": {
+               "layoutProperties": {
+                "height": {
+                 "value": 14,
+                 "unit": "DIMENSION_UNIT_POINT"
+                },
+                "width": {
+                 "value": 14,
+                 "unit": "DIMENSION_UNIT_POINT"
+                },
+                "margin": {
+                 "left": {
+                  "value": 4,
+                  "unit": "DIMENSION_UNIT_POINT"
+                 }
+                }
+               }
+              }
+             },
+             "alignment": "ALIGNMENT_VERTICAL_CENTER"
+            }
+           ]
+          }
+         }
+        }
+       }
+      }
+     ]
+    }
+   }
+  }
+ }
+}

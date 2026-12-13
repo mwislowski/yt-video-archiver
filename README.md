@@ -8,7 +8,7 @@ This is the short guide for everyday use. Every option in detail: [docs/USAGE.md
 
 ## What the page contains
 
-- **Thumbnail, title, channel** with its avatar and subscriber count; a click on the avatar opens it at full size in a new tab.
+- **Thumbnail, title, channel** with its avatar and subscriber count (each channel of a video made together); a click on the avatar opens it at full size in a new tab.
 - **Facts:** duration, publication date, who could watch the video when it was not plainly public (unlisted, private, members, Premium, 18+), views, likes, comment count, and in grey the date of the copy.
 - **Full description** with clickable links, timestamps, `#hashtags` and `@handles`, and YouTube's **AI-generated summary**, if it offers one.
 - **Chapters** and other timestamp lists such as **Walkthroughs**, **info cards**, **People mentioned**, the video's **podcast** or course.

@@ -153,6 +153,10 @@ CARDS_KEY = "yt2html_cards"
 # The channel's avatar (image URL) from the watch page's owner row; yt-dlp
 # gives it only for channel pages, not for videos.
 CHANNEL_AVATAR_KEY = "yt2html_channel_avatar"
+# the channels of a video made together (YouTube's Collaborations; the user,
+# 10.12.2026), the owner first: [{name, channel_id, handle, subscribers,
+# verified, avatar}]; only for such videos (parse_collaborators())
+COLLABORATORS_KEY = "yt2html_collaborators"
 
 # How the data was downloaded, for "About this copy":
 # {yt2html: version, cookies_from_browser: browser name or None}.
@@ -228,7 +232,7 @@ VIDEO_GAP = "video"             # the video file asked for with --video did not 
 
 # Keys filled from the watch page; all None when the page cannot be read.
 PAGE_KEYS = (MARKERS_KEY, EXTRAS_KEY, YT_COUNT_KEY, COMMENTS_MESSAGE_KEY, LICENSE_KEY, CAPTION_KEY,
-             TRANSLATIONS_KEY, CHANNEL_AVATAR_KEY, ORIGINAL_AUDIO_KEY)
+             TRANSLATIONS_KEY, CHANNEL_AVATAR_KEY, ORIGINAL_AUDIO_KEY, COLLABORATORS_KEY)
 
 
 # --------------------------------------------------------------------------
@@ -462,6 +466,7 @@ def add_watch_page_data(ydl: yt_dlp.YoutubeDL, info: dict, cards: bool = True) -
     info[COMMENTS_MESSAGE_KEY] = parse_comments_message(data)
     info[LICENSE_KEY] = parse_license(data)
     info[CHANNEL_AVATAR_KEY] = parse_channel_avatar(data)
+    set_collaborators(info, parse_collaborators(data))
     if cards:
         info[CARDS_KEY] = parse_cards(data)
         resolve_card_links(ydl, info[CARDS_KEY])
@@ -494,6 +499,86 @@ def parse_channel_avatar(data: dict) -> str | None:
         if sources:
             url = max(sources, key=lambda t: t.get("width") or 0)["url"]
             return urllib.parse.urljoin("https:", url)  # sometimes "//yt3..."
+    return None
+
+
+def set_collaborators(info: dict, channels: list[dict] | None) -> None:
+    """COLLABORATORS_KEY (none for a video of one channel), and the owner's
+    avatar, count and badge from it: yt-dlp reads these wrongly for such a
+    video (the count from the words for screen readers, "161 thousand
+    subscribers" as 161; no badge; no avatar)."""
+    if not channels:
+        info.pop(COLLABORATORS_KEY, None)
+        return
+    info[COLLABORATORS_KEY] = channels
+    owner = channels[0]
+    info[CHANNEL_AVATAR_KEY] = info.get(CHANNEL_AVATAR_KEY) or owner.get("avatar")
+    if owner.get("subscribers") is not None:
+        info["channel_follower_count"] = owner["subscribers"]
+    info["channel_is_verified"] = owner.get("verified") or None
+
+
+# Invisible marks of the text's direction around the parts of a line
+DIRECTION_MARKS = re.compile("[\u200e\u200f\u2066-\u2069]")
+VERIFIED_ICONS = ("CHECK_CIRCLE_FILLED", "CHECK_CIRCLE_THICK", "CHECK", "OFFICIAL_ARTIST_BADGE")
+
+
+def subscriber_number(text: str) -> int | None:
+    """"161K subscribers" -> 161000, "1.23M subscribers" -> 1230000 (as
+    YouTube rounds it; None for anything else)."""
+    found = re.fullmatch(r"([\d.,]+)([KMB]?) subscribers?", text.strip())
+    if not found:
+        return None
+    try:
+        number = float(found.group(1).replace(",", ""))
+    except ValueError:
+        return None
+    return round(number * {"": 1, "K": 1e3, "M": 1e6, "B": 1e9}[found.group(2)])
+
+
+def parse_collaborators(data: dict) -> list[dict] | None:
+    """The channels of a video made together, from the Collaborators window
+    of the owner row (YOUTUBE.local.md 1.3): each with its name, id, handle,
+    subscribers (from "@handle • 161K subscribers"), badge and avatar; None
+    for a video of one channel."""
+    for secondary in secondary_info(data):
+        owner = (secondary.get("owner") or {}).get("videoOwnerRenderer") or {}
+        runs = (owner.get("attributedTitle") or {}).get("commandRuns") or []
+        items = [(((((((run.get("onTap") or {}).get("innertubeCommand") or {})
+                      .get("showDialogCommand") or {}).get("panelLoadingStrategy") or {})
+                    .get("inlineContent") or {}).get("dialogViewModel") or {})
+                  .get("customContent") or {}).get("listViewModel", {}).get("listItems")
+                 for run in runs]
+        items = next((found for found in items if found), None)
+        if not items:
+            continue
+        channels = []
+        for item in items:
+            view = item.get("listItemViewModel") or {}
+            title = view.get("title") or {}
+            browse = next((((r.get("onTap") or {}).get("innertubeCommand") or {})
+                           .get("browseEndpoint") for r in title.get("commandRuns") or []
+                           if (((r.get("onTap") or {}).get("innertubeCommand") or {})
+                               .get("browseEndpoint"))), {})
+            parts = [part.strip() for part in DIRECTION_MARKS.sub(
+                "", (view.get("subtitle") or {}).get("content") or "").split(" • ")]
+            handle = next((part for part in parts if part.startswith("@")), None)
+            count = next((part for part in parts if part.endswith(("subscriber", "subscribers"))), "")
+            icons = json.dumps(title.get("attachmentRuns") or [])
+            sources = [source for source in (((view.get("leadingAccessory") or {})
+                                              .get("avatarViewModel") or {}).get("image") or {})
+                       .get("sources") or [] if source.get("url")]
+            if not title.get("content"):
+                continue
+            channels.append({
+                "name": title["content"],
+                "channel_id": browse.get("browseId"),
+                "handle": handle,
+                "subscribers": subscriber_number(count),
+                "verified": any(f'"{icon}"' in icons for icon in VERIFIED_ICONS),
+                "avatar": (urllib.parse.urljoin("https:", max(
+                    sources, key=lambda t: t.get("width") or 0)["url"]) if sources else None)})
+        return channels if len(channels) > 1 else None
     return None
 
 
@@ -2375,6 +2460,7 @@ h1.title{font-size:20px;line-height:28px;font-weight:700;margin:12px 0 0;
   overflow-wrap:anywhere}
 h1.title a{color:var(--text)}
 .channel{display:flex;align-items:center;gap:12px;margin-top:12px}
+.channels{display:flex;flex-wrap:wrap;column-gap:24px}
 .channel .name{font-size:16px;font-weight:700;line-height:22px}
 .channel .name a{color:var(--text)}
 .channel .subs{color:var(--muted);font-size:12px;line-height:18px}
@@ -3276,12 +3362,14 @@ def image_gaps(info: dict, thumbnail: str | None, cover: str | None,
         note("thumbnail", "thumbnail")
     if not cover:
         note("cover", "cover")
-    channel = channel_avatar_url(info)
-    if channel and channel not in avatar_uris:
-        note("channel avatar", "channel avatar")
-    full = full_avatar_url(channel)
-    if full and full not in extra_images:
-        note("channel avatar full size", "full-size channel avatar")
+    channels = [url for url in channel_avatar_urls(info) if url]
+    for key, wanted, got, name in (
+            ("channel avatar", channels, avatar_uris, "channel avatar"),
+            ("channel avatar full size", [full for full in map(full_avatar_url, channels) if full],
+             extra_images, "full-size channel avatar")):
+        missing = sum(1 for url in wanted if url not in got)
+        if missing:
+            note(key, name if len(wanted) == 1 else f"{missing} of {len(wanted)} {name}s")
     for key, wanted, got, name in (
             ("avatars", set() if no_avatars else comment_avatar_urls(info), avatar_uris,
              "comment avatars"),
@@ -3427,17 +3515,18 @@ def render_player(video_names: list[str], video_files: list[str] | None = None,
 # A blob: address, since browsers do not open a data: address in a tab.
 AVATAR_JS = r"""
 (function () {
-  var full = document.querySelector('template.full-avatar');   // with it, the avatar has data-full
-  if (!full) return;
-  var avatar = document.querySelector('.channel .avatar[data-full]');
-  avatar.title = 'Open the full-size avatar';
-  avatar.style.cursor = 'pointer';
-  avatar.addEventListener('click', function () {
-    var src = full.content.querySelector('img').getAttribute('src');
-    var bytes = atob(src.slice(src.indexOf(',') + 1)), data = new Uint8Array(bytes.length);
-    for (var i = 0; i < bytes.length; i++) data[i] = bytes.charCodeAt(i);
-    var type = src.slice(5, src.indexOf(';'));
-    window.open(URL.createObjectURL(new Blob([data], {type: type})), '_blank');
+  // each channel's avatar with data-full: its image in the <template> after the channel
+  document.querySelectorAll('.channel .avatar[data-full]').forEach(function (avatar) {
+    var full = avatar.closest('.channel').nextElementSibling;
+    avatar.title = 'Open the full-size avatar';
+    avatar.style.cursor = 'pointer';
+    avatar.addEventListener('click', function () {
+      var src = full.content.querySelector('img').getAttribute('src');
+      var bytes = atob(src.slice(src.indexOf(',') + 1)), data = new Uint8Array(bytes.length);
+      for (var i = 0; i < bytes.length; i++) data[i] = bytes.charCodeAt(i);
+      var type = src.slice(5, src.indexOf(';'));
+      window.open(URL.createObjectURL(new Blob([data], {type: type})), '_blank');
+    });
   });
 })();
 """
@@ -4651,10 +4740,19 @@ def about_images(info: dict, thumbnail: str | None, avatar_uris: dict[str, str],
     size = image_size(thumbnail) if thumbnail else None
     parts = [f"thumbnail {size[0]}×{size[1]}" if size else
              "thumbnail" if thumbnail else "no thumbnail"]
-    channel = channel_avatar_url(info)
-    parts.append(("channel avatar" if channel in avatar_uris else
-                  "channel avatar shown as a letter" if channel else "no channel avatar")
-                 + (", also at full size" if full_avatar_url(channel) in extra_images else ""))
+    channels = channel_avatar_urls(info)
+    channel = channels[0]
+    fulls = [full_avatar_url(url) for url in channels]
+    if len(channels) > 1:   # a video made together: each channel's
+        parts.append(f"channel avatars {sum(1 for u in channels if u in avatar_uris)} of "
+                     f"{len(channels)}" + (", also at full size" if all(
+                         full in extra_images for full in fulls) else
+                         f", at full size {sum(1 for f in fulls if f in extra_images)}"
+                         if any(f in extra_images for f in fulls) else ""))
+    else:
+        parts.append(("channel avatar" if channel in avatar_uris else
+                      "channel avatar shown as a letter" if channel else "no channel avatar")
+                     + (", also at full size" if fulls[0] in extra_images else ""))
     wanted = comment_avatar_urls(info)
     if no_avatars:
         parts.append("comment avatars left out")
@@ -5988,6 +6086,16 @@ def channel_avatar_url(info: dict) -> str | None:
          if c.get("author_is_uploader") and c.get("author_thumbnail")), None)
 
 
+def channel_avatar_urls(info: dict) -> list[str | None]:
+    """The avatar of each channel shown under the video: the channels of a
+    video made together (COLLABORATORS_KEY), else the one channel."""
+    channels = info.get(COLLABORATORS_KEY)
+    if channels:
+        return [channel_avatar_url(info) if i == 0 else c.get("avatar")
+                for i, c in enumerate(channels)]
+    return [channel_avatar_url(info)]
+
+
 def comment_avatar_urls(info: dict) -> set[str]:
     """The avatars of the comment authors (the channel's own is apart: it stays
     with --page avatars:no). The same set is downloaded and counted in "About this copy"."""
@@ -5998,7 +6106,7 @@ def avatar_urls(info: dict, comments: bool = True) -> set[str]:
     """The avatars to download: the channel's, and the comment authors' unless
     left out (--page avatars:no)."""
     urls = comment_avatar_urls(info) if comments else set()
-    return {url for url in urls | {channel_avatar_url(info)} if url}
+    return {url for url in urls | set(channel_avatar_urls(info)) if url}
 
 
 def render_page(info: dict, thumbnail: str | None, avatar_uris: dict[str, str],
@@ -6037,20 +6145,33 @@ def render_page(info: dict, thumbnail: str | None, avatar_uris: dict[str, str],
 
     body.append(f'<h1 class="title">{link(url, title)}</h1>')
 
-    channel_name = link(channel_url, uploader) if channel_url else esc(uploader)
-    verified = ' <span class="badge" title="Verified">✓</span>' if info.get("channel_is_verified") else ""
-    subs = info.get("channel_follower_count")
-    subs_text = f"{format_compact(subs)} subscribers" if subs is not None else ""
-    # the avatar at full size, opened in a new tab by a click on it (AVATAR_JS)
-    full_url = full_avatar_url(channel_avatar)
-    full_uri = (extra_images or {}).get(full_url or "")
-    body.append('<div class="channel">'
-                + avatars.html(channel_avatar, info.get("uploader") or info.get("channel") or "",
-                               " data-full" if full_uri else "")
-                + f'<div><div class="name">{channel_name}{verified}</div>'
+    def channel_block(name: str, url: str | None, is_verified: bool, subs, avatar: str | None,
+                      letter: str) -> str:
+        """A channel under the video: its avatar, name and subscribers; the
+        avatar at full size after it, opened in a new tab by a click (AVATAR_JS)."""
+        badge = ' <span class="badge" title="Verified">✓</span>' if is_verified else ""
+        subs_text = f"{format_compact(subs)} subscribers" if subs is not None else ""
+        full_url = full_avatar_url(avatar)
+        full_uri = (extra_images or {}).get(full_url or "")
+        return ('<div class="channel">'
+                + avatars.html(avatar, letter, " data-full" if full_uri else "")
+                + f'<div><div class="name">{link(url, name) if url else esc(name)}{badge}</div>'
                 + f'<div class="subs">{esc(subs_text)}</div></div></div>'
                 + (f'<template class="full-avatar"><img class="full-avatar" src="{full_uri}" '
                    f'data-key="{image_key(full_url)}" alt=""></template>' if full_uri else ""))
+
+    owner = channel_block(uploader, channel_url, bool(info.get("channel_is_verified")),
+                          info.get("channel_follower_count"), channel_avatar,
+                          info.get("uploader") or info.get("channel") or "")
+    together = info.get(COLLABORATORS_KEY) or []
+    if len(together) > 1:   # a video made together: each channel the same way (the user, 13.12.2026)
+        body.append('<div class="channels">' + owner + "".join(
+            channel_block(c.get("name") or "", f"{YOUTUBE}/channel/{c['channel_id']}"
+                          if c.get("channel_id") else None, bool(c.get("verified")),
+                          c.get("subscribers"), c.get("avatar"), c.get("name") or "")
+            for c in together[1:]) + "</div>")
+    else:
+        body.append(owner)
 
     body.append('<div class="facts">' + PLAYER_TILE
                 + fact("Duration", format_duration(duration))
@@ -6995,6 +7116,7 @@ def refresh_saved(info: dict, fresh: dict) -> dict | None:
                 info.setdefault(PREVIOUS_KEY, []).append({"until": today, key: info.get(key)})
             info[key] = fresh[key]
     if fresh.get(MARKERS_KEY) is not None:   # None: the watch page not read now
+        set_collaborators(info, fresh.get(COLLABORATORS_KEY))
         previous = info.get(PREVIOUS_KEY) or []
         keep_earlier_markers(info, fresh[MARKERS_KEY], previous)
         if previous:
@@ -7450,9 +7572,10 @@ def archive(source: str, args: argparse.Namespace, playlist: dict | None = None,
             extra=fetch_images(extra_image_urls(shown()), "images (people, podcast, cards)",
                                kept=keyed, reuse=reuse))
         # the channel avatar at full size: among the other images (not counted there)
-        full = full_avatar_url(channel_avatar_url(info))
-        images["extra"].update(fetch_images({full} if full else set(),
-                                            "full-size channel avatar", kept=keyed, reuse=reuse))
+        full = {full_avatar_url(url) for url in channel_avatar_urls(info)} - {None}
+        images["extra"].update(fetch_images(full, "full-size channel avatar" if len(full) == 1
+                                            else "full-size channel avatars",
+                                            kept=keyed, reuse=reuse))
 
     try:
         archived = dt.date.fromisoformat(info.get(ARCHIVED_KEY) or "")

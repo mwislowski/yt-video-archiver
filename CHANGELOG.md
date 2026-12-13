@@ -6,6 +6,7 @@ All notable changes to this project. Versions before 1.0: the third number for f
 
 ### Added
 
+- **Videos made together by several channels** (YouTube's *Collaborations*): each channel is shown under the video as one alone, with its avatar, name, badge and subscribers, side by side; saved data keep them in `yt2html_collaborators`. Copies saved before get them at their next `--json refresh`.
 - **The channel's avatar at full size:** the page keeps it also at the size it was uploaded (e.g. 1254×1254), and a click on the avatar under the video opens it in a new tab; it is shown small as before. A page made again takes it from the old page; pages made before get it at their next rebuild (one image more to download).
 
 ### Changed
@@ -15,6 +16,7 @@ All notable changes to this project. Versions before 1.0: the third number for f
 
 ### Fixed
 
+- **The owner of a video made together** had the wrong subscriber count (161 instead of 161K: yt-dlp reads it from the words for screen readers), no avatar (a letter) and no ✓; they now come from the page's list of the channels.
 - **A refusal repeated no longer makes the page again:** a translation YouTube refuses again for the same reason keeps the day of its first refusal (as the notes of images, comments and `--video` did), so `--json add` leaves the data and the page as they are, with `Nothing new for the saved data; the page stays as it is: …`; before, each refusal dated the note anew and the page was made again for that date alone. A note with another reason gets the new day.
 - **No second page after `Video skipped (file exists)`:** when `--video` downloads nothing and finds the files as the saved data describe them, the page made in that run is not made again, and the day of the run that downloaded them stays.
 - **The files of one video given together count once with `--page load` and `--json show`:** `yt2html * --json show` in a video's folder showed the same block for each of its files (data, page, video, tracks, SRT files: 21 blocks and `21 videos` for one video), and `--page load` made its page as many times. Files leading to the same saved data are now one source (`Ignored 20 duplicate files given on the command line.`), and the files of a video without saved data give one `FAILED`. `--json merge` still merges every SRT file given.

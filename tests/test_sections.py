@@ -776,3 +776,150 @@ def test_a_click_opens_the_full_avatar_in_a_new_tab(info, chromium, tmp_path):
         assert page.locator(".channel .avatar").get_attribute("title") is None
     finally:
         page.close()
+
+
+# A video made together (YouTube's Collaborations; the user, 10.12 and 13.12.2026) ----
+
+def collaboration_data():
+    return json.loads((Path(__file__).parent / "data" / "collaboration_owner.json")
+                      .read_text(encoding="utf-8"))
+
+
+OWNER_AVATAR = ("https://yt3.ggpht.com/md6sasZiZefY3eGda9Zv87BOcjZwT4KEOjReSU-A2PLWPWKDsmOyPwRK29"
+                "-Jt9Qjv-EtFhByliY=s88-c-k-c0x00ffffff-no-rj")
+REID_AVATAR = ("https://yt3.ggpht.com/EW2Zwi9-6P2KOUSLRu96UtN-yzmSrjUxFGHShCPwQ9smxhzh2n1dZXZDqE"
+               "Ij58FIDd0rSo0-=s88-c-k-c0x00ffffff-no-rj")
+
+
+def test_the_channels_of_a_video_made_together():
+    # x7Z_1miRWB8 "Masters of Scale and Reid Hoffman", from the watch page of 10.12.2026
+    assert yt2html.parse_collaborators(collaboration_data()) == [
+        {"name": "Masters of Scale", "channel_id": "UCiemDAS1bXMBTx3jIIOukFg",
+         "handle": "@MastersofScale_", "subscribers": 161_000, "verified": True,
+         "avatar": OWNER_AVATAR},
+        {"name": "Reid Hoffman", "channel_id": "UCmeNQxKCoV3cULPuPbcj7Ag",
+         "handle": "@reidhoffman", "subscribers": 118_000, "verified": False,
+         "avatar": REID_AVATAR}]
+    assert yt2html.parse_collaborators({}) is None                   # one channel: none
+    for text, number in (("161K subscribers", 161_000), ("1.23M subscribers", 1_230_000),
+                         ("987 subscribers", 987), ("1 subscriber", 1), ("2B subscribers", 2e9),
+                         ("No subscribers", None), ("", None), ("1.2.3K subscribers", None)):
+        assert yt2html.subscriber_number(text) == number, text
+
+
+def test_the_owner_from_the_channels_not_from_yt_dlp():
+    # yt-dlp: 161 (from "161 thousand subscribers"), no badge, no avatar
+    info = {"channel_follower_count": 161, "channel_is_verified": None,
+            yt2html.CHANNEL_AVATAR_KEY: None}
+    channels = yt2html.parse_collaborators(collaboration_data())
+    yt2html.set_collaborators(info, channels)
+    assert info == {"channel_follower_count": 161_000, "channel_is_verified": True,
+                    yt2html.CHANNEL_AVATAR_KEY: OWNER_AVATAR,
+                    yt2html.COLLABORATORS_KEY: channels}
+    yt2html.set_collaborators(info, None)        # a video of one channel: no key
+    assert yt2html.COLLABORATORS_KEY not in info and info["channel_follower_count"] == 161_000
+
+
+def test_a_refresh_reads_the_channels_from_the_watch_page_read_now():
+    channels = yt2html.parse_collaborators(collaboration_data())
+    info = {"channel_follower_count": 161}       # saved before
+    fresh = {yt2html.MARKERS_KEY: [], yt2html.COLLABORATORS_KEY: channels,
+             "channel_follower_count": 161_000, "comments": None}
+    yt2html.refresh_saved(info, fresh)
+    assert info[yt2html.COLLABORATORS_KEY] == channels and info["channel_is_verified"] is True
+    assert info["channel_follower_count"] == 161_000
+    # the watch page not read now (MARKERS_KEY None): the saved channels stay
+    yt2html.refresh_saved(info, {yt2html.MARKERS_KEY: None, "comments": None})
+    assert info[yt2html.COLLABORATORS_KEY] == channels
+
+
+def together(info):
+    info.update(uploader="Masters of Scale", channel="Masters of Scale",
+                channel_url="https://www.youtube.com/channel/UCiemDAS1bXMBTx3jIIOukFg",
+                channel_follower_count=161, channel_is_verified=None)
+    info[yt2html.CHANNEL_AVATAR_KEY] = None
+    info["comments"] = []
+    yt2html.set_collaborators(info, yt2html.parse_collaborators(collaboration_data()))
+    return info
+
+
+def test_each_channel_under_the_video_as_one_alone(info):
+    info = together(info)
+    small = {OWNER_AVATAR: "data:image/png;base64,AAAA", REID_AVATAR: "data:image/png;base64,BBBB"}
+    full = {yt2html.full_avatar_url(OWNER_AVATAR): "data:image/png;base64,CCCC",
+            yt2html.full_avatar_url(REID_AVATAR): "data:image/png;base64,DDDD"}
+    html = yt2html.render_page(info, None, small, DAY, extra_images=full)
+    row = html[html.index('<div class="channels">'):html.index('<div class="facts">')]
+    blocks = row.split('<div class="channel">')[1:]
+    assert len(blocks) == 2
+    assert ('<a href="https://www.youtube.com/channel/UCiemDAS1bXMBTx3jIIOukFg" target="_blank" '
+            'rel="noopener noreferrer">Masters of Scale</a> <span class="badge" title="Verified">✓'
+            '</span></div><div class="subs">161K subscribers</div>') in blocks[0]
+    assert ('<a href="https://www.youtube.com/channel/UCmeNQxKCoV3cULPuPbcj7Ag" target="_blank" '
+            'rel="noopener noreferrer">Reid Hoffman</a></div><div class="subs">118K subscribers'
+            '</div>') in blocks[1]
+    assert all("data-full" in block and 'class="full-avatar"' in block for block in blocks)
+    assert "channel avatars 2 of 2, also at full size" in html
+    assert yt2html.avatar_urls(info) == {OWNER_AVATAR, REID_AVATAR}
+    # one of them missing: counted
+    gaps = yt2html.image_gaps(info, "t", "c", {OWNER_AVATAR: "x"}, {}, False)
+    assert gaps["channel avatar"]["reason"] == "1 of 2 channel avatars could not be downloaded"
+    assert gaps["channel avatar full size"]["reason"] == ("2 of 2 full-size channel avatars "
+                                                          "could not be downloaded")
+    html = yt2html.render_page(info, None, small, DAY,
+                               extra_images={yt2html.full_avatar_url(REID_AVATAR): "data:x;base64,"})
+    assert "channel avatars 2 of 2, at full size 1" in html
+
+
+@pytest.mark.browser
+def test_each_channel_opens_its_own_full_avatar(info, chromium, tmp_path):
+    info = together(info)
+    small = {OWNER_AVATAR: png(8, 8), REID_AVATAR: png(8, 8)}
+    full = {yt2html.full_avatar_url(OWNER_AVATAR): png(30, 20),
+            yt2html.full_avatar_url(REID_AVATAR): png(12, 34)}
+    path = tmp_path / "Title [TESTVIDEO01].html"
+    path.write_text(yt2html.render_page(info, None, small, DAY, extra_images=full),
+                    encoding="utf-8")
+    for width, side_by_side in ((1280, True), (360, False)):
+        page = chromium.new_page(viewport={"width": width, "height": 900})
+        try:
+            page.goto(path.as_uri())
+            boxes = [b.bounding_box() for b in page.locator(".channel").all()]
+            assert (boxes[0]["y"] == boxes[1]["y"]) is side_by_side   # on a phone, one under the other
+            if side_by_side:
+                assert boxes[1]["x"] - (boxes[0]["x"] + boxes[0]["width"]) == 24
+            for avatar, size in ((page.locator(".channel .avatar").nth(0), [30, 20]),
+                                 (page.locator(".channel .avatar").nth(1), [12, 34])):
+                with page.expect_popup() as opened:
+                    avatar.click()
+                tab = opened.value
+                tab.wait_for_load_state()
+                assert tab.evaluate("[document.images[0].naturalWidth, "
+                                    "document.images[0].naturalHeight]") == size
+                tab.close()
+        finally:
+            page.close()
+
+
+def test_the_channels_read_with_care():
+    data = collaboration_data()
+    owner = data["contents"]["twoColumnWatchNextResults"]["results"]["results"]["contents"][0][
+        "videoSecondaryInfoRenderer"]["owner"]["videoOwnerRenderer"]
+    items = owner["attributedTitle"]["commandRuns"][0]["onTap"]["innertubeCommand"][
+        "showDialogCommand"]["panelLoadingStrategy"]["inlineContent"]["dialogViewModel"][
+        "customContent"]["listViewModel"]["listItems"]
+    # a subtitle without a handle: the count all the same, no handle
+    items[1]["listItemViewModel"]["subtitle"]["content"] = "⁨118K subscribers⁩"
+    second = yt2html.parse_collaborators(data)[1]
+    assert second["handle"] is None and second["subscribers"] == 118_000
+    # a window with one channel only: not a video made together
+    del items[1:]
+    assert yt2html.parse_collaborators(data) is None
+
+
+def test_a_verified_channel_beside_the_owner_has_its_badge(info):
+    info = together(info)
+    info[yt2html.COLLABORATORS_KEY][1]["verified"] = True
+    html = yt2html.render_page(info, None, {}, DAY)
+    second = html[html.index('<div class="channels">'):].split('<div class="channel">')[2]
+    assert 'Reid Hoffman</a> <span class="badge" title="Verified">✓</span>' in second

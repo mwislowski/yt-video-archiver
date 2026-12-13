@@ -10,7 +10,7 @@ A **list file** of videos, playlists and video files of your own gets an **index
 
 ## What the page contains
 
-- **Thumbnail, title, channel** with its avatar and subscriber count. The page keeps the channel's avatar also at the size it was uploaded (asked of YouTube as `=s0`, e.g. 1254×1254 where the channel's page offers 900): a click on the avatar opens it in a new tab (with JavaScript; it is shown small as before). A page made again takes it from the old page; one made before gets it at its next rebuild.
+- **Thumbnail, title, channel** with its avatar and subscriber count; for a video made together by several channels (YouTube's *Collaborations*), each channel in the same way, side by side (one under the other on a phone), the owner first. Copies saved before get the other channels at their next `--json refresh`. The page keeps the channel's avatar also at the size it was uploaded (asked of YouTube as `=s0`, e.g. 1254×1254 where the channel's page offers 900): a click on the avatar opens it in a new tab (with JavaScript; it is shown small as before). A page made again takes it from the old page; one made before gets it at its next rebuild.
 - **Facts:** duration, publication date, who could watch the video when it was not plainly public (*Access*: unlisted, private, members, Premium, or sign-in with an 18+ mark for an age-restricted video), views, likes, comment count, and in grey the *Snapshot* date (when the data was downloaded; added by the program, not by YouTube). The tiles are all of one size.
 - **Full description** (what YouTube hides behind *Show more*) with clickable links, timestamps, `#hashtags` and `@handles`.
 - **AI-generated video summary**, if YouTube offers one.
