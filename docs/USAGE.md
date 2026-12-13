@@ -290,7 +290,7 @@ What stays: the comments, the counts (views, likes), the description and the cop
 ```
 Kurs [Un9FT291lsU]  (Kurs [Un9FT291lsU].info.json, 4.2 MB)
   Data:       downloaded 22.11.2026 23:01 (yt2html 0.10.7)
-              updated 25.11.2026 (translation en)
+              updated 25.11.2026 10:12
   Contents:   playlist            saved: video 3 of 12 in Kurs Pythona
               video page          saved
               markers             saved: chapters (12), from the description
@@ -309,7 +309,7 @@ Kurs [Un9FT291lsU]  (Kurs [Un9FT291lsU].info.json, 4.2 MB)
   (to try again: yt2html Un9FT291lsU --json add --transcript plain,dual:fr)
 ```
 
-- **Levels:** `--json show:brief` gives one line per video with only what is missing (`Kurs [Un9FT291lsU]  not saved: transcript fr`, or `all saved`), for a look over a whole folder; `--json show:standard`, the same as `--json show`, the block above; `--json show:full` also names the parts no command asked for (`comments  not asked for: --page comments:no`, `video file  not asked for`), a full map of the copy.
+- **Levels:** `--json show:brief` gives one line per video with only what is missing (`Kurs [Un9FT291lsU]  not saved: transcript fr`, or `all saved`), for a look over a whole folder; `--json show:standard`, the same as `--json show`, the block above, its `Data` folding the later runs as the *Downloaded* row of the page does (`updated or refreshed 15× (29.11–08.12.2026), last 08.12.2026 01:05`; what they added is in `Contents`); `--json show:full` lists each run with its time and what it added (`updated 25.11.2026 10:12 (translation en)`) and also names the parts no command asked for (`comments  not asked for: --page comments:no`, `video file  not asked for`), a full map of the copy.
 - **`Contents`:** the parts in the order of *About this copy* on the page. Each is `saved`, `partly saved` (e.g. comments interrupted with `Ctrl+C`, a video page read without the player data), `not saved` (a command asked for it and it did not come: the reason and the day, `(not asked for again)` when YouTube does not have it, so the same command does not ask again) or, with `show:full`, `not asked for`. A translation, subtitles of their own and an extra audio track get a line of their own only when the data have them or note them as missing. The images are in the page, not in the data, so their line comes from the page next to the data (none without a page).
 - **What it takes:** the sources of `--page load` (video ids, names, `.info.json` files, patterns such as `"*.info.json"`), or `--index FILE`: the videos of the list, its playlists as its index page keeps them (a playlist the index does not keep is left out, with a note). For several videos a last line sums them up: `12 videos: translation en in 9, own translations in 2; video in 12 (1080p 2, 720p 8, 480p 2; 1 not described); no page for 1` (with `--index`, also the videos of the list without saved data).
 - **`possible`:** the `--transcript` versions `--page load` can show from the data, one for each source: `dual:CODE` for a translation (`dual:CODE.translated` for YouTube's when your own is there too; `plain:` and `timed:` take the same), `plain:CODE.KIND` for subtitles of their own.

@@ -1466,20 +1466,25 @@ def test_the_history_goes_into_the_copy_made_again(tmp_path, youtube, capsys):
     assert runs[2]["replaced"] == first and runs[2]["date"] == today and len(runs) == 3
     assert (f";<br>before it: downloaded {yt2html.format_date(first)}; updated or refreshed 2× "
             "(20.11–22.11.2026), last 22.11.2026 21:15</dd>") in page(tmp_path).read_text("utf-8")
-    lines = yt2html.show_data(data)
+    lines = yt2html.show_data(data, "full")
     assert lines[0].endswith(", again (--page ovr)")
     assert lines[1:] == [f"before it: downloaded {yt2html.format_date(first)}",
-                         "before it: updated 20.11.2026 (translation pl)",
-                         "before it: refreshed 22.11.2026 (2 new comments)"]
+                         "before it: updated 20.11.2026 18:02 (translation pl)",
+                         "before it: refreshed 22.11.2026 21:15 (2 new comments)"]
+    # show:standard folds them, as the page does (the user, 13.12.2026)
+    assert yt2html.show_data(data)[1:] == [
+        f"before it: downloaded {yt2html.format_date(first)}",
+        "before it: updated or refreshed 2× (20.11–22.11.2026), last 22.11.2026 21:15"]
     # a later run of this copy comes before "before it"; made again twice: the first copy
     data[yt2html.UPDATES_KEY] += [{"date": "2026-11-28", "time": "09:00", "added": ["x"]}]
-    assert yt2html.show_data(data)[1] == "updated 28.11.2026 (x)"
+    assert yt2html.show_data(data, "full")[1] == "updated 28.11.2026 09:00 (x)"
     data[yt2html.UPDATES_KEY] += [{"date": "2026-11-29", "replaced": today}]
-    lines = yt2html.show_data(data)
+    lines = yt2html.show_data(data, "full")
     assert lines[1:3] == [f"before it: downloaded {yt2html.format_date(first)}",
-                          "before it: updated 20.11.2026 (translation pl)"]
-    assert lines[-2:] == [f"before it: downloaded again {yt2html.format_date(today)}",
-                          "before it: updated 28.11.2026 (x)"]
+                          "before it: updated 20.11.2026 18:02 (translation pl)"]
+    assert re.fullmatch(rf"before it: downloaded again {yt2html.format_date(today)} \d\d:\d\d",
+                        lines[-2])
+    assert lines[-1] == "before it: updated 28.11.2026 09:00 (x)"
 
 
 def test_carry_history_without_any():

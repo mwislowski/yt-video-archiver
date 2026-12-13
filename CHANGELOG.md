@@ -7,6 +7,7 @@ All notable changes to this project. Versions before 1.0: the third number for f
 ### Changed
 
 - **`--olang` no longer refuses a version in the language it sets:** `dual:pl` or `plain,plain:pl` with `--olang pl` were errors before anything was read; now, as without `--olang`, the page shows `dual:pl` as `timed` and the same version once, with the usual note (`Transcript: dual:pl: the original is Polish; shown as timed.`). With saved data whose transcript is still in another language (until `--transcript ovr`), `dual:pl` is its translation into Polish, which the error refused.
+- **`--json show` folds the runs in `Data`** as the *Downloaded* row of the page does (`updated or refreshed 15× (29.11–08.12.2026), last 08.12.2026 01:05`), instead of a line for each run; `--json show:full` still lists each run, now with its time (`updated 29.11.2026 19:42 (own translation pl)`).
 
 ### Fixed
 

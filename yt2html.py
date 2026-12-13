@@ -4247,12 +4247,13 @@ def folded_runs(updates: list[dict], words: dict) -> list[str]:
     refreshed 13× (29.11–03.12.2026), last 03.12.2026 04:07"). A copy made
     again and a check that found the video no longer on YouTube stand on
     their own and close the period; `words`: YouTube's words after the run
-    with that index. Already escaped."""
+    with that index (escaped for the page; --json show gives none, and the
+    days and times need no escaping)."""
     parts, period = [], []
 
     def one(update: dict) -> str:
-        return (f"{run_event(update)} {esc(format_date(update['date']))} "
-                f"{esc(update.get('time') or '')}").rstrip()
+        return (f"{run_event(update)} {format_date(update['date'])} "
+                f"{update.get('time') or ''}").rstrip()
 
     def close() -> None:
         if len(period) == 1:
@@ -5424,9 +5425,11 @@ def show_lines(label: str, lines: list[str]) -> list[str]:
     return [head + lines[0]] + [" " * SHOW_INDENT + line for line in lines[1:]]
 
 
-def show_data(info: dict) -> list[str]:
+def show_data(info: dict, level: str = "standard") -> list[str]:
     """The Data part: the download and the later runs (the playlist is in
-    Contents)."""
+    Contents). show:full names each run with its time and what it did;
+    standard folds them as the Downloaded row does (folded_runs(); the user,
+    07.12.2026 and 13.12.2026: what they added is in Contents)."""
     epoch = info.get("epoch")
     when = (date_time(dt.datetime.fromtimestamp(epoch)) if epoch else
             format_date(info[ARCHIVED_KEY]) if info.get(ARCHIVED_KEY) else "date unknown")
@@ -5441,13 +5444,18 @@ def show_data(info: dict) -> list[str]:
         done += [plural(comments[key], word) + after for key, word, after in
                  (("new", "new comment", ""), ("gone", "comment", " gone"),
                   ("back", "comment", " back")) if comments.get(key)]
-        return (f"{run_event(update)} {format_date(update['date'])}"
+        return (f"{run_event(update)} {format_date(update['date'])} "
+                f"{update.get('time') or ''}".rstrip()
                 + (f" ({', '.join(done)})" if done else ""))
 
-    lines += [run_line(update) for update in updates]
+    def runs(updates: list[dict]) -> list[str]:
+        return ([run_line(update) for update in updates] if level == "full"
+                else folded_runs(updates, {}))
+
+    lines += runs(updates)
     if first:   # the copies before this one
         lines += [f"before it: downloaded {format_date(first)}"]
-        lines += [f"before it: {run_line(update)}" for update in before]
+        lines += [f"before it: {line}" for line in runs(before)]
     unavailable = info.get(UNAVAILABLE_KEY)
     if unavailable:
         lines.append(f"no longer on YouTube: {unavailable.get('reason') or 'reason unknown'}")
@@ -5800,7 +5808,7 @@ def show_block(info: dict, data_path: Path, level: str = "standard") -> tuple[li
                      f'--page load --transcript')
     transcript = show_transcript(info)
     lines = ([f"{head}  ({data_path.name}, {size_text})"]
-             + show_lines("Data", show_data(info)) + show_lines("Contents", contents_lines(rows))
+             + show_lines("Data", show_data(info, level)) + show_lines("Contents", contents_lines(rows))
              + (show_lines("Transcript", transcript) if transcript else [])
              + show_lines("Next to it", files) + [f"  ({hint})" for hint in hints])
     return lines, found

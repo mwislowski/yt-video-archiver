@@ -82,8 +82,7 @@ def test_the_block(capsys, tmp_path, info):
     assert out.splitlines() == [
         f'Test: "video" | part 1 / <2>? [{ID}]  ({path.name}, {-(-size // 1000)} kB)',
         "  Data:       downloaded 22.11.2026 (yt2html 0.10.7)",
-        "              updated 24.11.2026 (translation pl)",
-        "              refreshed 25.11.2026 (2 new comments, 1 comment gone, 3 comments back)",
+        "              updated or refreshed 2× (24.11–25.11.2026), last 25.11.2026",
         "  Contents:   playlist            saved: video 3 of 12 in Series",
         "              video page          saved",
         "              markers             saved: chapters (3), from the description; "
@@ -213,6 +212,33 @@ def test_options_it_refuses(capsys, tmp_path, saved):
     before = saved.read_bytes()
     assert sorted(p.name for p in tmp_path.iterdir()) == [saved.name]
     assert saved.read_bytes() == before
+
+
+def test_data_folded_as_the_downloaded_row_and_in_full(capsys, tmp_path, info):
+    # standard folds the runs as the page's Downloaded row; full names each, with
+    # its time and what it did (the user, 07.12.2026 and 13.12.2026)
+    data = rich(info)
+    data[yt2html.UPDATES_KEY] = [
+        {"date": "2026-11-24", "time": "10:12", "added": ["translation pl"]},
+        {"date": "2026-11-25", "time": "18:40", "refreshed": True, "comments": {"new": 2}},
+        {"date": "2026-11-26", "time": "09:05", "unavailable": True}]
+    data[yt2html.UNAVAILABLE_KEY] = {"status": "private", "reason": "Private <video>"}
+    assert yt2html.show_data(data)[1:] == [
+        "updated or refreshed 2× (24.11–25.11.2026), last 25.11.2026 18:40",
+        "no longer on YouTube 26.11.2026 09:05",
+        "no longer on YouTube: Private <video>"]          # not escaped, said once
+    # the page's row: YouTube's words escaped
+    assert yt2html.folded_runs(data[yt2html.UPDATES_KEY], {2: "Private <video>"})[-1] == (
+        "no longer on YouTube 26.11.2026 09:05 “Private &lt;video&gt;”")
+    assert yt2html.show_data(data, "full")[1:] == [
+        "updated 24.11.2026 10:12 (translation pl)",
+        "refreshed 25.11.2026 18:40 (2 new comments)",
+        "no longer on YouTube 26.11.2026 09:05",
+        "no longer on YouTube: Private <video>"]
+    path = tmp_path / f"Title [{ID}].info.json"
+    path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+    code, out = run(capsys, ID, "-o", str(tmp_path), "--json", "show:full")
+    assert "              updated 24.11.2026 10:12 (translation pl)\n" in out
 
 
 def test_other_states(capsys, tmp_path, saved):
