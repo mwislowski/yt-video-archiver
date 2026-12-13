@@ -4,6 +4,8 @@ All notable changes to this project. Versions before 1.0: the third number for f
 
 ## [Unreleased]
 
+## [0.15.5] - 2026-12-13
+
 ### Added
 
 - **Any two versions side by side:** `--transcript dual:LEFT+RIGHT`, e.g. `dual:de+pl` (two translations), `dual:pl.own+pl.translated` (your own beside YouTube's), `dual:en.auto-generated+en.fixed` (YouTube's text beside your corrections), `dual:de.author+pl`. Whether they fit is told by the data: the same lines at the same moments, else the left one as `timed`, with a note; one side missing, the other as `timed`; both the same, `timed`. `dual:CODE` is the original beside CODE. Swapped sides are another card.
@@ -537,7 +539,8 @@ First release.
 - Themes with `--theme`: `auto` (follows the device), `dark`, `light`.
 - `--save-json` and `--from-json` to keep the data and rebuild pages without downloading.
 
-[Unreleased]: https://github.com/mwislowski/yt-video-archiver/compare/v0.15.4...HEAD
+[Unreleased]: https://github.com/mwislowski/yt-video-archiver/compare/v0.15.5...HEAD
+[0.15.5]: https://github.com/mwislowski/yt-video-archiver/compare/v0.15.4...v0.15.5
 [0.15.4]: https://github.com/mwislowski/yt-video-archiver/compare/v0.15.3...v0.15.4
 [0.15.3]: https://github.com/mwislowski/yt-video-archiver/compare/v0.15.2...v0.15.3
 [0.15.2]: https://github.com/mwislowski/yt-video-archiver/compare/v0.15.1...v0.15.2
