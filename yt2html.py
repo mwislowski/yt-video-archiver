@@ -8466,12 +8466,30 @@ def placed_source(source: str, output_dir: str) -> str:
     return source
 
 
+def data_file_key(source: str, output_dir: Path) -> str:
+    """What a --page load or --json show source stands for, so that the files
+    of one video given together (its page, data, video and SRT files, e.g.
+    all of them by "*") count once (the user, 07.12.2026): the data file it
+    leads to; without one, its video id (one FAILED for each video); else the
+    source itself."""
+    try:
+        return str(saved_data_path(source, output_dir).resolve())
+    except ValueError:
+        video_id = (None if has_wildcards(source)
+                    else video_id_from_url(source) if "://" in source
+                    else source if VIDEO_ID.fullmatch(source)
+                    else id_in_name(source, playlists=False))
+        return f"[{video_id}]" if video_id else source
+
+
 def collect_sources(args: argparse.Namespace) -> list[str]:
     """The sources given in the command, each video only once.
 
     Two URLs are the same video if they have the same video id (e.g.
-    youtu.be/ID and watch?v=ID); anything else (playlist URLs, .info.json
-    paths) must match exactly. Raises ValueError if there is nothing to do.
+    youtu.be/ID and watch?v=ID); anything else (playlist URLs) must match
+    exactly. Files of --page load and --json show are the same if they lead
+    to the same data (data_file_key()); SRT files of --json merge only if
+    their names match. Raises ValueError if there is nothing to do.
     """
     files = args.load_page or args.merge_json or args.show_json   # file names as they are
     what = "file" if files else "URL"
@@ -8488,7 +8506,9 @@ def collect_sources(args: argparse.Namespace) -> list[str]:
                                      if adding and "://" not in source else [source])]
 
     def new(source: str) -> bool:
-        key = source if files else (source_video_id(source) or source)
+        key = (source if args.merge_json   # (two SRT files of one video: both merged)
+               else data_file_key(source, Path(args.output_dir)) if files
+               else (source_video_id(source) or source))
         if key in seen:
             return False
         seen.add(key)

@@ -219,6 +219,27 @@ def test_load_json_pattern_is_expanded_with_literal_brackets(capsys, tmp_path, m
     assert code == 0 and len(list((tmp_path / "data").glob("*.html"))) == 2
 
 
+def test_the_files_of_one_video_count_once(capsys, tmp_path, monkeypatch):
+    # "*" in a video's folder matches its data, page, video and SRT files: all
+    # lead to the same data, so one page and one block (the user, 07.12.2026)
+    monkeypatch.chdir(tmp_path)
+    saved(tmp_path)
+    for name in ("Title [TESTVIDEO01].mp4", "Title [TESTVIDEO01].en.srt"):
+        (tmp_path / name).write_bytes(b"1")
+    code, out = run(capsys, "--page", "load", "*")
+    assert code == 0 and out.count("Reading ") == 1
+    assert "Ignored 2 duplicate files given on the command line." in out
+    code, out = run(capsys, "*", "--json", "show")   # the page made above as well
+    assert code == 0 and "Ignored 3 duplicate files given on the command line." in out
+    assert "videos:" not in out   # no summary: one video
+    # a video without data: one FAILED, not one for each of its files
+    for name in ("Other [TESTVIDEO02].mp4", "Other [TESTVIDEO02].html"):
+        (tmp_path / name).write_bytes(b"1")
+    code, out = run(capsys, "*", "--json", "show")
+    assert code == 1 and out.count("FAILED") == 1
+    assert "Ignored 4 duplicate files given on the command line." in out
+
+
 def test_load_json_pattern_without_matches(capsys, tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     code, out = run(capsys, "--page", "load", "*nothing*.info.json")

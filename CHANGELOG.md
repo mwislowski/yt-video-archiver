@@ -8,6 +8,10 @@ All notable changes to this project. Versions before 1.0: the third number for f
 
 - **`--olang` no longer refuses a version in the language it sets:** `dual:pl` or `plain,plain:pl` with `--olang pl` were errors before anything was read; now, as without `--olang`, the page shows `dual:pl` as `timed` and the same version once, with the usual note (`Transcript: dual:pl: the original is Polish; shown as timed.`). With saved data whose transcript is still in another language (until `--transcript ovr`), `dual:pl` is its translation into Polish, which the error refused.
 
+### Fixed
+
+- **The files of one video given together count once with `--page load` and `--json show`:** `yt2html * --json show` in a video's folder showed the same block for each of its files (data, page, video, tracks, SRT files: 21 blocks and `21 videos` for one video), and `--page load` made its page as many times. Files leading to the same saved data are now one source (`Ignored 20 duplicate files given on the command line.`), and the files of a video without saved data give one `FAILED`. `--json merge` still merges every SRT file given.
+
 ## [0.15.4] - 2026-12-07
 
 ### Removed
