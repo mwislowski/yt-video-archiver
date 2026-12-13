@@ -3155,6 +3155,20 @@ def align_translation(cues: list[dict], translated: list[dict]) -> list[str]:
     return [" ".join(t) for t in texts]
 
 
+def column_tokens(versions: list[dict]) -> str:
+    """What each column of a transcript section holds, for the player
+    (data-columns; the user's decisions of 13.12.2026, before pairs in
+    dual): "original" (the original as the audio, with one's own
+    corrections: the lines under the video), "LANG" or "LANG+own" (a
+    translation: a language button), "track" (lines of their own, of the
+    author or of a dub: neither)."""
+    def token(version: dict) -> str:
+        if version.get("translation"):
+            return (version.get("language") or "") + ("+own" if version.get("own") else "")
+        return "track" if version.get("track") else "original"
+    return " ".join(token(version) for version in versions)
+
+
 def render_bilingual_transcript(transcript: dict, translation: dict,
                                 chapters: list[dict], video_id: str) -> str:
     """Timestamped transcript with the translation in a second column."""
@@ -3176,10 +3190,9 @@ def render_bilingual_transcript(transcript: dict, translation: dict,
                          f'<span class="text">{translated_html}</span></div>')
     # Both columns in their order, beside the heading like plain and timed
     # (the user, 30.11.2026).
-    language = translation.get("language") or ""
-    own = " data-own" if translation.get("own") else ""   # (a variant of its own: the buttons)
     note = note_html(f"{original_label} \u00b7 {target_label}")
-    return (f'<section class="transcript bilingual" data-lang="{esc(language)}"{own}>'
+    columns = column_tokens([{}, {"translation": True, **translation}])
+    return (f'<section class="transcript bilingual" data-columns="{esc(columns)}">'
             f'<h2>Transcript{note}</h2>{"".join(parts)}</section>')
 
 
@@ -3216,9 +3229,9 @@ def render_transcript(transcript: dict, chapters: list[dict], video_id: str,
     if note_suffix:
         note = f"{note}, {note_suffix}" if note else note_suffix
     css = "transcript with-timestamps" if timestamps else "transcript"
+    columns = f' data-columns="{esc(column_tokens([transcript]))}"'
     if transcript.get("translation"):
-        attributes = (f' data-lang="{esc(transcript.get("language") or "")}"'
-                      + (" data-own" if transcript.get("own") else ""))
+        attributes = ""   # (its language: data-columns)
     elif transcript.get("track"):   # other lines than the original's: no language button
         # data-dub: YouTube's automatic subtitles, made from the speech of the
         # audio track in that language, so the player shows them under the
@@ -3228,7 +3241,7 @@ def render_transcript(transcript: dict, chapters: list[dict], video_id: str,
     else:
         css += " original"
         attributes = " hidden" if hidden else ""
-    return (f'<section class="{css}"{attributes}><h2>Transcript{note_html(note)}</h2>'
+    return (f'<section class="{css}"{attributes}{columns}><h2>Transcript{note_html(note)}</h2>'
             f'{"".join(parts)}</section>')
 
 
@@ -3634,8 +3647,16 @@ PLAYER_JS = r"""
   }
   // Under the video always the original, as the audio: its first transcript
   // with timestamps (dual included), else its continuous one, else the hidden one.
+  // Each section says what its columns hold (data-columns): "original" (with
+  // one's own corrections), "LANG" or "LANG+own" (a translation), "track"
+  // or "youtube" (lines that are neither); the original's column feeds the
+  // lines under the video, a translation's the second line (the user,
+  // 13.12.2026: before pairs in dual, whose left column need not be the original).
+  function columnsOf(list) { return (list.section.dataset.columns || '').split(' '); }
   var originals = everyList.filter(function (l) {
-    return l.section.classList.contains('original') || l.section.classList.contains('bilingual');
+    var col = columnsOf(l).indexOf('original');
+    if (col >= 0) l.col = col;   // (a dub's lines as the source: their only column)
+    return col >= 0;
   });
   var source = originals.filter(timed)[0] || originals[0];
   // The sentences under the video and ↺ follow the audio that plays (the user,
@@ -3659,19 +3680,20 @@ PLAYER_JS = r"""
   // one shown; Subtitles off goes back to the first (the user, 30.11.2026).
   var bilinguals = [], langAt = {};
   lists.forEach(function (l) {
-    var lang = l.section.dataset.lang;
-    if (!lang) return;
-    if (!(lang in langAt)) {
-      langAt[lang] = bilinguals.length;
-      bilinguals.push({lang: lang, variants: [], chosen: 0});
-    }
-    var group = bilinguals[langAt[lang]], kind = l.section.hasAttribute('data-own') ? 'own' : '';
-    if (!group.variants.some(function (v) { return v.kind === kind; })) {  // a source once
-      l.kind = kind;
-      group.variants.push(l);
-    }
+    columnsOf(l).forEach(function (token, col) {
+      var found = /^([^+]+)(\+own)?$/.exec(token);
+      if (!found || ['original', 'youtube', 'track'].indexOf(token) >= 0) return;
+      var lang = found[1], kind = found[2] ? 'own' : '';
+      if (!(lang in langAt)) {
+        langAt[lang] = bilinguals.length;
+        bilinguals.push({lang: lang, variants: [], chosen: 0});
+      }
+      var group = bilinguals[langAt[lang]];
+      if (!group.variants.some(function (v) { return v.kind === kind; })) {  // a source once
+        group.variants.push({els: l.els, times: l.times, col: col, kind: kind});
+      }
+    });
   });
-  function column(list) { return list.section.classList.contains('bilingual') ? 1 : 0; }
   // subtitles: 0 off, 1 the sentence only, 2 and 3 with 1 or 2 lines before and after
   var language = -1, subtitles = 0, showChapters = false;
   var chapters = all('#chapters li').filter(function (li) { return li.querySelector('a.t[data-t]'); });
@@ -3832,7 +3854,7 @@ PLAYER_JS = r"""
     if (force || i !== shownCue) {
       shownCue = i;
       var context = Math.max(0, subtitles - 1);  // lines before and after the sentence
-      function cue(k) { return k >= 0 && source.els[k] ? textOf(source.els[k]) : ''; }
+      function cue(k) { return k >= 0 && source.els[k] ? textOf(source.els[k], source.col) : ''; }
       boxPart.prev2.textContent = context >= 2 && i >= 0 ? cue(i - 2) : '';
       boxPart.prev.textContent = context >= 1 && i >= 0 ? cue(i - 1) : '';
       boxPart.current.textContent = subtitles ? cue(i) : '';  // Chapters alone: no sentence
@@ -3842,7 +3864,7 @@ PLAYER_JS = r"""
         ? bilinguals[language].variants[bilinguals[language].chosen]
                                        : null;
       var j = translation ? indexAt(translation.times, t) : -1;
-      boxPart.translation.textContent = j >= 0 ? textOf(translation.els[j], column(translation)) : '';
+      boxPart.translation.textContent = j >= 0 ? textOf(translation.els[j], translation.col) : '';
     }
     if (follow >= 0) placeFollow(false);
   }

@@ -373,7 +373,7 @@ class TestSpeakerChanges:
 
 def test_bilingual_section_names_its_language(info):
     _, html = sections(info, [("dual", "pl")])
-    assert ('<section class="transcript bilingual" data-lang="pl"><h2>Transcript <span '
+    assert ('<section class="transcript bilingual" data-columns="original pl"><h2>Transcript <span '
             'class="source">English, auto-generated \u00b7 Polish, auto-translated</span></h2>') in html
 
 
@@ -498,7 +498,7 @@ class TestOriginalUncertain:
                 'the captions YouTube opens with. Make the page again later; if YouTube asked to '
                 'confirm you are not a bot, with your browser&#x27;s cookies.</div>')
         assert html.count(note) == 1
-        assert re.search(r'<section class="transcript original"><h2>Transcript[^\n]*?</h2>'
+        assert re.search(r'<section class="transcript original" data-columns="original"><h2>Transcript[^\n]*?</h2>'
                          + re.escape(note), html)
         assert "--cookies" not in html.split("<code")[0]          # no option names on the page
         assert re.search(r"<dt>Transcript</dt><dd>English \(auto-generated; original language "

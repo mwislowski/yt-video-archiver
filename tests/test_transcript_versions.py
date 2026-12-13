@@ -56,8 +56,8 @@ def test_the_languages_to_ask_for():
 
 def test_a_translation_on_its_own(info):
     html = render(info, [("plain", None), ("timed", "pl")])
-    assert sections(html) == [("transcript original", ""),
-                              ("transcript with-timestamps", ' data-lang="pl"')]
+    assert sections(html) == [("transcript original", ' data-columns="original"'),
+                              ("transcript with-timestamps", ' data-columns="pl"')]
     assert "Polish, auto-translated, with timestamps" in html
     assert '<span class="text">pl: hello</span>' in html
     assert row(html, "Transcript").endswith(
@@ -68,8 +68,8 @@ def test_only_translations_bring_the_original_hidden(info):
     # the lines under the video always come from the original
     html = render(info, [("plain", "pl")])
     found = sections(html)
-    assert found == [("transcript", ' data-lang="pl"'),
-                     ("transcript with-timestamps original", " hidden")]
+    assert found == [("transcript", ' data-columns="pl"'),
+                     ("transcript with-timestamps original", ' hidden data-columns="original"')]
     assert row(html, "Transcript").endswith("1 version: plain in Polish (auto-translated)")
     # with the original among them: not again
     assert len(sections(render(info, [("timed", "pl"), ("plain", None)]))) == 2
@@ -80,7 +80,7 @@ def test_the_change_of_speaker_goes_into_every_translation(info):
     transcript["cues"][1]["text"] = ">> first line second line"
     for spec in ([("timed", "pl")], [("dual", "pl")], [("plain", "pl")]):
         html = render(info, spec)
-        part = html[html.index('data-lang="pl"'):]
+        part = html[re.search(r'data-columns="(original )?pl"', html).start():]
         assert "pl: lines" in part
         before = part[:part.index("pl: lines")]
         assert before.rstrip().endswith(
@@ -117,7 +117,7 @@ def test_the_player_takes_the_original_and_one_button_per_translation():
     assert "var lists = everyList.filter(function (list) { return !list.section.hidden; });" in js
     assert "var source = originals.filter(timed)[0] || originals[0];" in js
     assert "if (!group.variants.some(function (v) { return v.kind === kind; })) {" in js
-    assert "textOf(translation.els[j], column(translation))" in js
+    assert "textOf(translation.els[j], translation.col)" in js
 
 
 @pytest.mark.browser
@@ -172,7 +172,7 @@ def test_an_own_version_the_data_lack_is_not_available(info):
     page is made, its Transcript row says what is not there."""
     html = render(info, [("plain", None), ("dual", "pl.own")])
     assert "not available: dual:pl.own" in row(html, "Transcript")
-    assert sections(html) == [("transcript original", "")]
+    assert sections(html) == [("transcript original", ' data-columns="original"')]
 
 
 def test_page_ovr_with_an_own_version_makes_the_page(capsys, saved, youtube, monkeypatch, info):
@@ -749,8 +749,8 @@ def test_subtitles_of_their_own_on_the_page(info):
                                           "cues": [{"start": 0.5, "text": "Cześć"}]}}
     html = render(info, [("plain", None), ("timed", "pl.author"), ("timed", "pl")])
     found = sections(html)
-    assert found == [("transcript original", ""), ("transcript with-timestamps", ' data-track="pl"'),
-                     ("transcript with-timestamps", ' data-lang="pl"')]
+    assert found == [("transcript original", ' data-columns="original"'), ("transcript with-timestamps", ' data-track="pl" data-columns="track"'),
+                     ("transcript with-timestamps", ' data-columns="pl"')]
     assert "Polish, by the author" in html and "Cześć" in html
     assert row(html, "Transcript").endswith(
         "3 versions: plain, timed in Polish (by the author), timed in Polish (auto-translated)")
@@ -832,7 +832,7 @@ def test_the_dual_heading_names_both_columns_beside_transcript(info):
     column headings."""
     with_own(info)
     html = render(info, [("dual", "pl"), ("dual", "pl.translated")])
-    assert ('<section class="transcript bilingual" data-lang="pl" data-own><h2>Transcript '
+    assert ('<section class="transcript bilingual" data-columns="original pl+own"><h2>Transcript '
             '<span class="source">English, auto-generated \u00b7 Polish, own translation</span></h2>'
             ) in html
     assert ('<h2>Transcript <span class="source">English, auto-generated \u00b7 Polish, '
@@ -876,9 +876,9 @@ def test_transcript_headings_line_up_in_the_browser(info, chromium, tmp_path):
 def test_own_and_youtube_s_sections(info):
     with_own(info)
     html = render(info, [("dual", "pl"), ("timed", "pl.translated"), ("plain", "pl.own")])
-    assert sections(html) == [("transcript bilingual", ' data-lang="pl" data-own'),
-                              ("transcript with-timestamps", ' data-lang="pl"'),
-                              ("transcript", ' data-lang="pl" data-own')]   # a dual: no hidden copy (E3)
+    assert sections(html) == [("transcript bilingual", ' data-columns="original pl+own"'),
+                              ("transcript with-timestamps", ' data-columns="pl"'),
+                              ("transcript", ' data-columns="pl+own"')]   # a dual: no hidden copy (E3)
     assert "Polish, own translation" in html and "Polish, auto-translated" in html
     # the SRT files: YouTube's only; the Command row: without one's own
     assert [t[:2] for t in yt2html.srt_tracks(info, [("dual", "pl"), ("timed", "pl.translated")])] \
@@ -1151,7 +1151,7 @@ def test_a_dub_s_own_subtitles_follow_its_audio(info, chromium, tmp_path):
     html = render(info, [("timed", None), ("dual", "pl"), ("timed", "de.auto-generated"),
                          ("plain", "de.auto-generated"), ("timed", "it.auto-generated"),
                          ("timed", "fr.author")])
-    assert html.count(" data-dub>") == 3                           # only the dubs' own speech
+    assert html.count(' data-dub data-columns="track">') == 3                           # only the dubs' own speech
     page = open_player(chromium, tmp_path, html)
     page.evaluate("(v => { v.pause(); v.currentTime = 0; })(document.querySelector('video'))")
     current = lambda: page.inner_text(".now-playing .current")
@@ -1317,22 +1317,22 @@ def test_the_only_version_not_there_brings_the_original(info):
     transcript.get("translations", {}).pop("pl", None)
     info[yt2html.NOT_SAVED_KEY] = {"transcript pl": {"reason": "YouTube refused it", "again": False}}
     html = render(info, [("dual", "pl")])
-    assert sections(html) == [("transcript original", "")]
+    assert sections(html) == [("transcript original", ' data-columns="original"')]
     assert row(html, "Transcript").endswith(
         "1 version: plain; not available: dual:pl (YouTube refused it); the original shown instead")
     plain = render(info, [("plain", None)])
-    note = re.search(r'<section class="transcript original">.*?</p>', plain, re.S).group(0)
+    note = re.search(r'<section class="transcript original" data-columns="original">.*?</p>', plain, re.S).group(0)
     assert note in html                                           # the usual note
     # another version there: nothing instead
     assert sections(render(info, [("dual", "pl"), ("timed", None)])) == [
-        ("transcript with-timestamps original", "")]
+        ("transcript with-timestamps original", ' data-columns="original"')]
 
 
 def test_a_dual_needs_no_hidden_copy(info):
     """The player takes the original from a dual's first column (review E3)."""
-    assert sections(render(info, [("dual", "pl")])) == [("transcript bilingual", ' data-lang="pl"')]
+    assert sections(render(info, [("dual", "pl")])) == [("transcript bilingual", ' data-columns="original pl"')]
     assert sections(render(info, [("plain", "pl")]))[-1] == ("transcript with-timestamps original",
-                                                             " hidden")
+                                                             ' hidden data-columns="original"')
 
 
 def test_a_note_of_the_translation_is_not_one_of_subtitles(info):
@@ -1369,3 +1369,73 @@ def test_a_translation_s_note_for_its_translated_version(info):
     info[yt2html.NOT_SAVED_KEY] = {"transcript pl": {"reason": "YouTube refused it", "again": False}}
     assert "plain:pl.translated (YouTube refused it)" in row(
         render(info, [("plain", None), ("plain", "pl.translated")]), "Transcript")
+
+
+# The player reads what each column holds (data-columns; the user, 13.12.2026,
+# before pairs in dual): the press sequences of cases A-F agreed with him. -----
+
+def columns_page(info, tmp_path, sections_html):
+    """The page of the info with its transcript sections replaced by these."""
+    html = render(info, [("timed", "pl")])
+    start = html.index('<section class="transcript')
+    end = html.index("</section>", html.rindex('<section class="transcript')) + len("</section>")
+    path = tmp_path / "Title [TESTVIDEO01].html"
+    path.write_text(html[:start] + "".join(sections_html) + html[end:], encoding="utf-8")
+    shutil.copy(SHORT, tmp_path / "Title [TESTVIDEO01].webm")
+    return path
+
+
+def pair(info, left_prefix, right_prefix, columns):
+    """A dual section whose columns are the original's lines with these
+    prefixes, saying they hold `columns`."""
+    cues = info[yt2html.TRANSCRIPT_KEY]["cues"]
+    left = {"cues": [{"start": c["start"], "text": f"{left_prefix}{c['text']}"} for c in cues]}
+    right = {"language": "x", "cues": [{"start": c["start"], "text": f"{right_prefix}{c['text']}"}
+                                       for c in cues]}
+    html = yt2html.render_bilingual_transcript(left, right, [], "TESTVIDEO01")
+    return re.sub(r'data-columns="[^"]*"', f'data-columns="{columns}"', html, count=1)
+
+
+def single(info, prefix, columns, hidden=False):
+    cues = info[yt2html.TRANSCRIPT_KEY]["cues"]
+    html = yt2html.render_transcript(
+        {"cues": [{"start": c["start"], "text": f"{prefix}{c['text']}"} for c in cues]},
+        [], "TESTVIDEO01", True, hidden=hidden)
+    return re.sub(r'data-columns="[^"]*"', f'data-columns="{columns}"', html, count=1)
+
+
+@pytest.mark.browser
+def test_the_columns_say_what_feeds_the_lines_and_the_buttons(info, chromium, tmp_path):
+    first = info[yt2html.TRANSCRIPT_KEY]["cues"][0]["text"]
+    cases = {
+        # B: dual:de+pl alone (the original hidden, as the carrier)
+        "B": ([pair(info, "de: ", "pl: ", "de pl"), single(info, "", "original", hidden=True)],
+              ["de", "pl"], [("de", f"de: {first}"), ("de", ""), ("pl", f"pl: {first}"),
+                             ("de", f"de: {first}")]),
+        # C: dual:pl.own+pl.translated: one language, two versions from one card
+        "C": ([pair(info, "own: ", "pl: ", "pl+own pl"), single(info, "", "original", hidden=True)],
+              ["pl1"], [("pl1", f"own: {first}"), ("pl", f"pl: {first}"), ("pl", f"own: {first}")]),
+        # D: dual:en.auto-generated+en.fixed: under the video the right column, no buttons
+        "D": ([pair(info, "yt: ", "", "youtube original")], [], []),
+        # E: timed:en.auto-generated with corrections: the corrected original hidden
+        "E": ([single(info, "yt: ", "youtube"), single(info, "", "original", hidden=True)], [], []),
+        # F: dual:de.author+pl: the author's lines have no button
+        "F": ([pair(info, "author: ", "pl: ", "track pl"), single(info, "", "original", hidden=True)],
+              ["pl"], [("pl", f"pl: {first}")]),
+    }
+    for name, (sections_html, buttons, presses) in cases.items():
+        page = chromium.new_page()
+        try:
+            page.goto(columns_page(info, tmp_path, sections_html).as_uri())
+            page.click(".fact.play")
+            page.wait_for_function("document.querySelector('video').readyState >= 1")
+            page.evaluate("document.querySelector('video').pause()")
+            page.click("[data-do=subtitles]")
+            assert page.locator(".langs .lang").all_inner_texts() == buttons, name
+            # the line under the video: always the original (with corrections)
+            assert page.inner_text(".now-playing .current") == first, name
+            for button, shown in presses:
+                page.locator(".langs .lang").filter(has_text=re.compile("^" + button)).click()
+                assert page.inner_text(".now-playing .translation") == shown, (name, button)
+        finally:
+            page.close()

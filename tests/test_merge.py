@@ -300,7 +300,7 @@ def test_own_beside_youtube_s_translation(capsys, tmp_path, saved):
     assert row(html, "Transcript").endswith(
         "3 versions: dual with Polish (own translation), dual with Polish (auto-translated), "
         "plain in Polish (own translation)")
-    assert html.count('data-lang="pl"') == 3 and "Raz" in html
+    assert len(re.findall(r'data-columns="[^"]*\bpl\b', html)) == 3 and "Raz" in html
 
 
 # The transcript with one's own corrections: "Title [ID].en.fixed.srt" (25.11.2026) ---------
