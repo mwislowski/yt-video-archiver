@@ -1793,8 +1793,13 @@ def error_line(error: Exception) -> str:
 
 def note_gap(gaps: dict, key: str, reason: str, again: bool) -> None:
     """What did not come, into `gaps` (a NOT_SAVED_KEY map): why, the day,
-    and whether the same command asks for it again."""
-    gaps[key] = {"reason": reason, "date": dt.date.today().isoformat(), "again": again}
+    and whether the same command asks for it again. A note given again with
+    the same reason keeps its first day (the user, 11.12.2026: as the notes
+    of images, comments and --video; a refusal repeated changes nothing)."""
+    old = gaps.get(key) or {}
+    date = (old.get("date") if old.get("reason") == reason and old.get("date")
+            else dt.date.today().isoformat())
+    gaps[key] = {"reason": reason, "date": date, "again": again}
 
 
 def transcript_gaps(info: dict) -> dict:
@@ -7013,6 +7018,12 @@ def merge_video_record(previous: dict, result: dict, image_new: bool) -> dict:
     return merged
 
 
+def without_run_date(record: dict) -> dict:
+    """VIDEO_KEY without the day of the run of --video that made it (each run
+    dates it, also one that downloads nothing)."""
+    return {key: value for key, value in record.items() if key != "date"}
+
+
 def video_added(result: dict, previous: dict) -> list[str]:
     """The files this run of --video downloaded, for UPDATES_KEY: dated today
     and not so in the saved data (`previous`, their VIDEO_KEY) already."""
@@ -7281,6 +7292,12 @@ def archive(source: str, args: argparse.Namespace, playlist: dict | None = None,
     # --json add with nothing missing in the data: a page that is there stays
     # as it is (with --video, unless files are added: then it is made again)
     idle = updating and not args.refresh_json and not (whole or targets) and not record
+    # what was asked for did not come (a translation refused again, with its
+    # note as it was): the data as they were read, so the page stays too (the
+    # user, 11.12.2026; --json refresh always records its run, so never)
+    same = updating and not idle and data_mark(data_text(info)) == read_mark
+    idle = idle or same
+    nothing = "Nothing new for the saved data" if same else "Nothing missing in the saved data"
 
     saved = info.get(TRANSCRIPT_KEY) or {}
     missing = transcript_gaps(info)
@@ -7308,7 +7325,7 @@ def archive(source: str, args: argparse.Namespace, playlist: dict | None = None,
         idle = False   # an SRT file is missing: the page and its files are made again
     deferred = bool(idle and found)
     if deferred and args.video is None:
-        log(f"Nothing missing in the saved data; the page stays as it is: {found} "
+        log(f"{nothing}; the page stays as it is: {found} "
             "(--page load makes it again from the data)")
         if not made_from(found, read_mark):
             log(PAGE_BEHIND_NOTE)
@@ -7433,8 +7450,7 @@ def archive(source: str, args: argparse.Namespace, playlist: dict | None = None,
 
     if deferred:
         # --video may add files; the page and the data follow only then
-        log(f"Nothing missing in the saved data; the page stays as it is unless --video "
-            f"adds files: {found}")
+        log(f"{nothing}; the page stays as it is unless --video adds files: {found}")
         if not made_from(found, read_mark):
             log(PAGE_BEHIND_NOTE)
         outcome.update(target=target, deferred=info, rebuild=rebuild, updating=True)
@@ -8956,10 +8972,19 @@ def main(argv=None) -> int:
                                                    (".info.json",), "saved data files"))))
         if outcome.get("rebuild"):   # a page made now describes the files, downloaded or found
             info = outcome["info"]
+            previous = outcome.get("previous") or {}
+            record = merge_video_record(previous, result, image_new)
+            gaps = video_gaps(info.get(NOT_SAVED_KEY) or {}, changes, args.video["ovr"])
+            if not new and gaps == (info.get(NOT_SAVED_KEY) or {}) and (
+                    without_run_date(record) == without_run_date(previous)):
+                # nothing downloaded, the files as the saved data describe them:
+                # the page made now stays, with the day of the earlier run (the
+                # user, 11.12.2026: no second page after "Video skipped (file exists)")
+                return
             if formats:
                 info["formats"] = formats   # the list the video was chosen from
-            info[VIDEO_KEY] = merge_video_record(outcome.get("previous") or {}, result, image_new)
-            set_gaps(info, video_gaps(info.get(NOT_SAVED_KEY) or {}, changes, args.video["ovr"]))
+            info[VIDEO_KEY] = record
+            set_gaps(info, gaps)
             if outcome.get("updating"):
                 note_update(info, outcome["record"],
                             video_added(result, outcome.get("previous") or {}))

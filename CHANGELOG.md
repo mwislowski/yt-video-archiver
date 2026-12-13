@@ -10,6 +10,8 @@ All notable changes to this project. Versions before 1.0: the third number for f
 
 ### Fixed
 
+- **A refusal repeated no longer makes the page again:** a translation YouTube refuses again for the same reason keeps the day of its first refusal (as the notes of images, comments and `--video` did), so `--json add` leaves the data and the page as they are, with `Nothing new for the saved data; the page stays as it is: …`; before, each refusal dated the note anew and the page was made again for that date alone. A note with another reason gets the new day.
+- **No second page after `Video skipped (file exists)`:** when `--video` downloads nothing and finds the files as the saved data describe them, the page made in that run is not made again, and the day of the run that downloaded them stays.
 - **The files of one video given together count once with `--page load` and `--json show`:** `yt2html * --json show` in a video's folder showed the same block for each of its files (data, page, video, tracks, SRT files: 21 blocks and `21 videos` for one video), and `--page load` made its page as many times. Files leading to the same saved data are now one source (`Ignored 20 duplicate files given on the command line.`), and the files of a video without saved data give one `FAILED`. `--json merge` still merges every SRT file given.
 
 ## [0.15.4] - 2026-12-07

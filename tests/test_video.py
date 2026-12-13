@@ -1537,3 +1537,21 @@ def test_into_name_leaves_one_file_alone(tmp_path, monkeypatch):
     yt2html.into_name(target)
     yt2html.into_name(tmp_path / "Film [TESTVIDEO01].mp4")   # its own name
     assert moved == []
+
+
+def test_a_video_skipped_does_not_make_the_page_again(tmp_path, youtube, capsys):
+    # the page made in this run stays when --video only finds the files the
+    # saved data describe: no second page, the run's day kept (the user, 11.12.2026)
+    yt2html.main([URL, "-o", str(tmp_path), "--video", "--json", "add"])
+    data_path = page(tmp_path).with_suffix(".info.json")
+    data = json.loads(data_path.read_text("utf-8"))
+    data[yt2html.VIDEO_KEY]["date"] = "2026-11-20"   # the run that downloaded it
+    data_path.write_text(json.dumps(data), encoding="utf-8")
+    capsys.readouterr()
+    assert yt2html.main([URL, "-o", str(tmp_path), "--json", "refresh", "--video"]) == 0
+    out = capsys.readouterr().out
+    assert "Video skipped (file exists)" in out
+    assert out.count("Replaced page: ") == 1 and "Updated page: " not in out
+    saved = json.loads(data_path.read_text("utf-8"))
+    assert saved[yt2html.VIDEO_KEY]["date"] == "2026-11-20"
+    assert saved[yt2html.VIDEO_KEY]["video"] == data[yt2html.VIDEO_KEY]["video"]

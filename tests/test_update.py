@@ -67,18 +67,45 @@ def test_a_refused_translation_is_added(capsys, saved, youtube):
 
 
 def test_refused_again(capsys, saved, youtube):
+    # the same refusal keeps its first day (the user, 11.12.2026)
     youtube["fail_translations"] = 1
     code, out = run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "add",
                     "--transcript", "dual:pl")
     assert code == 0                    # decision C: the page counts as finished
     assert "to add the translation later: --json add (keeps the comments)" in out
     data = json.loads(saved.read_text("utf-8"))
-    assert data[yt2html.NOT_SAVED_KEY]["transcript pl"]["date"] == dt.date.today().isoformat()
+    assert data[yt2html.NOT_SAVED_KEY]["transcript pl"]["date"] == "2026-11-05"
     assert yt2html.UPDATES_KEY not in data                      # nothing added
     html = page(saved.parent).read_text("utf-8")
     assert (f"not available: dual:pl (YouTube refused to send it (HTTP 429 Too Many "
-            f"Requests), {TODAY})") in html
+            f"Requests), 05.11.2026)") in html
     assert "; updated" not in row(html, "Downloaded")
+    # refused again, the page there: the data as read, so both stay as they are
+    stamps = saved.stat().st_mtime_ns, page(saved.parent).stat().st_mtime_ns
+    youtube["fail_translations"] = 1
+    code, out = run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "add",
+                    "--transcript", "dual:pl")
+    assert code == 0 and youtube["extracted"] == 2              # YouTube was asked
+    assert ("Nothing new for the saved data; the page stays as it is: " in out
+            and "Updated" not in out)
+    assert (saved.stat().st_mtime_ns, page(saved.parent).stat().st_mtime_ns) == stamps
+    # it comes: the note goes, the data and the page are made again
+    youtube["fail_translations"] = 0
+    code, out = run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "add",
+                    "--transcript", "dual:pl")
+    assert code == 0 and "Replaced page: " in out
+    assert "transcript pl" not in json.loads(saved.read_text("utf-8"))[yt2html.NOT_SAVED_KEY]
+
+
+def test_a_note_keeps_its_first_day_for_the_same_reason():
+    today = dt.date.today().isoformat()
+    gaps = {"transcript pl": {"reason": "refused", "date": "2026-11-05", "again": True}}
+    yt2html.note_gap(gaps, "transcript pl", "refused", again=False)
+    assert gaps["transcript pl"] == {"reason": "refused", "date": "2026-11-05", "again": False}
+    yt2html.note_gap(gaps, "transcript pl", "not offered", again=False)
+    assert gaps["transcript pl"]["date"] == today            # another reason: today
+    yt2html.note_gap(gaps, "transcript de", "refused", again=True)
+    assert gaps["transcript de"]["date"] == today            # a new note: today
 
 
 def test_nothing_missing_asks_youtube_nothing(capsys, saved, youtube):
