@@ -578,8 +578,11 @@ def test_comments_not_all_there_with_the_day(info):
 def test_image_gaps(info):
     avatars = {url: "data:x" for url in yt2html.avatar_urls(info)}
     extra = {url: "data:x" for url in yt2html.extra_image_urls(info)}
+    big = yt2html.full_avatar_url(yt2html.channel_avatar_url(info))   # among the others
     full = dict(thumbnail="data:t", cover="data:c", avatar_uris=avatars, extra_images=extra,
                 no_avatars=False)
+    assert set(yt2html.image_gaps(info, **full)) == ({"channel avatar full size"} if big else set())
+    full["extra_images"] = dict(extra, **({big: "data:x"} if big else {}))
     assert yt2html.image_gaps(info, **full) == {}
     today = dt.date.today().isoformat()
     some = sorted(yt2html.comment_avatar_urls(info))
@@ -589,6 +592,9 @@ def test_image_gaps(info):
         "cover": {"reason": "cover could not be downloaded", "date": today, "again": True},
         "channel avatar": {"reason": "channel avatar could not be downloaded", "date": today,
                            "again": True},
+        **({"channel avatar full size": {"reason": "full-size channel avatar could not be "
+                                                   "downloaded", "date": today, "again": True}}
+           if big else {}),
         "avatars": {"reason": f"1 of {len(some)} comment avatars could not be downloaded",
                     "date": today, "again": True},
         **({"images": {"reason": f"{len(extra)} of {len(extra)} other images could not be "
@@ -608,11 +614,13 @@ def test_the_page_keeps_its_image_notes(tmp_path, info):
     page.write_text(yt2html.render_page(info, "data:t", {}, dt.date(2026, 11, 27),
                                         cover="data:c"), encoding="utf-8")
     notes = yt2html.page_image_notes(page)
+    big = yt2html.full_avatar_url(yt2html.channel_avatar_url(info))
     expected = ({"channel avatar"} if yt2html.channel_avatar_url(info) else set()) | {"avatars"} | (
-        {"images"} if yt2html.extra_image_urls(info) else set())
+        {"images"} if yt2html.extra_image_urls(info) else set()) | (
+        {"channel avatar full size"} if big else set())
     assert set(notes) == expected and notes["avatars"]["again"] is True
     avatars = {url: "data:x" for url in yt2html.avatar_urls(info)}
-    extra = {url: "data:x" for url in yt2html.extra_image_urls(info)}
+    extra = {url: "data:x" for url in yt2html.extra_image_urls(info) | ({big} if big else set())}
     page.write_text(yt2html.render_page(info, "data:t", avatars, dt.date(2026, 11, 27),
                                         cover="data:c", extra_images=extra), encoding="utf-8")
     assert yt2html.page_image_notes(page) == {}   # none missing: there all the same

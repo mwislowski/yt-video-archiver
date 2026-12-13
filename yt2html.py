@@ -2008,6 +2008,16 @@ def resize_avatar_url(url: str) -> str:
     return re.sub(r"=s\d+(?=-|$)", f"=s{AVATAR_SIZE}", url, count=1)
 
 
+def full_avatar_url(url: str | None) -> str | None:
+    """The channel avatar at the size it was uploaded (=s0; the user,
+    13.12.2026: 1254×1254 where the channel's page offers 900 at most),
+    kept in the page beside the small one and opened in a new tab by a
+    click on it; None for an address without a size."""
+    if not url or not re.search(r"=s\d+(?=-|$)", url):
+        return None
+    return re.sub(r"=s\d+(?=-|$)", "=s0", url, count=1)
+
+
 def fetch_thumbnail(info: dict) -> str | None:
     """Embed the best available thumbnail, falling back to smaller ones."""
     candidates = [info.get("thumbnail")]
@@ -2633,12 +2643,12 @@ class AvatarStyles:
         self.data_uris = data_uris
         self.classes: dict[str, str] = {}
 
-    def html(self, url: str | None, name: str) -> str:
+    def html(self, url: str | None, name: str, attrs: str = "") -> str:
         data_uri = self.data_uris.get(url or "")
         if data_uri:
             cls = self.classes.setdefault(url, f"av{len(self.classes)}")
-            return f'<span class="avatar {cls}" aria-hidden="true"></span>'
-        return (f'<span class="avatar" style="--hue:{avatar_hue(name or "")}" '
+            return f'<span class="avatar {cls}"{attrs} aria-hidden="true"></span>'
+        return (f'<span class="avatar"{attrs} style="--hue:{avatar_hue(name or "")}" '
                 f'aria-hidden="true">{esc(initial_of(name))}</span>')
 
     def css(self) -> str:
@@ -3239,7 +3249,8 @@ META_RE = re.compile(r'<meta name="(yt2html:[a-z-]+)" content="([^"]*)">')
 PAGE_NOTES_TAG = "yt2html:not-saved"   # the images a page lacks, as NOT_SAVED_KEY's notes
 # The images of a page that can be missing, in this order (image_gaps()), and
 # how each note's reason names them.
-IMAGE_PARTS = ("thumbnail", "cover", "channel avatar", "avatars", "images")
+IMAGE_PARTS = ("thumbnail", "cover", "channel avatar", "channel avatar full size", "avatars",
+               "images")
 IMAGES_MISSING = " could not be downloaded"
 
 
@@ -3268,6 +3279,9 @@ def image_gaps(info: dict, thumbnail: str | None, cover: str | None,
     channel = channel_avatar_url(info)
     if channel and channel not in avatar_uris:
         note("channel avatar", "channel avatar")
+    full = full_avatar_url(channel)
+    if full and full not in extra_images:
+        note("channel avatar full size", "full-size channel avatar")
     for key, wanted, got, name in (
             ("avatars", set() if no_avatars else comment_avatar_urls(info), avatar_uris,
              "comment avatars"),
@@ -3408,6 +3422,26 @@ def render_player(video_names: list[str], video_files: list[str] | None = None,
 # play the local copy, shows the current chapter and sentences under the video
 # and marks them on the page (Follow). Without the script, or without a video
 # file, the page is exactly as before.
+# The channel avatar under the video opens at full size in a new tab (the
+# user, 13.12.2026); the page keeps it in a <template>, so it is not drawn.
+# A blob: address, since browsers do not open a data: address in a tab.
+AVATAR_JS = r"""
+(function () {
+  var full = document.querySelector('template.full-avatar');   // with it, the avatar has data-full
+  if (!full) return;
+  var avatar = document.querySelector('.channel .avatar[data-full]');
+  avatar.title = 'Open the full-size avatar';
+  avatar.style.cursor = 'pointer';
+  avatar.addEventListener('click', function () {
+    var src = full.content.querySelector('img').getAttribute('src');
+    var bytes = atob(src.slice(src.indexOf(',') + 1)), data = new Uint8Array(bytes.length);
+    for (var i = 0; i < bytes.length; i++) data[i] = bytes.charCodeAt(i);
+    var type = src.slice(5, src.indexOf(';'));
+    window.open(URL.createObjectURL(new Blob([data], {type: type})), '_blank');
+  });
+})();
+"""
+
 PLAYER_JS = r"""
 (function () {
   var body = document.body, panel = document.querySelector('.player');
@@ -4618,8 +4652,9 @@ def about_images(info: dict, thumbnail: str | None, avatar_uris: dict[str, str],
     parts = [f"thumbnail {size[0]}×{size[1]}" if size else
              "thumbnail" if thumbnail else "no thumbnail"]
     channel = channel_avatar_url(info)
-    parts.append("channel avatar" if channel in avatar_uris else
-                 "channel avatar shown as a letter" if channel else "no channel avatar")
+    parts.append(("channel avatar" if channel in avatar_uris else
+                  "channel avatar shown as a letter" if channel else "no channel avatar")
+                 + (", also at full size" if full_avatar_url(channel) in extra_images else ""))
     wanted = comment_avatar_urls(info)
     if no_avatars:
         parts.append("comment avatars left out")
@@ -6006,10 +6041,16 @@ def render_page(info: dict, thumbnail: str | None, avatar_uris: dict[str, str],
     verified = ' <span class="badge" title="Verified">✓</span>' if info.get("channel_is_verified") else ""
     subs = info.get("channel_follower_count")
     subs_text = f"{format_compact(subs)} subscribers" if subs is not None else ""
+    # the avatar at full size, opened in a new tab by a click on it (AVATAR_JS)
+    full_url = full_avatar_url(channel_avatar)
+    full_uri = (extra_images or {}).get(full_url or "")
     body.append('<div class="channel">'
-                + avatars.html(channel_avatar, info.get("uploader") or info.get("channel") or "")
+                + avatars.html(channel_avatar, info.get("uploader") or info.get("channel") or "",
+                               " data-full" if full_uri else "")
                 + f'<div><div class="name">{channel_name}{verified}</div>'
-                + f'<div class="subs">{esc(subs_text)}</div></div></div>')
+                + f'<div class="subs">{esc(subs_text)}</div></div></div>'
+                + (f'<template class="full-avatar"><img class="full-avatar" src="{full_uri}" '
+                   f'data-key="{image_key(full_url)}" alt=""></template>' if full_uri else ""))
 
     body.append('<div class="facts">' + PLAYER_TILE
                 + fact("Duration", format_duration(duration))
@@ -6113,7 +6154,7 @@ def render_page(info: dict, thumbnail: str | None, avatar_uris: dict[str, str],
                                  original, extra_audio,
                                  f"{names.get((original, in_video[1] or ''), original)}, original"
                                  if original else "Original audio"))
-    body.append(f"<script>{PLAYER_JS}</script>")
+    body.append(f"<script>{PLAYER_JS}{AVATAR_JS}</script>")
 
     return "\n".join([
         "<!DOCTYPE html>",
@@ -7408,6 +7449,10 @@ def archive(source: str, args: argparse.Namespace, playlist: dict | None = None,
                                  "avatars", resize=resize_avatar_url, kept=keyed, reuse=reuse),
             extra=fetch_images(extra_image_urls(shown()), "images (people, podcast, cards)",
                                kept=keyed, reuse=reuse))
+        # the channel avatar at full size: among the other images (not counted there)
+        full = full_avatar_url(channel_avatar_url(info))
+        images["extra"].update(fetch_images({full} if full else set(),
+                                            "full-size channel avatar", kept=keyed, reuse=reuse))
 
     try:
         archived = dt.date.fromisoformat(info.get(ARCHIVED_KEY) or "")

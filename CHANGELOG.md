@@ -4,6 +4,10 @@ All notable changes to this project. Versions before 1.0: the third number for f
 
 ## [Unreleased]
 
+### Added
+
+- **The channel's avatar at full size:** the page keeps it also at the size it was uploaded (e.g. 1254×1254), and a click on the avatar under the video opens it in a new tab; it is shown small as before. A page made again takes it from the old page; pages made before get it at their next rebuild (one image more to download).
+
 ### Changed
 
 - **`--olang` no longer refuses a version in the language it sets:** `dual:pl` or `plain,plain:pl` with `--olang pl` were errors before anything was read; now, as without `--olang`, the page shows `dual:pl` as `timed` and the same version once, with the usual note (`Transcript: dual:pl: the original is Polish; shown as timed.`). With saved data whose transcript is still in another language (until `--transcript ovr`), `dual:pl` is its translation into Polish, which the error refused.

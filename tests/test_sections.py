@@ -634,9 +634,10 @@ def test_channel_avatar_is_downloaded_small_also_with_no_avatars(capsys, info, t
     # --no-avatars leaves out the comment authors' avatars, not the channel's
     yt2html.main(["x.info.json", "-o", str(tmp_path / "b"), "--page", "load,avatars:no"])
     avatars = [url for url in requested if "yt3.ggpht" in url]   # not the thumbnail
-    assert avatars == [f"https://yt3.ggpht.test/owner=s{yt2html.AVATAR_SIZE}"]
+    assert avatars == [f"https://yt3.ggpht.test/owner=s{yt2html.AVATAR_SIZE}",
+                       "https://yt3.ggpht.test/owner=s0"]       # and at full size
     html = next((tmp_path / "b").glob("*.html")).read_text("utf-8")
-    assert 'class="avatar av0"' in html[html.index('<div class="channel">'):]
+    assert 'class="avatar av0" data-full' in html[html.index('<div class="channel">'):]
 
 
 def test_an_unknown_channel_or_author_gets_a_placeholder_without_a_letter(info):
@@ -680,3 +681,98 @@ def test_explore_covers_keep_their_shape(info, chromium, tmp_path):
             .map(c => { const r = c.getBoundingClientRect(); return [r.width, r.height]; })"""))
         page.close()
     assert sizes == [[[160, 90], [160, 160], [160, 90]]] * 2
+
+
+# The channel avatar at full size (the user, 13.12.2026) ----------------------
+
+def png(width: int, height: int) -> str:
+    """A real PNG of that size, as a data URI (for the browser)."""
+    import struct
+    import zlib
+
+    def chunk(kind, data):
+        return (struct.pack(">I", len(data)) + kind + data
+                + struct.pack(">I", zlib.crc32(kind + data) & 0xffffffff))
+    raw = b"".join(b"\0" + b"\x80\x40\x20" * width for _ in range(height))
+    data = (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b""))
+    return "data:image/png;base64," + base64.b64encode(data).decode("ascii")
+
+
+def test_the_full_avatar_address():
+    assert (yt2html.full_avatar_url("https://yt3.ggpht.com/abc=s176-c-k-c0x00ffffff-no-rj")
+            == "https://yt3.ggpht.com/abc=s0-c-k-c0x00ffffff-no-rj")
+    assert yt2html.full_avatar_url("https://yt3.ggpht.com/owner=s88") == \
+        "https://yt3.ggpht.com/owner=s0"
+    assert yt2html.full_avatar_url("https://example.org/a.png") is None   # no size: none
+    assert yt2html.full_avatar_url(None) is None
+
+
+def test_the_full_avatar_is_kept_in_the_page_and_taken_from_it(capsys, info, tmp_path,
+                                                               monkeypatch):
+    # (YouTube's image server: taken from the page made again without asking)
+    info[yt2html.CHANNEL_AVATAR_KEY] = "https://yt3.ggpht.com/owner=s176"
+    (tmp_path / "x.info.json").write_text(json.dumps(info), encoding="utf-8")
+    requested = []
+    monkeypatch.setattr(yt2html, "fetch_image",
+                        lambda url: requested.append(url) or "data:image/png;base64,AAAA")
+    yt2html.main(["x.info.json", "-o", str(tmp_path), "--page", "load"])
+    assert "https://yt3.ggpht.com/owner=s0" in requested
+    page = next(tmp_path.glob("*.html"))
+    html = page.read_text("utf-8")
+    channel = html[html.index('<div class="channel">'):html.index('<div class="facts">')]
+    key = yt2html.image_key("https://yt3.ggpht.com/owner=s0")
+    assert ' data-full aria-hidden="true"' in channel
+    assert (f'<template class="full-avatar"><img class="full-avatar" '
+            f'src="data:image/png;base64,AAAA" data-key="{key}" alt=""></template>') in channel
+    assert "channel avatar, also at full size" in html
+    assert yt2html.PLAYER_JS + yt2html.AVATAR_JS in html     # one script
+    # made again: taken from the page, YouTube not asked
+    requested.clear()
+    yt2html.main(["x.info.json", "-o", str(tmp_path), "--page", "load"])
+    assert not [url for url in requested if "owner" in url]
+    assert f'data-key="{key}"' in page.read_text("utf-8")
+    # not downloaded: the small one only, no click, a note
+    page.unlink()
+    monkeypatch.setattr(yt2html, "fetch_image",
+                        lambda url: None if "=s0" in url else "data:image/png;base64,AAAA")
+    yt2html.main(["x.info.json", "-o", str(tmp_path), "--page", "load"])
+    html = page.read_text("utf-8")
+    before_script = html.split("<script>")[0]
+    assert "data-full" not in before_script and "full-avatar" not in before_script
+    assert "channel avatar full size" in yt2html.page_image_notes(page)
+
+
+@pytest.mark.browser
+def test_a_click_opens_the_full_avatar_in_a_new_tab(info, chromium, tmp_path):
+    info[yt2html.CHANNEL_AVATAR_KEY] = "https://yt3.ggpht.com/owner=s176"
+    small, big = "https://yt3.ggpht.com/owner=s176", "https://yt3.ggpht.com/owner=s0"
+    path = tmp_path / "Title [TESTVIDEO01].html"
+    path.write_text(yt2html.render_page(info, None, {small: png(8, 8)}, DAY,
+                                        extra_images={big: png(30, 20)}), encoding="utf-8")
+    page = chromium.new_page()
+    try:
+        page.goto(path.as_uri())   # opened from the disk, as the user does
+        avatar = page.locator(".channel .avatar")
+        assert avatar.get_attribute("title") == "Open the full-size avatar"
+        assert avatar.evaluate("e => getComputedStyle(e).cursor") == "pointer"
+        assert avatar.bounding_box()["width"] == 40       # shown as before
+        with page.expect_popup() as opened:
+            avatar.click()
+        tab = opened.value
+        tab.wait_for_load_state()
+        assert tab.url.startswith("blob:")
+        assert tab.evaluate("[document.images[0].naturalWidth, document.images[0].naturalHeight]") \
+            == [30, 20]
+        tab.close()
+    finally:
+        page.close()
+    # without the full one: no title, nothing to click
+    path.write_text(yt2html.render_page(info, None, {small: png(8, 8)}, DAY),
+                    encoding="utf-8")
+    page = chromium.new_page()
+    try:
+        page.goto(path.as_uri())
+        assert page.locator(".channel .avatar").get_attribute("title") is None
+    finally:
+        page.close()

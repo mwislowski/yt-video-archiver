@@ -10,7 +10,7 @@ A **list file** of videos, playlists and video files of your own gets an **index
 
 ## What the page contains
 
-- **Thumbnail, title, channel** with its avatar and subscriber count.
+- **Thumbnail, title, channel** with its avatar and subscriber count. The page keeps the channel's avatar also at the size it was uploaded (asked of YouTube as `=s0`, e.g. 1254×1254 where the channel's page offers 900): a click on the avatar opens it in a new tab (with JavaScript; it is shown small as before). A page made again takes it from the old page; one made before gets it at its next rebuild.
 - **Facts:** duration, publication date, who could watch the video when it was not plainly public (*Access*: unlisted, private, members, Premium, or sign-in with an 18+ mark for an age-restricted video), views, likes, comment count, and in grey the *Snapshot* date (when the data was downloaded; added by the program, not by YouTube). The tiles are all of one size.
 - **Full description** (what YouTube hides behind *Show more*) with clickable links, timestamps, `#hashtags` and `@handles`.
 - **AI-generated video summary**, if YouTube offers one.
@@ -149,7 +149,7 @@ Options combine, e.g. `yt2html --index series.txt -o "D:\Videos" --page comments
 | `comments:no` | no comments and no *Comments* section; *About this copy* says *left out* |
 | `snap:no` | without the grey *Snapshot* date tile (the date stays in *About this copy*) |
 | `cards:no` | without info cards |
-| `avatars:no` | letters instead of the avatars of comment authors (a smaller file; the channel's avatar stays) |
+| `avatars:no` | letters instead of the avatars of comment authors (a smaller file; the channel's avatar stays, also at full size) |
 | `theme:dark`, `theme:light` | the page always dark or always light (default `auto`: it follows the device that opens it) |
 
 Neither `comments:0` nor `comments:no` asks YouTube for comments. With saved data (`--page load`, `--json add`, `--json refresh`), `comments:N` and `comments:no` narrow only the page; the data keep all their comments (`--json refresh` with `comments:N` adds the newest N and keeps the rest, and the data keep the wider limit), so a later page without them shows all of them again; the default limit does not narrow saved comments. `cards:no` leaves the saved cards in the data the same way.
