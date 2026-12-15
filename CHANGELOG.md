@@ -4,6 +4,8 @@ All notable changes to this project. Versions before 1.0: the third number for f
 
 ## [Unreleased]
 
+## [0.15.7] - 2026-12-15
+
 ### Changed
 
 - **A translation is asked for 50 to 70 seconds after the video's data** (before: 70 to 100), and as long after the one before it; the console says `Waiting 52 s (real 36 s)`: the gap YouTube sees, then how long the program still waits (also `real 0 s`), to see whether a translation comes below 60 seconds.
@@ -556,7 +558,8 @@ First release.
 - Themes with `--theme`: `auto` (follows the device), `dark`, `light`.
 - `--save-json` and `--from-json` to keep the data and rebuild pages without downloading.
 
-[Unreleased]: https://github.com/mwislowski/yt-video-archiver/compare/v0.15.6...HEAD
+[Unreleased]: https://github.com/mwislowski/yt-video-archiver/compare/v0.15.7...HEAD
+[0.15.7]: https://github.com/mwislowski/yt-video-archiver/compare/v0.15.6...v0.15.7
 [0.15.6]: https://github.com/mwislowski/yt-video-archiver/compare/v0.15.5...v0.15.6
 [0.15.5]: https://github.com/mwislowski/yt-video-archiver/compare/v0.15.4...v0.15.5
 [0.15.4]: https://github.com/mwislowski/yt-video-archiver/compare/v0.15.3...v0.15.4
