@@ -4,6 +4,16 @@ All notable changes to this project. Versions before 1.0: the third number for f
 
 ## [Unreleased]
 
+### Added
+
+- **A comment that did not come in the last `--json refresh`** (left out by `--page comments:N`, or no longer on YouTube) **says which day its time counts from:** `3 days ago (relative to 15.11.2026)`, the time it first came with and that day. Before, it showed the time of that day under the note's later day, so `5 days ago` could be a month earlier than it looked.
+- **Each saved comment keeps the time it first came with** (`yt2html_time`: YouTube's text, its day, the estimate) and the last day it came. A refresh no longer loses the exact estimate: `3 days ago` becomes `1 year ago` on YouTube, but the tooltip and the order keep the first date. Saved data get it at their next `--json refresh`, counted from the day of their comments.
+
+### Fixed
+
+- **A refresh with a limit that brought only new comments** (`--json refresh --page comments:100` with 100 new ones) put them after the saved ones, so the page narrowed to the limit kept showing the old ones; the new ones now come first, threads whole.
+- **`1 thread, 1 reply`** in the note above the comments (before: `1 threads`, `1 replies`).
+
 ## [0.15.7] - 2026-12-15
 
 ### Changed

@@ -126,6 +126,10 @@ def test_fetch_info_keeps_the_download_settings(monkeypatch, info):
     assert fetched[yt2html.DOWNLOAD_KEY] == {"yt2html": yt2html.__version__,
                                              "cookies_from_browser": "firefox",
                                              "deno": False}
+    today = yt2html.dt.date.today().isoformat()
+    c = fetched["comments"][1]                         # each comment: the time it came with
+    assert c[yt2html.TIME_KEY] == {"first": {"text": c["_time_text"], "date": today,
+                                             "timestamp": c["timestamp"]}, "seen": today}
     monkeypatch.setattr(yt2html.shutil, "which", lambda name: name == "deno" and "/bin/deno")
     assert yt2html.fetch_info("u", args)[yt2html.DOWNLOAD_KEY]["deno"] is True
     # --transcript dual: translations a random 50-70 s after fetching started

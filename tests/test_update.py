@@ -1,5 +1,6 @@
 """--json add: what the options ask for and the saved data lack, added to them."""
 
+import argparse
 import datetime as dt
 import json
 import re
@@ -344,7 +345,8 @@ def test_merge_comments():
     again, stats = yt2html.merge_comments(merged, [comment("N")], True, "2026-12-03")
     by_id = {c["id"]: c for c in again}
     assert by_id["A"][yt2html.MISSING_SINCE_KEY] == DAY and stats["gone"] == 4   # P, B, C, D
-    assert by_id["N"][yt2html.FIRST_SEEN_KEY] == DAY           # the day it first came stays
+    assert by_id["N"][yt2html.TIME_KEY] == {                   # the day it first came stays
+        "first": {"text": "", "date": DAY, "timestamp": None}, "seen": "2026-12-03"}
     assert by_id["C"][yt2html.MISSING_HISTORY_KEY] == [{"from": "2026-11-10", "until": DAY}]
     # gone before, still gone: nothing new; edits and history carried over
     once_more, stats = yt2html.merge_comments(
@@ -359,6 +361,60 @@ def test_merge_comments():
     # an incomplete download (a limit, Ctrl+C) marks nothing
     merged, stats = yt2html.merge_comments(saved, fresh, False, DAY)
     assert stats["gone"] == 0 and not any(c.get(yt2html.MISSING_SINCE_KEY) == DAY for c in merged)
+
+
+def test_merge_keeps_the_first_time_and_the_day_seen():
+    """The time a comment came with the first time stays (YouTube's "3 days
+    ago" becomes "1 month ago", never more exact again); `seen` is the last
+    day it came. One saved without TIME_KEY counts from the day of the
+    saved comments; the day a refresh added it (until 0.15.7) goes."""
+    saved = [comment("A", _time_text="3 days ago", timestamp=100,
+                     **{yt2html.FIRST_SEEN_KEY: "2026-11-10"}),
+             comment("B", _time_text="5 days ago", timestamp=50,
+                     **{yt2html.FIRST_SEEN_KEY: "2026-11-12"})]
+    fresh = [comment("N", _time_text="1 hour ago", timestamp=300),
+             comment("A", _time_text="1 month ago", timestamp=90)]
+    merged, _ = yt2html.merge_comments(saved, fresh, False, "2026-12-15", "2026-11-15")
+    by_id = {c["id"]: c for c in merged}
+    assert by_id["A"][yt2html.TIME_KEY] == {
+        "first": {"text": "3 days ago", "date": "2026-11-15", "timestamp": 100},
+        "seen": "2026-12-15"}
+    assert by_id["A"]["_time_text"] == "1 month ago" and by_id["A"]["timestamp"] == 90
+    assert not any(yt2html.FIRST_SEEN_KEY in c for c in merged)
+    assert by_id["B"][yt2html.TIME_KEY] == {                   # did not come (a limit)
+        "first": {"text": "5 days ago", "date": "2026-11-15", "timestamp": 50},
+        "seen": "2026-11-15"}
+    assert by_id["N"][yt2html.TIME_KEY] == {
+        "first": {"text": "1 hour ago", "date": "2026-12-15", "timestamp": 300},
+        "seen": "2026-12-15"}
+    again, _ = yt2html.merge_comments(merged, [comment("A", _time_text="2 months ago",
+                                                       timestamp=80)], False, "2027-01-15")
+    by_id = {c["id"]: c for c in again}
+    assert by_id["A"][yt2html.TIME_KEY]["first"]["text"] == "3 days ago"
+    assert by_id["A"][yt2html.TIME_KEY]["seen"] == "2027-01-15"
+    assert by_id["B"][yt2html.TIME_KEY]["seen"] == "2026-11-15"
+    assert by_id["N"][yt2html.TIME_KEY]["seen"] == "2026-12-15"
+
+
+def test_merge_with_none_in_common_puts_the_new_ones_first():
+    """A refresh with a limit that brings only new ones (as many as the
+    limit): they are the newest, so before the saved ones, and the page
+    narrowed to the limit shows them (the user's model, 15.12.2026: day
+    after day the same old ones). Threads stay whole."""
+    saved = [comment("S1"), comment("S1r", parent="S1"), comment("S2")]
+    fresh = [comment("N1"), comment("N1r", parent="N1"), comment("N2")]
+    merged, _ = yt2html.merge_comments(saved, fresh, False, DAY)
+    assert [c["id"] for c in merged] == ["N1", "N1r", "N2", "S1", "S1r", "S2"]
+    info = {"comments": merged}
+    yt2html.narrow_saved_comments(info, argparse.Namespace(no_comments=False, max_comments=3),
+                                  note=False)
+    assert [c["id"] for c in info["comments"]] == ["N1", "N1r", "N2"]
+    roots, children = yt2html.build_comment_tree(merged)
+    assert [c["id"] for c in children["S1"]] == ["S1r"] and len(roots) == 4
+    # one in common: a saved one before it stays first (a newest one deleted)
+    merged, _ = yt2html.merge_comments([comment("D"), comment("S")],
+                                       [comment("N"), comment("S")], False, DAY)
+    assert [c["id"] for c in merged] == ["D", "N", "S"]
 
 
 def test_refresh_takes_zero_likes(info):
@@ -431,8 +487,17 @@ def test_refresh(capsys, saved, youtube, refreshed):
     by_id = {c["id"]: c for c in data["comments"]}
     assert len(by_id) == 8 and by_id["N1"]["text"] == "Edited"
     assert by_id["N2r2a"][yt2html.MISSING_SINCE_KEY] == dt.date.today().isoformat()
-    assert by_id["NEW"][yt2html.FIRST_SEEN_KEY] == dt.date.today().isoformat()
-    assert yt2html.FIRST_SEEN_KEY not in by_id["N1"]          # there from the first download
+    today = dt.date.today().isoformat()
+    assert by_id["NEW"][yt2html.TIME_KEY]["first"]["date"] == today          # came today
+    assert by_id["NEW"][yt2html.TIME_KEY]["seen"] == today
+    # saved before 0.15.8: its time as it was, from the day of the saved comments
+    assert by_id["N1"][yt2html.TIME_KEY] == {
+        "first": {"text": "2 days ago", "date": "2026-11-05",
+                  "timestamp": by_id["N1"][yt2html.TIME_KEY]["first"]["timestamp"]},
+        "seen": today}
+    assert by_id["N2r2a"][yt2html.TIME_KEY]["seen"] == "2026-11-05"   # gone: not seen today
+    assert '>1 day ago (edited) (relative to 05.11.2026)</span><span class="gone">' in page(
+        saved.parent).read_text("utf-8")
     record, = data[yt2html.UPDATES_KEY]
     time = record["time"]
     assert record == {"date": dt.date.today().isoformat(), "time": time,

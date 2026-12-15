@@ -82,6 +82,9 @@ def test_comment_count_note(info):
     assert ("7 downloaded (YouTube shows 9): 4 threads, 3 replies · oldest first · comment "
             "dates are relative to 05.11.2026") in html
     assert "No comments." not in html
+    info["comments"] = [c for c in info["comments"] if c["id"] in ("N2", "N2r1")]
+    html = yt2html.render_page(info, None, {}, yt2html.dt.date(2026, 11, 5))
+    assert "2 downloaded (YouTube shows 9): 1 thread, 1 reply · oldest first" in html
 
 
 def test_no_comments_note_only_when_really_none(info):
@@ -131,6 +134,59 @@ def test_comments_turned_off(info):
     assert "a &lt;b&gt;" in yt2html.render_page(info, None, {}, yt2html.dt.date(2026, 11, 5))
 
 
+DAY = "2026-12-15"
+
+
+def at_noon(day: str) -> int:
+    """A Unix timestamp on `day` (DD.MM.YYYY) at noon, local time."""
+    return int(yt2html.dt.datetime.strptime(day, "%d.%m.%Y").replace(hour=12).timestamp())
+
+
+def time_of(html: str) -> tuple[str, str]:
+    """The comment's time text and the date of its tooltip."""
+    m = re.search(r'<span class="time" title="≈ ([^"]*)">([^<]*)</span>', html)
+    return m.group(2), m.group(1)
+
+
+def test_a_comment_from_an_earlier_day_says_from_when():
+    """A comment that did not come the day the comment times count from (a
+    refresh with a limit, gone from YouTube): its first time and the day it
+    counts from; the tooltip always has the first, most exact date (the
+    user, 15.12.2026). Replies the same."""
+    first = {"text": "3 days ago", "date": "2026-11-15", "timestamp": at_noon("12.11.2026")}
+    frozen = make_comment("A", "root", "@a", "Hi", 30, "3 days ago",
+                          **{yt2html.TIME_KEY: {"first": first, "seen": "2026-11-15"}})
+    came = make_comment("B", "root", "@b", "Hi", 30, "1 month ago",
+                        **{yt2html.TIME_KEY: {"first": first, "seen": DAY}})
+    reply = make_comment("Br", "B", "@c", "Hi", 30, "1 month ago",
+                         **{yt2html.TIME_KEY: {"first": first, "seen": "2026-11-15"}})
+    old = make_comment("C", "root", "@d", "Hi", 30, "1 month ago", timestamp=at_noon("15.11.2026"))
+    avatars = yt2html.AvatarStyles({})
+    render = lambda c, children={}: yt2html.render_comment(c, children, avatars, "TESTVIDEO01",
+                                                            600, "Channel", DAY)
+    assert time_of(render(frozen)) == ("3 days ago (relative to 15.11.2026)", "12.11.2026")
+    assert time_of(render(came)) == ("1 month ago", "12.11.2026")        # YouTube's text now
+    assert ("1 month ago", "12.11.2026") == time_of(render(came, {"B": [reply]}))
+    assert ">3 days ago (relative to 15.11.2026)</span>" in render(came, {"B": [reply]})
+    reply_now = {**reply, yt2html.TIME_KEY: {"first": first, "seen": DAY}}
+    assert ">1 month ago</span>" in render(frozen, {"A": [reply_now]})
+    assert time_of(render(old)) == ("1 month ago", "15.11.2026")   # saved before: as it was
+    gone = {**frozen, yt2html.MISSING_SINCE_KEY: DAY}
+    assert ('>3 days ago (relative to 15.11.2026)</span><span class="gone">not on YouTube on '
+            '15.12.2026</span>') in render(gone)
+
+
+def test_comments_sort_by_the_first_time():
+    # the first time is exact ("3 days ago"); the one now is coarse ("1 year ago")
+    a = make_comment("A", "root", "@a", "x", 10, "1 year ago",
+                     **{yt2html.TIME_KEY: {"first": {"text": "3 days ago", "timestamp": 200},
+                                           "seen": DAY}})
+    b = make_comment("B", "root", "@b", "x", 10, "1 year ago",
+                     **{yt2html.TIME_KEY: {"first": {"text": "5 days ago", "timestamp": 100},
+                                           "seen": DAY}})
+    assert [c["id"] for c in yt2html.chronological([a, b])] == ["B", "A"]
+
+
 def test_a_comment_author_links_by_channel_id():
     """As the channel of the video: by id ("UC…"); without one, no link (the handle
     as an address is not kept: the user, 14.12.2026)."""
@@ -139,8 +195,8 @@ def test_a_comment_author_links_by_channel_id():
     handle_only = make_comment("B", "root", "@bob", "Hi", 1, "1 day ago",
                                author_url="https://www.youtube.com/@bob")
     avatars = yt2html.AvatarStyles({})
-    first = yt2html.render_comment(by_id, {}, avatars, "TESTVIDEO01", 600, "Channel")
-    second = yt2html.render_comment(handle_only, {}, avatars, "TESTVIDEO01", 600, "Channel")
+    first = yt2html.render_comment(by_id, {}, avatars, "TESTVIDEO01", 600, "Channel", DAY)
+    second = yt2html.render_comment(handle_only, {}, avatars, "TESTVIDEO01", 600, "Channel", DAY)
     assert ('<a href="https://www.youtube.com/channel/UCw3L8lysSdQpNaeGLBqnr5A" target="_blank" '
             'rel="noopener noreferrer">@alice</a>') in first and "youtube.com/@alice" not in first
     assert "@bob" in second and ">@bob</a>" not in second and "youtube.com/@bob" not in second

@@ -203,12 +203,23 @@ UPDATES_KEY = "yt2html_updates"
 UNAVAILABLE_KEY = "yt2html_unavailable"
 
 # In a saved comment (--json refresh): the day it was first not on YouTube,
-# the times it was missing and came back ([{from, until}]), its earlier
-# texts ([{text, until}]) and, for one a refresh added, the day it came.
+# the times it was missing and came back ([{from, until}]) and its earlier
+# texts ([{text, until}]).
 MISSING_SINCE_KEY = "yt2html_missing_since"
 MISSING_HISTORY_KEY = "yt2html_missing"
 EDITS_KEY = "yt2html_edits"
+# The day a refresh added the comment (until 0.15.7; its day is now the first
+# time's): left out at the next --json refresh (the user, 15.12.2026).
 FIRST_SEEN_KEY = "yt2html_first_seen"
+
+# In every saved comment: {first: {text, date, timestamp}, seen}. `first` is
+# the time as it came the first time (YouTube's text, the day it counts from,
+# yt-dlp's estimate), never changed: YouTube's "3 days ago" becomes "1 year
+# ago", never more exact again. `seen` is the last day the comment came.
+# yt-dlp's _time_text and timestamp stay beside it as YouTube gives them now
+# (the user, 15.12.2026). Saved without it (before 0.15.8): its time as it is,
+# counted from the day of the comments (comment_time()).
+TIME_KEY = "yt2html_time"
 
 # --json refresh: the times the comments were turned off on YouTube (or no
 # longer shown) after they had been saved: [{from, until?, turned_off}]; the
@@ -345,6 +356,7 @@ def fetch_info(url: str, args: argparse.Namespace) -> dict:
         info = ydl.sanitize_info(ydl.extract_info(url, download=False))
         note_bot_check(info, seen, args)
         info[ARCHIVED_KEY] = dt.date.today().isoformat()
+        stamp_comment_times(info.get("comments"), info[ARCHIVED_KEY])
         if getattr(args, "olang", None):
             info[OLANG_KEY] = args.olang
         info[DOWNLOAD_KEY] = {"yt2html": __version__,
@@ -2543,12 +2555,34 @@ def chronological(items: list[dict]) -> list[dict]:
     keyed = []
     last = float("-inf")
     for item in items:
-        ts = item.get("timestamp")
+        ts = first_time(item).get("timestamp")
         if ts is not None:
             last = ts
         keyed.append((last, item))
     keyed.sort(key=lambda pair: pair[0])
     return [item for _, item in keyed]
+
+
+def comment_time(c: dict, day: str) -> dict:
+    """The comment's TIME_KEY; one saved without it (before 0.15.8) has its
+    time as it is, counted from `day` (the day of the saved comments)."""
+    return c.get(TIME_KEY) or {"first": {"text": c.get("_time_text") or "", "date": day,
+                                         "timestamp": c.get("timestamp")},
+                               "seen": day}
+
+
+def first_time(c: dict) -> dict:
+    """The time the comment came with the first time: {text, date?, timestamp}
+    (its time as it is when saved without TIME_KEY)."""
+    return (c.get(TIME_KEY) or {}).get("first") or {"text": c.get("_time_text") or "",
+                                                    "timestamp": c.get("timestamp")}
+
+
+def stamp_comment_times(comments, day: str) -> None:
+    """Fresh comments from yt-dlp: each one's TIME_KEY, come on `day`."""
+    for c in comments if isinstance(comments, list) else []:
+        if isinstance(c, dict):
+            c[TIME_KEY] = comment_time({k: v for k, v in c.items() if k != TIME_KEY}, day)
 
 
 def build_comment_tree(comments: list[dict]) -> tuple[list[dict], dict[str, list[dict]]]:
@@ -2895,8 +2929,11 @@ def channel_address(channel_id: str | None) -> str | None:
 
 
 def render_comment(c: dict, children: dict, avatars: AvatarStyles,
-                   video_id: str, duration, uploader: str) -> str:
-    """One comment and, below it, its replies (recursively)."""
+                   video_id: str, duration, uploader: str, day: str) -> str:
+    """One comment and, below it, its replies (recursively). `day` is the day
+    of the comments (comments_date()): a comment that did not come that day
+    shows the time it came with the first time and the day it counts from
+    (the user, 15.12.2026); the date in the tooltip is always the first one."""
     author = c.get("author") or "(unknown)"
     author_html = esc(author)
     address = channel_address(c.get("author_id"))
@@ -2905,8 +2942,13 @@ def render_comment(c: dict, children: dict, avatars: AvatarStyles,
     owner = " owner" if c.get("author_is_uploader") else ""
     verified = ' <span class="badge" title="Verified">✓</span>' if c.get("author_is_verified") else ""
 
+    time = comment_time(c, day)
+    first = time["first"]
     time_text = c.get("_time_text") or ""
-    approx = format_timestamp(c.get("timestamp"))
+    if time.get("seen") != day:
+        time_text = (f'{first.get("text") or ""} '
+                     f'(relative to {format_date(first.get("date") or day)})').lstrip()
+    approx = format_timestamp(first.get("timestamp"))
     time_title = f' title="≈ {approx}"' if approx else ""
 
     parts = [f'<article class="comment" id="comment-{esc(c.get("id", ""))}">',
@@ -2938,7 +2980,8 @@ def render_comment(c: dict, children: dict, avatars: AvatarStyles,
     if replies:
         parts.append('<div class="replies">')
         for reply in replies:
-            parts.append(render_comment(reply, children, avatars, video_id, duration, uploader))
+            parts.append(render_comment(reply, children, avatars, video_id, duration,
+                                        uploader, day))
         parts.append("</div>")
     return "\n".join(parts)
 
@@ -6447,6 +6490,7 @@ def render_page(info: dict, thumbnail: str | None, avatar_uris: dict[str, str],
         shown = (f" (YouTube shows {count_text})"
                  if expected is not None and expected != len(comments) else "")
         status = comment_status(info)
+        day = comments_date(info, archived)
         body.append("<h2>Comments</h2>")
         # Nothing to count: only why. A download cut short by the comment limit
         # or Ctrl+C must not claim "No comments.", and keeps its numbers.
@@ -6460,14 +6504,17 @@ def render_page(info: dict, thumbnail: str | None, avatar_uris: dict[str, str],
             closed = comments_closed(info)
             if closed:
                 body.append(f'<div class="note closed">{closed_note(closed)}</div>')
+            threads = f'{format_int(len(roots))} thread{"" if len(roots) == 1 else "s"}'
+            answers = f'{format_int(replies)} repl{"y" if replies == 1 else "ies"}'
             body.append(f'<div class="note">{format_int(len(comments))} downloaded{shown}'
-                        + (f': {format_int(len(roots))} threads, {format_int(replies)} replies · '
+                        + (f': {threads}, {answers} · '
                            + (f'{format_int(gone)} no longer on YouTube · ' if gone else '')
                            + f'oldest first · comment dates are relative to '
-                           f'{comments_date(info, archived).strftime(DATE_FORMAT)}'
+                           f'{day.strftime(DATE_FORMAT)}'
                            if comments else '') + '</div>')
         for c in roots:
-            body.append(render_comment(c, children, avatars, video_id, duration, uploader))
+            body.append(render_comment(c, children, avatars, video_id, duration, uploader,
+                                       day.isoformat()))
         body.append("</section>")
 
     body.append(render_video_formats(info, own_shown(info.get(TRANSCRIPT_KEY), spec)))
@@ -7289,18 +7336,24 @@ def note_update(info: dict, record: dict, added: list[str] = (), refreshed: bool
 
 
 def merge_comments(saved: list[dict], fresh: list[dict], complete: bool,
-                   today: str) -> tuple[list[dict], dict]:
+                   today: str, saved_day: str | None = None) -> tuple[list[dict], dict]:
     """--json refresh: the saved comments with the fresh ones, by id. A fresh
     comment replaces its saved self (the old text kept in EDITS_KEY when it
     changed; one missing before comes back, noted in MISSING_HISTORY_KEY),
-    a new one is added with the day it came (FIRST_SEEN_KEY), and a saved
-    one YouTube did not send stays, marked with the day (MISSING_SINCE_KEY),
-    but only when the fresh download is complete (with a limit or after
-    Ctrl+C a missing comment proves nothing).
+    keeping the time it came with the first time (TIME_KEY, seen today), a
+    new one is added with today's, and a saved one YouTube did not send
+    stays, marked with the day (MISSING_SINCE_KEY), but only when the fresh
+    download is complete (with a limit or after Ctrl+C a missing comment
+    proves nothing). `saved_day` is the day of the saved comments, for those
+    saved without TIME_KEY (comment_time()).
     The saved ones keep their place after their neighbours, in yt-dlp's
-    order, which breaks ties of the coarse times. Returns the comments and
-    {new, gone, back}."""
+    order, which breaks ties of the coarse times; with none in common (a
+    limit, as many new ones), after the fresh ones, which are newer
+    (comment_sort=new). Returns the comments and {new, gone, back}."""
+    saved_day = saved_day or today
     fresh_ids = {c.get("id") for c in fresh}
+    saved = [{**{k: v for k, v in old.items() if k != FIRST_SEEN_KEY},
+              TIME_KEY: comment_time(old, saved_day)} for old in saved]
     saved_by_id = {c.get("id"): c for c in saved}
     stats = {"new": 0, "gone": 0, "back": 0}
     after = defaultdict(list)       # fresh id (None: the start) -> saved ones gone after it
@@ -7313,13 +7366,16 @@ def merge_comments(saved: list[dict], fresh: list[dict], complete: bool,
             old = {**old, MISSING_SINCE_KEY: today}
             stats["gone"] += 1
         after[anchor].append(old)
-    merged = list(after[None])
+    in_common = anchor is not None
+    merged = list(after[None]) if in_common else []
     for new in fresh:
         old = saved_by_id.get(new.get("id"))
         comment = dict(new)
+        comment[TIME_KEY] = comment_time(new, today)
         if old is None:
             stats["new"] += 1
         else:
+            comment[TIME_KEY] = {"first": old[TIME_KEY]["first"], "seen": today}
             history = list(old.get(MISSING_HISTORY_KEY) or [])
             if old.get(MISSING_SINCE_KEY):
                 history.append({"from": old[MISSING_SINCE_KEY], "until": today})
@@ -7331,12 +7387,10 @@ def merge_comments(saved: list[dict], fresh: list[dict], complete: bool,
                 comment[MISSING_HISTORY_KEY] = history
             if edits:
                 comment[EDITS_KEY] = edits
-            if old.get(FIRST_SEEN_KEY):
-                comment[FIRST_SEEN_KEY] = old[FIRST_SEEN_KEY]
-        if old is None:
-            comment[FIRST_SEEN_KEY] = today
         merged.append(comment)
         merged += after[new.get("id")]
+    if not in_common:
+        merged += after[None]
     return merged, stats
 
 
@@ -7376,8 +7430,13 @@ def refresh_saved(info: dict, fresh: dict) -> dict | None:
     if off_now:
         closed[-1]["until"] = today
     saved = info.get("comments") if isinstance(info.get("comments"), list) else []
+    try:
+        archived = dt.date.fromisoformat(info.get(ARCHIVED_KEY) or "")
+    except ValueError:
+        archived = dt.date.today()
     merged, stats = merge_comments(saved, fresh["comments"], comment_status(fresh) == "complete",
-                                   dt.date.today().isoformat())
+                                   dt.date.today().isoformat(),
+                                   comments_date(info, archived).isoformat())
     info["comments"] = merged
     # None (Ctrl+C) as yt-dlp leaves it; else the number kept, as for a download
     info["comment_count"] = None if fresh.get("comment_count") is None else len(merged)
@@ -8028,8 +8087,12 @@ def replaced_data_note(path: Path, fresh: dict, video: bool = False) -> str:
         gone = sum(1 for c in comments if c.get(MISSING_SINCE_KEY))
         if gone:
             lost.append(f"{plural(gone, 'comment')} no longer on YouTube")
-        told = sum(1 for c in comments if not c.get(MISSING_SINCE_KEY) and any(
-            c.get(key) for key in (EDITS_KEY, MISSING_HISTORY_KEY, FIRST_SEEN_KEY)))
+        archived = old.get(ARCHIVED_KEY) or ""
+        told = sum(1 for c in comments if not c.get(MISSING_SINCE_KEY) and (
+            any(c.get(key) for key in (EDITS_KEY, MISSING_HISTORY_KEY))
+            # added by a refresh, or an earlier, more exact time
+            or (first_time(c).get("date") or archived) > archived
+            or first_time(c).get("text", "") != (c.get("_time_text") or "")))
         if told:
             lost.append(f"the history of {plural(told, 'comment')}")
     if old.get(COMMENTS_CLOSED_KEY):

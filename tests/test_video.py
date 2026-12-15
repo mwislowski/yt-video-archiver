@@ -811,8 +811,12 @@ def test_replaced_data_note(tmp_path):
            "comments": [{"id": "a"}, {"id": "b", yt2html.MISSING_SINCE_KEY: "2026-11-02",
                                       yt2html.EDITS_KEY: [{"text": "y", "until": "2026-11-01"}]},
                         {"id": "c", yt2html.EDITS_KEY: [{"text": "x", "until": "2026-11-03"}]},
-                        {"id": "d", yt2html.FIRST_SEEN_KEY: "2026-11-04"}],
-           "comment_count": 4,
+                        {"id": "d", yt2html.TIME_KEY: {     # added by a refresh
+                            "first": {"text": "", "date": "2026-11-04"}, "seen": "2026-11-04"}},
+                        {"id": "e", "_time_text": "1 month ago", yt2html.TIME_KEY: {
+                            "first": {"text": "3 days ago", "date": "2026-10-12"},
+                            "seen": "2026-11-04"}}],   # an earlier, more exact time
+           "comment_count": 5,
            yt2html.COMMENTS_CLOSED_KEY: [{"from": "2026-11-05", "until": "2026-11-06"}],
            yt2html.CARDS_KEY: [{"type": "video"}, {"type": "link"}],
            yt2html.VIDEO_KEY: {"video": {"file": f"Title [{ID}].mp4", "quality": "1080p",
@@ -832,7 +836,7 @@ def test_replaced_data_note(tmp_path):
     assert yt2html.replaced_data_note(path, fresh) == (
         f"Replacing the saved data from 12.10.2026: {path} (lost: own translations it, pl; "
         "own corrections of the transcript; YouTube's translation into de; subtitles pl.author; "
-        "1 comment no longer on YouTube; the history of 2 comments; when the comments were "
+        "1 comment no longer on YouTube; the history of 3 comments; when the comments were "
         "turned off; the record of the video file (1080p av1) and of extra audio pl (dubbed); "
         "the notes of what did not come: audio es, transcript fr)")
     # what this run does not ask for at all: the transcript, the comments, the cards;
@@ -840,7 +844,7 @@ def test_replaced_data_note(tmp_path):
     assert yt2html.replaced_data_note(path, {}, video=True) == (
         f"Replacing the saved data from 12.10.2026: {path} (lost: the transcript in 'en'; "
         "YouTube's translations into de, fr; own translation it (x.pl.own.srt); own translation "
-        "pl (x.pl.own.srt); own corrections; subtitles es.auto-generated, pl.author; 4 comments; "
+        "pl (x.pl.own.srt); own corrections; subtitles es.auto-generated, pl.author; 5 comments; "
         "when the comments were turned off; 2 info cards; the record of the video file "
         "(1080p av1) and of extra audio pl (dubbed); the notes of what did not come: "
         "transcript fr)")

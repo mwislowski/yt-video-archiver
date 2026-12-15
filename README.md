@@ -218,7 +218,7 @@ Chrome, Edge and Firefox play the mp4 that `--video` downloads (Safari plays its
 ## Good to know
 
 - Keep the pages themselves, not only the saved data: a page holds its images, which YouTube may remove over the years.
-- Comment times are as YouTube showed them on the download day (`3 years ago`); hover to see the estimated date.
+- Comment times are as YouTube showed them on the download day or the last refresh (`3 years ago`; one that did not come then: `3 days ago (relative to 15.11.2026)`); hover to see the estimated date.
 - An SRT file is written over when its transcript changes: correct your own translation in its `.own.srt` file and merge it again.
 - Typical page size: a few hundred KB, up to a few MB with thousands of comments.
 
