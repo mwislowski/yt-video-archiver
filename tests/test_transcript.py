@@ -192,29 +192,44 @@ class TestFetching:
         return now
 
     def test_each_translation_waits_after_the_one_before(self, fake_ydl, clock, capsys):
-        # the first until not_before (80 s after the video's data here), each next
-        # one 75 s after the one before (the user, 29.11.2026); the original does not wait
-        yt2html.fetch_transcript(fake_ydl(), english_info(), {}, ["pl", "de"], not_before=180.0)
+        # the first 80 s after the video's data (fetched from 100 s on, its 20 s
+        # spent there, so 60 s of real waiting), each next one 75 s after the one
+        # before (the user, 29.11.2026); the original does not wait. The console
+        # gives the gap YouTube sees and the real wait (the user, 15.12.2026).
+        clock[0] = 120.0
+        yt2html.fetch_transcript(fake_ydl(), english_info(), {}, ["pl", "de"],
+                                 not_before=yt2html.Deadline(100.0, 80.0))
         out = capsys.readouterr().out
-        assert out.count("Waiting 80 s (YouTube refuses translations requested too soon)") == 1
-        assert out.count("Waiting 75 s (YouTube refuses translations requested too soon)") == 1
+        assert out.count("  Waiting 80 s (real 60 s)...") == 1
+        assert out.count("  Waiting 75 s (real 75 s)...") == 1
+        assert "requested too soon" not in out
         assert clock[0] == 255.0
-        yt2html.fetch_transcript(fake_ydl(), english_info(), {}, ["pl", "de"], not_before=180.0)
+        yt2html.fetch_transcript(fake_ydl(), english_info(), {}, ["pl", "de"],
+                                 not_before=yt2html.Deadline(100.0, 80.0))
         assert "Waiting" not in capsys.readouterr().out      # downloaded already: no wait
 
     def test_the_next_video_s_translation_waits_after_this_one_s(self, fake_ydl, clock, capsys):
         # in one run (a list): the wait counts from the last translation asked for,
         # refused ones too, when that ends later than the video's own wait
         yt2html.fetch_transcript(fake_ydl(fail_translations=1), english_info(), {}, ["pl"],
-                                 not_before=100.0)
-        assert clock[0] == 100.0 and "Waiting" not in capsys.readouterr().out
+                                 not_before=yt2html.Deadline(30.0, 70.0))
+        assert clock[0] == 100.0
+        assert "  Waiting 70 s (real 0 s)..." in capsys.readouterr().out   # said even so
         yt2html.caption_cache.clear()                        # another video
-        yt2html.fetch_transcript(fake_ydl(), english_info(), {}, ["de"], not_before=130.0)
-        assert "Waiting 75 s" in capsys.readouterr().out and clock[0] == 175.0
+        yt2html.fetch_transcript(fake_ydl(), english_info(), {}, ["de"],
+                                 not_before=yt2html.Deadline(60.0, 70.0))
+        assert "  Waiting 75 s (real 75 s)..." in capsys.readouterr().out and clock[0] == 175.0
+
+    def test_a_gap_already_longer_is_given_as_it_is(self, fake_ydl, clock, capsys):
+        # drawn 52 s, but the video's data took 70 s: YouTube sees 70 s, not 52
+        clock[0] = 170.0
+        yt2html.fetch_transcript(fake_ydl(), english_info(), {}, ["pl"],
+                                 not_before=yt2html.Deadline(100.0, 52.0))
+        assert "  Waiting 70 s (real 0 s)..." in capsys.readouterr().out
 
     def test_wait_is_random_within_the_range(self, monkeypatch):
         monkeypatch.setattr(yt2html.random, "uniform", lambda a, b: (a, b))
-        assert yt2html.translation_wait() == (70, 100)
+        assert yt2html.translation_wait() == (50, 70)
 
     @pytest.mark.parametrize("target, kwargs, message", [
         ("fr", {}, "(available: de, pl)"),

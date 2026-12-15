@@ -284,7 +284,7 @@ def make_comment(cid, parent, author, text, days_ago, time_text, **extra):
     comment = {"id": cid, "parent": parent, "author": author, "text": text,
                "timestamp": now - days_ago * 86400, "_time_text": time_text,
                "author_thumbnail": f"https://yt3.ggpht.test/{author}=s88-c-k-c0x00ffffff-no-rj",
-               "author_url": f"https://www.youtube.com/{author}", "like_count": 0}
+               "like_count": 0}
     comment.update(extra)
     return comment
 

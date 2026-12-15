@@ -74,10 +74,12 @@ IMAGE_RETRIES = 3
 # requested soon after the video data was fetched (about a minute in early
 # November 2026; since mid-November often for good, for yt-dlp alone too).
 # Original captions are not affected. So a translation is requested once,
-# a random 70-100 s after fetching started (a fixed delay looks automated),
-# and not retried: refused, it is left out with a note (subtitle files: the
-# run reports a failure, and the next run with --video tries again).
-TRANSLATION_WAIT = (70, 100)
+# a random 50-70 s after fetching started (a fixed delay may look automated;
+# until 15.12.2026 70-100 s: the user, to see whether one comes below the
+# 60 s yt-dlp's maintainer named), and not retried: refused, it is left out
+# with a note (subtitle files: the run reports a failure, and the next run
+# with --video tries again).
+TRANSLATION_WAIT = (50, 70)
 TRANSLATION_HINT = (" YouTube refuses auto-translated captions to downloads at times "
                     "(HTTP 429); try again later.")
 
@@ -360,7 +362,7 @@ def fetch_info(url: str, args: argparse.Namespace) -> dict:
                 gaps = dict(info.get(NOT_SAVED_KEY) or {})   # the watch page's notes stay
                 transcript = fetch_transcript(
                     ydl, info, gaps, source_keys(args.transcript, info, None),
-                    not_before=started + translation_wait())
+                    not_before=Deadline(started, translation_wait()))
                 if transcript:   # none: only its note says so (transcript_gap())
                     info[TRANSCRIPT_KEY] = transcript
                 set_gaps(info, gaps)
@@ -1503,6 +1505,15 @@ def connected() -> bool:
         return False
 
 
+def connection_lost(error: BaseException) -> bool:
+    """Whether a failed caption download was a lost connection: its error
+    says so (no_connection()), or, for any failure but a refusal (HTTP 429),
+    YouTube's name no longer resolves. A network gone in the middle of a
+    request may give only "connection reset" (the user's run of 14.12.2026),
+    which a server may give too, so the words alone do not tell."""
+    return no_connection(error) or (not is_too_many_requests(error) and not connected())
+
+
 class TranslationRefused(TranslationUnavailable):
     """YouTube did not send the translation (HTTP 429 or another failure): the
     page is made without it, with a note; --page ovr tries again later."""
@@ -1528,6 +1539,16 @@ def translation_wait() -> float:
     return random.uniform(*TRANSLATION_WAIT)
 
 
+class Deadline(float):
+    """When a translation may be asked for (a time.monotonic() value): `gap`
+    seconds after `start`, the gap kept for the console."""
+
+    def __new__(cls, start: float, gap: float):
+        deadline = super().__new__(cls, start + gap)
+        deadline.gap = gap
+        return deadline
+
+
 # When YouTube was last asked for a translation in this run (time.monotonic());
 # the next one waits translation_wait() after it, not only after the video's
 # data (the user, 29.11.2026: worth trying, as YouTube's side is unknown).
@@ -1536,17 +1557,17 @@ last_translation = None
 
 def caption_data(url: str, fetch, not_before: float = 0.0) -> dict:
     """A caption track's json3 data, downloaded with `fetch(url) -> bytes`
-    once per run ({} when YouTube sends nothing). The first download waits
-    until `not_before` (a time.monotonic() value), and a translation also a
-    while after the one asked for before it (sent or refused); a failure is
-    kept and raised again for the same track."""
+    once per run ({} when YouTube sends nothing). A translation waits until
+    `not_before` (a Deadline) and a while after the one asked for before it
+    (sent or refused); a failure is kept and raised again for the same
+    track."""
     global last_translation
     key = caption_key(url)
     if key not in caption_cache:
         translation = bool(dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(url).query)).get("tlang"))
         if translation and last_translation is not None:
-            not_before = max(not_before, last_translation + translation_wait())
-        wait(not_before - time.monotonic(), "YouTube refuses translations requested too soon")
+            not_before = max(not_before, Deadline(last_translation, translation_wait()))
+        wait_for(not_before)   # (only a translation is given a deadline)
         try:
             raw = fetch(with_query(url, fmt="json3")).decode("utf-8", errors="replace")
             caption_cache[key] = json.loads(raw) if raw.strip() else {}
@@ -1584,10 +1605,20 @@ def with_query(url: str, **params: str) -> str:
     return urllib.parse.urlunsplit(parts._replace(query=urllib.parse.urlencode(query)))
 
 
-def wait(seconds: float, reason: str) -> None:
-    if seconds > 0:
-        log(f"  Waiting {seconds:.0f} s ({reason})...")
-        time.sleep(seconds)
+def wait_for(deadline: float) -> None:
+    """Until `deadline`, said with the gap YouTube sees (the one drawn, or
+    longer when it has passed) and the real wait, even when none is left
+    (the user, 15.12.2026: while it is watched whether a translation comes
+    below 60 s)."""
+    real = max(0.0, deadline - time.monotonic())
+    gap = getattr(deadline, "gap", None)
+    if gap is not None:
+        gap = max(gap, time.monotonic() - (deadline - gap))
+        log(f"  Waiting {gap:.0f} s (real {real:.0f} s)...")
+    elif real:
+        log(f"  Waiting {real:.0f} s...")
+    if real:
+        time.sleep(real)
 
 
 def is_too_many_requests(error: Exception) -> bool:
@@ -1625,7 +1656,7 @@ def fetch_translation(ydl: yt_dlp.YoutubeDL, info: dict, transcript: dict,
     try:
         cues = download_cues(ydl, with_query(url, tlang=target), not_before)
     except Exception as error:
-        if no_connection(error):
+        if connection_lost(error):
             raise NoConnection(failure_reason(error)) from error
         raise TranslationRefused(refusal_reason(error))
     if not cues:
@@ -2049,8 +2080,11 @@ def fetch_transcript(ydl: yt_dlp.YoutubeDL, info: dict, gaps: dict,
     log(f"Downloading transcript ({label})...")
     try:
         cues = download_cues(ydl, url)
-    except Exception as error:   # (a lost connection: main() stops the run on it)
-        raise TranscriptError(f"could not download the transcript ({error}); nothing was saved.")
+    except Exception as error:
+        if connection_lost(error):   # main() stops the run on it
+            raise NoConnection(failure_reason(error)) from error
+        raise TranscriptError(f"could not download the transcript ({failure_reason(error)}); "
+                              "nothing was saved.")
     if not cues:
         return unavailable("YouTube returned it empty")
     original = transcript_language(info)
@@ -2106,7 +2140,7 @@ def add_tracks(ydl: yt_dlp.YoutubeDL, info: dict, transcript: dict, keys: list[s
             try:
                 cues = download_cues(ydl, address)
             except Exception as error:
-                if no_connection(error):
+                if connection_lost(error):
                     raise NoConnection(failure_reason(error)) from error
                 reason, again = refusal_reason(error), True
             else:
@@ -2267,9 +2301,17 @@ def images_of_page(path: Path | None) -> dict:
     return {kind: uri for kind, uri in images.items() if uri}
 
 
+def counted(n: int, what: str) -> str:
+    """'1 avatar', '2 avatars', '2 images (people, podcast, cards)': the
+    words before a bracket take the plural (the user, 14.12.2026)."""
+    words, bracket, rest = what.partition(" (")
+    return plural(n, words) + bracket + rest
+
+
 def fetch_images(urls: set, what: str, resize=None, kept: dict | None = None,
                  reuse: bool = True) -> dict[str, str]:
-    """The images at `urls`: {original url: data URI}.
+    """The images at `urls`: {original url: data URI}; `what` names one
+    ("avatar"), counted() in the console.
 
     `kept` holds those of the existing page ({image_key(): data URI},
     images_of_page()): with `reuse` an image of YouTube's servers (on_youtube())
@@ -2284,10 +2326,10 @@ def fetch_images(urls: set, what: str, resize=None, kept: dict | None = None,
               if reuse and on_youtube(u) and image_key(u) in kept}
     wanted = [u for u in urls if u not in images]
     if images:
-        log(f"{len(images)} {what} from the existing page.")
+        log(f"{counted(len(images), what)} from the existing page.")
     if not wanted:
         return images
-    log(f"Downloading {len(wanted)} {what}...")
+    log(f"Downloading {counted(len(wanted), what)}...")
     with ThreadPoolExecutor(max_workers=IMAGE_WORKERS) as pool:
         results = pool.map(lambda u: fetch_image(resize(u) if resize else u), wanted)
         got = {u: d for u, d in zip(wanted, results) if d}
@@ -2857,9 +2899,9 @@ def render_comment(c: dict, children: dict, avatars: AvatarStyles,
     """One comment and, below it, its replies (recursively)."""
     author = c.get("author") or "(unknown)"
     author_html = esc(author)
-    author_url = channel_address(c.get("author_id")) or c.get("author_url")   # (a handle)
-    if author_url:
-        author_html = link(author_url, author)
+    address = channel_address(c.get("author_id"))
+    if address:
+        author_html = link(address, author)
     owner = " owner" if c.get("author_is_uploader") else ""
     verified = ' <span class="badge" title="Verified">✓</span>' if c.get("author_is_verified") else ""
 
@@ -6153,7 +6195,9 @@ def show_summary(found: list[dict], without: list[str]) -> str:
     videos = [f for f in found if f["video"]]
     if videos:
         qualities = Counter(f["quality"] for f in videos if f["quality"])
-        detail = [", ".join(f"{q} {n}" for q, n in sorted(
+        # "720p 30 fps: 48": the quality without its comma, the number after a colon,
+        # the items apart by semicolons (the user, 15.12.2026)
+        detail = ["; ".join(f"{q.replace(', ', ' ')}: {n}" for q, n in sorted(
             qualities.items(), key=lambda item: -int(re.match(r"\d*", item[0]).group() or 0)))]
         undescribed = sum(1 for f in videos if not f["described"])
         if undescribed:
@@ -6492,11 +6536,34 @@ class Run:
 
 
 def failure_reason(error: Exception) -> str:
-    """A short reason, e.g. "Private video. Sign in ..."."""
+    """A short reason, e.g. "Private video. Sign in ...". An error that shows
+    only the tuple of a library's ("('Connection aborted.',
+    ConnectionResetError(10054, '…', …))") gives the system's own words
+    instead (the user's run of 14.12.2026)."""
     text = str(error).strip()
+    if text.startswith("("):
+        text = system_words(error) or text
     text = re.sub(r"^ERROR:\s*", "", text)
     text = re.sub(r"^\[[^\]]+\]\s*[\w-]+:\s*", "", text)  # "[youtube] VIDEO_ID: "
     return (text.splitlines() or ["unknown error"])[0][:300]
+
+
+def system_words(error: BaseException) -> str | None:
+    """The words of the system error (an OSError with its text, as
+    ConnectionResetError's "An existing connection was forcibly closed by the
+    remote host") in an error or those it came from (raised from it, while
+    handling it, or holding it among its arguments), or None."""
+    seen, waiting = set(), [error]
+    while waiting:
+        error = waiting.pop(0)
+        if error is None or id(error) in seen:
+            continue
+        seen.add(id(error))
+        if isinstance(error, OSError) and error.strerror:
+            return str(error.strerror)
+        waiting += [error.__cause__, error.__context__,
+                    *(a for a in error.args if isinstance(a, BaseException))]
+    return None
 
 
 # --------------------------------------------------------------------------
@@ -6757,7 +6824,9 @@ SAVED_FIELDS = (
 FORMAT_FIELDS = ("format_id", "format_note", "protocol", "vcodec", "acodec", "width", "height",
                  "fps", "dynamic_range", "tbr", "filesize", "filesize_approx", "language",
                  "language_preference")
-COMMENT_FIELDS = ("id", "parent", "author", "author_id", "author_url", "author_thumbnail",
+# (no author_url: the handle as an address, sent only without cookies; the
+# page links by author_id, and author is the handle: the user, 14.12.2026)
+COMMENT_FIELDS = ("id", "parent", "author", "author_id", "author_thumbnail",
                   "author_is_uploader", "author_is_verified", "text", "timestamp",
                   "_time_text", "like_count", "is_pinned", "is_favorited")
 THUMBNAIL_FIELDS = ("url", "width", "height", "preference")
@@ -7044,7 +7113,7 @@ def update_transcript(info: dict, args: argparse.Namespace, whole: bool,
             note_bot_check(fresh, seen, args)
         # the track and the languages as the saved data know them
         data = with_page_choices(fresh, info)
-        not_before = started + translation_wait()
+        not_before = Deadline(started, translation_wait())
         if whole:
             saved = info.get(TRANSCRIPT_KEY)
             own = own_of(saved or {})
@@ -7739,13 +7808,12 @@ def archive(source: str, args: argparse.Namespace, playlist: dict | None = None,
         images.update(
             thumbnail=thumbnail, cover=cover,
             avatars=fetch_images(avatar_urls(shown(note=True), comments=not args.no_avatars),
-                                 "avatars", resize=resize_avatar_url, kept=keyed, reuse=reuse),
-            extra=fetch_images(extra_image_urls(shown()), "images (people, podcast, cards)",
+                                 "avatar", resize=resize_avatar_url, kept=keyed, reuse=reuse),
+            extra=fetch_images(extra_image_urls(shown()), "image (people, podcast, cards)",
                                kept=keyed, reuse=reuse))
         # the channel avatar at full size: among the other images (not counted there)
         full = {full_avatar_url(url) for url in channel_avatar_urls(info)} - {None}
-        images["extra"].update(fetch_images(full, "full-size channel avatar" if len(full) == 1
-                                            else "full-size channel avatars",
+        images["extra"].update(fetch_images(full, "full-size channel avatar",
                                             kept=keyed, reuse=reuse))
 
     try:

@@ -315,7 +315,8 @@ def the_page(folder):
 
 def test_the_page_made_again_takes_its_images_from_the_old_page(capsys, pictured, monkeypatch):
     asked = images_served(monkeypatch)
-    assert load(capsys, pictured)[0] == 0
+    code, out = load(capsys, pictured)
+    assert code == 0 and "Downloading 2 images (people, podcast, cards)..." in out, out
     assert {yt2html.resize_avatar_url(AVATAR), PHOTO, ELSEWHERE} <= set(asked)
     first = the_page(pictured.parent)
     assert picture(yt2html.resize_avatar_url(AVATAR)) in first and picture(PHOTO) in first
@@ -327,7 +328,7 @@ def test_the_page_made_again_takes_its_images_from_the_old_page(capsys, pictured
     code, out = load(capsys, pictured)
     assert code == 0 and asked == [ELSEWHERE]
     assert "Thumbnail and cover from the existing page." in out
-    assert "1 avatars from the existing page." in out
+    assert "1 avatar from the existing page." in out
     assert "Downloading 0" not in out
     assert yt2html.image_key(AVATAR) == "be8d546d09be"   # 12 hex digits of SHA-256 of the address
     assert the_page(pictured.parent).count(picture(PHOTO)) == 1
@@ -436,3 +437,26 @@ def test_files_at_a_page_found_by_the_fetched_id_name_the_saved_data(capsys, tmp
     monkeypatch.setattr(yt2html, "download_video", lambda *a, **k: ({}, None, True))
     assert yt2html.main(["https://example.test/unusual-link", "-o", str(tmp_path), "--video"]) == 0
     assert "the saved data are left as they are" in capsys.readouterr().out
+
+
+def test_the_counts_of_images_agree_with_their_number(capsys, monkeypatch):
+    """"1 avatar", "2 avatars", "1 image (people, podcast, cards)" (the user, 14.12.2026)."""
+    monkeypatch.setattr(yt2html, "fetch_image", lambda url: "data:image/png;base64,AA")
+    one, two = "https://yt3.ggpht.com/one", "https://yt3.ggpht.com/two"
+    kept = {yt2html.image_key(one): "data:image/png;base64,BB"}
+    yt2html.fetch_images({one}, "avatar")
+    yt2html.fetch_images({one, two}, "avatar")
+    yt2html.fetch_images({one}, "image (people, podcast, cards)")
+    yt2html.fetch_images({one, two}, "image (people, podcast, cards)")
+    yt2html.fetch_images({one}, "avatar", kept=kept)
+    yt2html.fetch_images({one, two}, "full-size channel avatar", kept=kept)
+    out = capsys.readouterr().out
+    assert out.splitlines() == [
+        "[yt2html] Downloading 1 avatar...",
+        "[yt2html] Downloading 2 avatars...",
+        "[yt2html] Downloading 1 image (people, podcast, cards)...",
+        "[yt2html] Downloading 2 images (people, podcast, cards)...",
+        "[yt2html] 1 avatar from the existing page.",
+        "[yt2html] 1 full-size channel avatar from the existing page.",
+        "[yt2html] Downloading 1 full-size channel avatar...",
+    ]

@@ -4,6 +4,17 @@ All notable changes to this project. Versions before 1.0: the third number for f
 
 ## [Unreleased]
 
+### Changed
+
+- **A translation is asked for 50 to 70 seconds after the video's data** (before: 70 to 100), and as long after the one before it; the console says `Waiting 52 s (real 36 s)`: the gap YouTube sees, then how long the program still waits (also `real 0 s`), to see whether a translation comes below 60 seconds.
+- **The summary of `--json show` counts each quality on its own:** `video in 53 (720p 30 fps: 48; 720p 12 fps: 1; 480p 15 fps: 1; 2 not described)` (before: `720p, 30 fps 48, 720p, 12 fps 1, …`).
+- **Saved comments no longer keep `author_url`** (the commenter's handle as an address, which YouTube sends only without cookies): the page links a commenter by the channel's id, as before, and the handle stays as the name. Saved data lose it at their next write.
+
+### Fixed
+
+- **A connection lost while subtitles or a translation were downloaded** stops the run at once with `FAILED: no connection to YouTube (…)` also when the error says only that the connection was reset (before: first the note of a translation left out, then the stop), with the system's words in one pair of brackets.
+- **`Downloading 1 avatar...`, `1 image (people, podcast, cards) from the existing page.`** (before: `1 avatars`, `1 images`).
+
 ## [0.15.6] - 2026-12-13
 
 ### Added

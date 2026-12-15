@@ -132,14 +132,26 @@ def test_comments_turned_off(info):
 
 
 def test_a_comment_author_links_by_channel_id():
-    """As the channel of the video: by id ("UC…"), the handle only without one."""
+    """As the channel of the video: by id ("UC…"); without one, no link (the handle
+    as an address is not kept: the user, 14.12.2026)."""
     by_id = make_comment("A", "root", "@alice", "Hi", 1, "1 day ago",
                          author_id="UCw3L8lysSdQpNaeGLBqnr5A")
-    handle_only = make_comment("B", "root", "@bob", "Hi", 1, "1 day ago")
+    handle_only = make_comment("B", "root", "@bob", "Hi", 1, "1 day ago",
+                               author_url="https://www.youtube.com/@bob")
     avatars = yt2html.AvatarStyles({})
     first = yt2html.render_comment(by_id, {}, avatars, "TESTVIDEO01", 600, "Channel")
     second = yt2html.render_comment(handle_only, {}, avatars, "TESTVIDEO01", 600, "Channel")
     assert ('<a href="https://www.youtube.com/channel/UCw3L8lysSdQpNaeGLBqnr5A" target="_blank" '
             'rel="noopener noreferrer">@alice</a>') in first and "youtube.com/@alice" not in first
-    assert ('<a href="https://www.youtube.com/@bob" target="_blank" '
-            'rel="noopener noreferrer">@bob</a>') in second
+    assert "@bob" in second and ">@bob</a>" not in second and "youtube.com/@bob" not in second
+
+
+def test_a_comment_keeps_no_handle_address():
+    """author_url (the handle as an address, which YouTube sends only without
+    cookies) is not kept; author and author_id are (the user, 14.12.2026)."""
+    comment = make_comment("A", "root", "@alice", "Hi", 1, "1 day ago",
+                           author_id="UCw3L8lysSdQpNaeGLBqnr5A",
+                           author_url="https://www.youtube.com/@alice")
+    kept = yt2html.saved_form({"id": "TESTVIDEO01", "comments": [comment]})["comments"][0]
+    assert "author_url" not in kept
+    assert kept["author"] == "@alice" and kept["author_id"] == "UCw3L8lysSdQpNaeGLBqnr5A"

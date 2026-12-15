@@ -153,7 +153,7 @@ def test_several_files_and_the_summary(capsys, tmp_path, saved, info):
     other = dict(info, id=OTHER, title="Other")
     other[yt2html.TRANSCRIPT_KEY] = dict(info[yt2html.TRANSCRIPT_KEY], translations={})
     other[yt2html.VIDEO_KEY] = {"parameters": "", "video": {"file": f"Other [{OTHER}].mp4",
-                                                            "size": 3, "quality": "1080p",
+                                                            "size": 3, "quality": "1080p, 30 fps",
                                                             "date": "2026-11-20"}}
     (tmp_path / f"Other [{OTHER}].info.json").write_text(json.dumps(other), encoding="utf-8")
     (tmp_path / f"Other [{OTHER}].mp4").write_bytes(b"123")
@@ -163,8 +163,8 @@ def test_several_files_and_the_summary(capsys, tmp_path, saved, info):
     assert code == 0
     blocks = out.split("\n\n")
     assert len(blocks) == 3 and blocks[0].startswith("Other [")
-    assert blocks[2].strip() == ("2 videos: translation pl in 1; video in 2 (1080p 1; 1 not "
-                                 "described); no page for 1")
+    assert blocks[2].strip() == ("2 videos: translation pl in 1; video in 2 (1080p 30 fps: 1; "
+                                 "1 not described); no page for 1")
     other[yt2html.NOT_SAVED_KEY] = {"transcript de": {"reason": "r", "again": False}}
     (tmp_path / f"Other [{OTHER}].info.json").write_text(json.dumps(other), encoding="utf-8")
     made_page(tmp_path / f"Other [{OTHER}].html", tmp_path / f"Other [{OTHER}].info.json")
@@ -685,3 +685,16 @@ def test_the_hints_in_the_current_folder(capsys, tmp_path, saved, monkeypatch):
     assert yt2html.show_hints(dict(data, id="-abcdefghij"), tmp_path) == [
         f'to try again: yt2html https://www.youtube.com/watch?v=-abcdefghij -o "{tmp_path}" '
         f'--json add --video audio:de']
+
+
+def test_the_summary_counts_each_quality():
+    """"720p 30 fps: 2": the quality without its comma, its number after a colon,
+    the items apart by semicolons (the user, 15.12.2026)."""
+    def video(quality, described=True):
+        return {"youtube": [], "own": False, "fixed": False, "transcript": True, "video": True,
+                "quality": quality, "described": described, "not_saved": False,
+                "missing": False, "page": True, "behind": False}
+    found = [video("720p, 30 fps"), video("1080p, 25 fps"), video("720p, 30 fps"),
+             video("480p, 15 fps", described=False)]
+    assert ("video in 4 (1080p 25 fps: 1; 720p 30 fps: 2; 480p 15 fps: 1; 1 not described)"
+            in yt2html.show_summary(found, []))

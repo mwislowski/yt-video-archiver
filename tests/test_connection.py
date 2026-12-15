@@ -6,7 +6,10 @@ import socket
 import urllib.error
 
 import pytest
+import requests
+import urllib3
 import yt_dlp
+from yt_dlp.networking.exceptions import TransportError
 
 import yt2html
 from conftest import REAL_CONNECTED, caption_formats
@@ -78,6 +81,93 @@ def test_the_connection_lost_before_the_page(capsys, saved, youtube, monkeypatch
     code, out = run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "add",
                     "--transcript", "timed,dual:pl")
     assert code == 0 and not asked and "Saved page: " in out
+
+
+RESET = "An existing connection was forcibly closed by the remote host"
+
+
+def reset_by_network():
+    """The error of a connection reset when the network went away (the user's run of
+    14.12.2026: Wi-Fi off while waiting): yt-dlp's TransportError over requests'
+    ConnectionError over urllib3's ProtocolError over ConnectionResetError 10054,
+    whose words name no lost connection."""
+    inner = ConnectionResetError(10054, RESET, None, 10054, None)
+    try:
+        try:
+            raise requests.exceptions.ConnectionError(
+                urllib3.exceptions.ProtocolError("Connection aborted.", inner))
+        except requests.exceptions.ConnectionError as error:
+            raise TransportError(cause=error) from error
+    except TransportError as error:
+        return error
+
+
+def test_a_reset_with_youtube_out_of_reach_stops_at_once(capsys, saved, youtube, monkeypatch):
+    """Not first the note of a translation left out, then the stop (the user's run of
+    14.12.2026): a failure other than a refusal is a lost connection when YouTube's
+    name no longer resolves; the reason in the system's words, in one pair of brackets."""
+    data, html = with_page(capsys, saved)
+    failing(monkeypatch, reset_by_network())
+    monkeypatch.setattr(yt2html, "connected", lambda: False)
+    code, out = run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "add",
+                    "--transcript", "timed,dual:pl")
+    assert code == 1
+    assert f"FAILED: no connection to YouTube ({RESET}). The run stops here" in out
+    assert "No translation" not in out and "counts as finished" not in out
+    assert "Transcript: dual:pl" not in out
+    assert saved.read_bytes() == data and page(saved.parent).read_bytes() == html
+
+
+def test_a_reset_with_youtube_in_reach_is_a_failed_download(capsys, saved, youtube,
+                                                             monkeypatch):
+    failing(monkeypatch, reset_by_network())
+    code, out = run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "add",
+                    "--transcript", "dual:pl")
+    assert code == 0
+    assert f"No translation into 'pl': the download failed ({RESET})." in out
+
+
+def test_a_refusal_does_not_ask_whether_youtube_resolves(capsys, saved, youtube, monkeypatch):
+    youtube["fail_translations"] = 1
+    monkeypatch.setattr(yt2html, "connected", lambda: False)   # (not asked: 429 is no loss)
+    code, out = run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "add",
+                    "--transcript", "dual:pl")
+    assert "No translation into 'pl': YouTube refused to send it" in out
+
+
+def test_the_transcript_and_subtitles_stop_on_a_reset_out_of_reach(monkeypatch):
+    class Reset:
+        def urlopen(self, url):
+            raise reset_by_network()
+
+    monkeypatch.setattr(yt2html, "connected", lambda: False)
+    info = {"automatic_captions": {"en-orig": caption_formats("English (Original)")},
+            "subtitles": {"pl": caption_formats("Polish")}}
+    with pytest.raises(yt2html.NoConnection, match=RESET):
+        yt2html.fetch_transcript(Reset(), info, {})
+    with pytest.raises(yt2html.NoConnection, match=RESET):
+        yt2html.add_tracks(Reset(), info, {"language": "en", "cues": []}, ["pl.author"], {})
+    monkeypatch.setattr(yt2html, "connected", lambda: True)   # in reach: as before
+    with pytest.raises(yt2html.TranscriptError,
+                       match=f"could not download the transcript \\({RESET}\\); nothing"):
+        yt2html.fetch_transcript(Reset(), info, {})
+
+
+def test_the_system_s_words_wherever_they_are():
+    reset = ConnectionResetError(10054, RESET)
+    assert yt2html.system_words(reset_by_network()) == RESET
+    held = RuntimeError("('Connection aborted.', …)", reset)        # among its arguments
+    assert yt2html.system_words(held) == RESET
+    caused = RuntimeError("(…)")
+    caused.__cause__ = reset                                        # raised from it
+    assert yt2html.system_words(caused) == RESET
+    during = RuntimeError("(…)")
+    during.__context__ = reset                                      # raised while handling it
+    assert yt2html.system_words(during) == RESET
+    assert yt2html.system_words(RuntimeError("(…)", OSError("no words"))) is None
+    assert yt2html.failure_reason(held) == RESET
+    assert yt2html.failure_reason(RuntimeError("(no system words)")) == "(no system words)"
+    assert yt2html.failure_reason(OSError(5, "Input/output error")) == "[Errno 5] Input/output error"
 
 
 def test_another_failure_is_a_refusal_with_its_own_hint(capsys, saved, youtube, monkeypatch):
