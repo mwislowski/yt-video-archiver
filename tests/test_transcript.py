@@ -287,6 +287,8 @@ class TestSpec:
         ("plain,plain:en", [("plain", None), ("plain", "en")]),   # the same only if en is it
         ("ovr", [("plain", None), ("ovr", None)]),               # the option alone, again
         ("timed,OVR", [("timed", None), ("ovr", None)]),
+        ("toc", [("plain", None), ("toc", None)]),               # one section: no toc shown
+        ("timed,dual:pl,TOC,srt", [("timed", None), ("dual", "pl"), ("toc", None), ("srt", None)]),
     ])
     def test_valid(self, value, expected):
         assert yt2html.transcript_spec(value) == expected
@@ -299,7 +301,7 @@ class TestSpec:
     @pytest.mark.parametrize("value", [
         "plain,", "plain,plain", "none,plain", "dual", "dual:", "plain:",
         "dual:polish!", "block", "dual:pl,dual:pl", "dual:pl,dual:PL", "timed:pl,timed:PL",
-        "dual:jp", "timestamps", "bilingual:pl", "ovr,ovr", "ovr:yes",
+        "dual:jp", "timestamps", "bilingual:pl", "ovr,ovr", "ovr:yes", "toc,toc", "toc:pl",
     ])
     def test_invalid(self, value):
         with pytest.raises(argparse.ArgumentTypeError):
@@ -307,10 +309,10 @@ class TestSpec:
 
     @pytest.mark.parametrize("value, message", [
         # anything unknown, "none" too (without the option there is no transcript)
-        ("none", "'none' is not a parameter (use plain, timed, dual:CODE, dual:CODE+CODE, srt or ovr, a "
+        ("none", "'none' is not a parameter (use plain, timed, dual:CODE, dual:CODE+CODE, srt, toc or ovr, a "
                  "version with :CODE for a language)"),
         ("https://www.youtube.com/watch?v=x", "is not a parameter (use plain, timed, dual:CODE, "
-                                              "dual:CODE+CODE, srt or ovr, a version with :CODE for a language); "
+                                              "dual:CODE+CODE, srt, toc or ovr, a version with :CODE for a language); "
                                               "the video's address goes before --transcript"),
         ("dual:jp", "'dual:jp': 'jp' is not a language code (e.g. pl, en, pt-BR)"),
         ("plain:jp", "'plain:jp': 'jp' is not a language code"),

@@ -4,6 +4,12 @@ All notable changes to this project. Versions before 1.0: the third number for f
 
 ## [Unreleased]
 
+## [0.16.0] - 2026-12-16
+
+### Added
+
+- **`--transcript toc`: a table of contents of the transcript sections.** Under each *Transcript* heading the titles of all sections, separated by middle dots, the others links to their sections, the section's own bold; on a phone one title per line. With one section its title stays beside the heading. It changes only the page (`--page load --transcript "…,toc"` adds it to a saved copy), and the *Command* row keeps it. With the player open on a narrow screen a section reached from the list starts below the player.
+
 ### Changed
 
 - **The *Transcript* row of *About this copy* lists the transcripts the page is made of, each once,** not its sections, which the page shows: `Original: English, by the author (srt, ×3); Polish, auto-translated (srt, ×1); German, auto-translated: not available (HTTP 429, 16.12.2026)`. The original comes first, as the reference of the others (`Original (uncertain)`, `Original (set in the command)`, `not shown` when no section shows it); in brackets `fixed DATE` (your corrections), `srt` (its SRT file is next to the page, whoever made it, also the `.own.srt` of your translation) and `×N`, the number of sections showing it. A transcript asked for and not there: `not available (why)`, an HTTP error by its code alone; one of a `dual` whose lines differ from the other side: `not shown (lines differ from the original)`. Before, the row listed every section, the notes of resolving them, what was not available (often twice) and the SRT files apart; the console keeps its notes of resolving.
@@ -599,7 +605,8 @@ First release.
 - Themes with `--theme`: `auto` (follows the device), `dark`, `light`.
 - `--save-json` and `--from-json` to keep the data and rebuild pages without downloading.
 
-[Unreleased]: https://github.com/mwislowski/yt-video-archiver/compare/v0.15.10...HEAD
+[Unreleased]: https://github.com/mwislowski/yt-video-archiver/compare/v0.16.0...HEAD
+[0.16.0]: https://github.com/mwislowski/yt-video-archiver/compare/v0.15.10...v0.16.0
 [0.15.10]: https://github.com/mwislowski/yt-video-archiver/compare/v0.15.9...v0.15.10
 [0.15.9]: https://github.com/mwislowski/yt-video-archiver/compare/v0.15.8...v0.15.9
 [0.15.8]: https://github.com/mwislowski/yt-video-archiver/compare/v0.15.7...v0.15.8

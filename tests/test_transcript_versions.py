@@ -1539,6 +1539,102 @@ def test_the_titles_of_translations_and_of_the_hidden_original(info):
                      r'Transcript <span class="source">English, auto-generated</span></h2>', html)
 
 
+def toc(html):
+    """Each shown section's table of contents: (its id, [(title, link or
+    None for the bold one)])."""
+    found = []
+    for attrs, nav in re.findall(r'<section class="transcript[^"]*"([^>]*)><h2>Transcript</h2>'
+                                 r'<nav class="toc">(.*?)</nav>', html):
+        items = [(m[1] or m[2], m[0] or None)
+                 for m in re.findall(r'<a href="#([^"]+)">([^<]*)</a>|<b>([^<]*)</b>', nav)]
+        found.append((re.search(r' id="([^"]+)"', attrs).group(1), items))
+    return found
+
+
+def test_toc_lists_every_section_under_each_heading(info):
+    """--transcript toc (the user, 16.12.2026): under each heading the titles
+    of all sections, separated by middle dots, the others links to them, its
+    own bold; no title beside the heading; the hidden original not listed."""
+    with_own(info)
+    html = render(info, [("dual", "pl"), ("timed", "pl.translated"), ("plain", "pl.own"),
+                         ("toc", None)])
+    names = ["English, auto-generated + Polish, own translation", "Polish, auto-translated",
+             "Polish, own translation"]
+    assert toc(html) == [(f"transcript-{i + 1}",
+                          [(name, None if j == i else f"transcript-{j + 1}")
+                           for j, name in enumerate(names)]) for i in range(3)]
+    assert html.count('<span class="sep">\u00b7</span>') == 6 and titles(html) == []
+    assert html.count('id="transcript-') == 3 and '<a href="#transcript-' in html
+    # the hidden original (here: dual's left column is it, so a plain:pl page)
+    html = render(info, [("plain", "pl.own"), ("timed", "pl.translated"), ("toc", None)])
+    assert [entry[0] for entry in toc(html)] == ["transcript-1", "transcript-2"]
+    assert re.search(r'<section class="transcript with-timestamps original" hidden[^>]*><h2>'
+                     r'Transcript <span class="source">English, auto-generated</span></h2>', html)
+    # in the Command row as asked
+    assert re.search(r'<code class="command">(.*?)</code>', html).group(1).endswith(
+        "--transcript timed:pl.translated,toc")
+
+
+def test_toc_with_one_section_is_its_title(info):
+    for spec in ([("plain", None), ("toc", None)], [("timed", "pl"), ("toc", None)]):
+        html = render(info, spec)
+        assert toc(html) == [] and 'class="toc"' not in html and 'id="transcript-' not in html
+        assert len(titles(html)) == 1
+
+
+def test_toc_comes_before_the_note_on_an_uncertain_original(info):
+    from test_transcript import without_audio_tracks
+    info.update(without_audio_tracks())
+    info[yt2html.TRANSCRIPT_KEY]["original"] = True
+    html = render(info, [("plain", None), ("timed", None), ("toc", None)])
+    assert html.count("note uncertain") == 1
+    assert re.search(r'id="transcript-1"[^>]*><h2>Transcript</h2><nav class="toc">.*?</nav>'
+                     r'<div class="note uncertain"', html)
+
+
+@pytest.mark.browser
+def test_toc_in_the_browser(info, chromium, tmp_path):
+    """The table of contents: 8 px to the first chapter as beside a title
+    (the user, 30.11.2026), a click goes to the section, each title whole on
+    a line on a computer and one per line on a phone; with the player open
+    on a narrow screen, the section starts below the player."""
+    with_own(info)
+    html = render(info, [("plain", None), ("timed", None), ("dual", "pl"),
+                         ("timed", "pl.translated"), ("toc", None)])
+    path = tmp_path / "page.html"
+    path.write_text(html, encoding="utf-8")
+    for width in (700, 360):
+        page = chromium.new_page(viewport={"width": width, "height": 600})
+        page.goto(path.as_uri())
+        shape = page.evaluate("""() => [...document.querySelectorAll('section.transcript')]
+            .filter(s => !s.hidden).map(s => {
+              const nav = s.querySelector('.toc'), h3 = s.querySelector('h3');
+              return {gap: h3.getBoundingClientRect().top - nav.getBoundingClientRect().bottom,
+                      lines: [...nav.querySelectorAll('a,b')].map(e => e.getClientRects().length),
+                      tops: new Set([...nav.querySelectorAll('a,b')]
+                                    .map(e => e.getBoundingClientRect().top)).size,
+                      full: [...nav.querySelectorAll('a,b')].every(e =>
+                          e.getBoundingClientRect().width === nav.getBoundingClientRect().width)}; })""")
+        assert [card["gap"] for card in shape] == [8, 8, 8, 8]
+        if width == 700:    # whole titles, the list over two lines
+            assert all(lines == [1, 1, 1, 1] for lines in (c["lines"] for c in shape))
+            assert {c["tops"] for c in shape} == {2}
+        else:               # one per line, the whole width to tap
+            assert {c["tops"] for c in shape} == {4} and all(c["full"] for c in shape)
+            assert page.is_hidden(".toc .sep")
+        page.click("#transcript-1 .toc a[href='#transcript-4']")
+        assert page.evaluate("location.hash") == "#transcript-4"
+        assert abs(page.evaluate(
+            "document.getElementById('transcript-4').getBoundingClientRect().top")) < 1
+        page.close()
+    page = open_player(chromium, tmp_path, html, {"width": 360, "height": 700})
+    page.click("#transcript-1 .toc a[href='#transcript-3']")
+    top, player = page.evaluate("""() => [document.getElementById('transcript-3')
+        .getBoundingClientRect().top, document.querySelector('.player').getBoundingClientRect().bottom]""")
+    assert player > 100 and abs(top - player) < 1
+    page.close()
+
+
 @pytest.mark.parametrize("value, expected", [
     ("dual:de+pl", [("dual", "de+pl")]),
     ("dual:DE.author+pl.own", [("dual", "de.author+pl.own")]),

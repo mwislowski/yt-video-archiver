@@ -47,7 +47,7 @@ from yt_dlp.cookies import SUPPORTED_BROWSERS, SUPPORTED_KEYRINGS
 from yt_dlp.utils import ISO639Utils
 
 # The program version; pyproject.toml reads it from here (single source).
-__version__ = "0.15.10"
+__version__ = "0.16.0"
 
 # --------------------------------------------------------------------------
 # Configuration
@@ -1744,7 +1744,7 @@ def source_keys(spec: list, original: str | None,
             for side in (token.split("+") if token else [token])]
     for version, token in spec:
         code, kind = split_code(token)
-        if not code or version in ("ovr", "srt") or kind in ("own", "fixed"):
+        if not code or version in TRANSCRIPT_SWITCHES or kind in ("own", "fixed"):
             continue
         if original and base_language(code) == base_language(original):
             continue
@@ -1884,7 +1884,7 @@ def resolve_versions(spec: list, transcript: dict | None
     name = transcript.get("name") or transcript.get("language")
     versions, notes, absent = [], [], []
     for version, language in spec:
-        if version in ("ovr", "srt"):
+        if version in TRANSCRIPT_SWITCHES:
             continue
         written = version_text(version, language)
         if version == "dual":
@@ -2731,6 +2731,13 @@ h2 .source{color:var(--muted);font-size:12px;font-weight:400;margin-left:6px}
 .markers .label{overflow-wrap:anywhere}
 .transcript h3{font-size:14px;line-height:20px;font-weight:700;margin:16px 0 4px}
 .transcript h2 + h3{margin-top:4px}
+/* --transcript toc: every section's title under each heading, the current
+   one bold; each title whole on a line, one per line on phones */
+.toc{margin:-4px 0 8px;font-size:13px;line-height:20px;color:var(--muted)}
+.transcript .toc + h3{margin-top:4px}
+.toc b{color:var(--text);font-weight:600}
+.toc a,.toc b{white-space:nowrap}
+.toc .sep{margin:0 2px}
 .transcript p{margin:0;overflow-wrap:anywhere}
 .transcript .cue{display:flex;gap:12px;padding:1px 0}
 .transcript .cue .time{flex:none;min-width:56px;font-variant-numeric:tabular-nums;font-weight:600}
@@ -2880,6 +2887,8 @@ h2 .source{color:var(--muted);font-size:12px;font-weight:400;margin-left:6px}
   .player-open .player{position:sticky;width:auto;height:auto;padding:12px;border-right:0;
     border-bottom:1px solid var(--line)}
   .player-open .page{margin:0}
+  /* a section reached from the table of contents starts below the player */
+  .player-open .transcript{scroll-margin-top:var(--player-h,0px)}
 }
 /* Phones */
 @media (max-width:600px){
@@ -2890,6 +2899,8 @@ h2 .source{color:var(--muted);font-size:12px;font-weight:400;margin-left:6px}
   .cards .card-image{width:112px;height:63px}
   .cards .card-image.round{width:63px;height:63px;margin:0 24.5px}
   .transcript .bi-row .text + .text{grid-column:2;border-left:0;padding-left:0;color:var(--muted)}
+  .toc a,.toc b{display:block;white-space:normal;padding:3px 0}
+  .toc .sep{display:none}
 }
 """
 
@@ -3227,26 +3238,36 @@ def render_transcripts(transcript: dict, chapters: list[dict], video_id: str,
     (transcript_title(), the user, 16.12.2026): the words of the Transcript
     row for its source, two sources of dual joined with " + " (as dual:de+pl
     names them); timed adds "with timestamps" only beside plain of the same
-    source, the one card it must be told apart from.
+    source, the one card it must be told apart from. With "toc" in the spec
+    each heading has the titles of all sections under it
+    (transcript_heading()), each section its anchor, id="transcript-N".
     """
     versions = resolve_versions(spec, transcript)[0]
     plain = {source for version, source in versions if version == "plain"}
-    sections = []
+    titles = []
     for version, source in versions:
         if version == "dual":
+            titles.append(" + ".join(transcript_title(transcript, s, info) for s in source))
+        else:
+            titles.append(transcript_title(transcript, source, info) + (
+                ", with timestamps" if version == "timed" and source in plain else ""))
+    toc = ("toc", None) in spec and len(titles) > 1
+    sections = []
+    for i, (version, source) in enumerate(versions):
+        heading = transcript_heading(titles, i, toc)
+        anchor = f' id="transcript-{i + 1}"' if toc else ""
+        if version == "dual":
             left, right = (source_transcript(transcript, s) for s in source)
-            title = " + ".join(transcript_title(transcript, s, info) for s in source)
-            sections.append(render_dual_transcript(left, right, chapters, video_id, title))
-            continue
-        timed = version == "timed"
-        title = transcript_title(transcript, source, info)
-        if timed and source in plain:
-            title += ", with timestamps"
-        sections.append(render_transcript(source_transcript(transcript, source), chapters,
-                                          video_id, timed, title))
+            sections.append(render_dual_transcript(left, right, chapters, video_id, heading, anchor))
+        else:
+            sections.append(render_transcript(source_transcript(transcript, source), chapters,
+                                              video_id, version == "timed", heading,
+                                              anchor=anchor))
     if versions and None not in (s for entry in versions for s in entry_sources(entry)):
         sections.append(render_transcript(fixed_view(transcript), chapters, video_id, True,
-                                          transcript_title(transcript, None, info), hidden=True))
+                                          transcript_heading([transcript_title(transcript, None,
+                                                                               info)], 0, False),
+                                          hidden=True))
     return sections
 
 
@@ -3401,6 +3422,21 @@ def column_tokens(versions: list[dict]) -> str:
     return " ".join(token(version) for version in versions)
 
 
+def transcript_heading(titles: list[str], current: int, toc: bool) -> str:
+    """A section's heading: "Transcript" with its title in grey beside it;
+    with toc (--transcript toc, the user, 16.12.2026; render_transcripts()
+    asks for it only with more than one section), the titles of all of them
+    under it instead, separated by middle dots: the others links to their
+    sections (#transcript-N), the current one bold."""
+    if not toc:
+        return f"<h2>Transcript{note_html(titles[current])}</h2>"
+    items = [f"<b>{esc(title)}</b>" if i == current
+             else f'<a href="#transcript-{i + 1}">{esc(title)}</a>'
+             for i, title in enumerate(titles)]
+    return ('<h2>Transcript</h2><nav class="toc">'
+            + ' <span class="sep">\u00b7</span> '.join(items) + "</nav>")
+
+
 def render_bilingual_transcript(transcript: dict, translation: dict,
                                 chapters: list[dict], video_id: str) -> str:
     """Timestamped transcript with the translation in a second column."""
@@ -3409,10 +3445,11 @@ def render_bilingual_transcript(transcript: dict, translation: dict,
 
 
 def render_dual_transcript(left: dict, right: dict, chapters: list[dict], video_id: str,
-                           title: str = "") -> str:
+                           heading: str = "<h2>Transcript</h2>", anchor: str = "") -> str:
     """Two versions of the same lines side by side, each a transcript of its
     own (source_transcript()): the left one's times, both columns described
-    in the heading (`title`) and in data-columns (the user, 08-09.12.2026)."""
+    in the heading (transcript_heading()) and in data-columns (the user,
+    08-09.12.2026)."""
     rows = list(zip(left.get("cues") or [], right.get("cues") or []))
     beside = {id(cue): other for cue, other in rows}
     parts = []
@@ -3428,12 +3465,13 @@ def render_dual_transcript(left: dict, right: dict, chapters: list[dict], video_
                          f'<span class="text">{second}</span></div>')
     # Both columns in their order, beside the heading like plain and timed
     # (the user, 30.11.2026).
-    return (f'<section class="transcript bilingual" data-columns="{esc(column_tokens([left, right]))}">'
-            f'<h2>Transcript{note_html(title)}</h2>{"".join(parts)}</section>')
+    return (f'<section class="transcript bilingual"{anchor} '
+            f'data-columns="{esc(column_tokens([left, right]))}">{heading}{"".join(parts)}</section>')
 
 
 def render_transcript(transcript: dict, chapters: list[dict], video_id: str,
-                      timestamps: bool, title: str = "", hidden: bool = False) -> str:
+                      timestamps: bool, heading: str = "<h2>Transcript</h2>",
+                      hidden: bool = False, anchor: str = "") -> str:
     """Transcript, split under chapter headings when the video has chapters.
 
     Without timestamps each part is one continuous text (cues joined with
@@ -3476,8 +3514,7 @@ def render_transcript(transcript: dict, chapters: list[dict], video_id: str,
     else:
         css += " original"
         attributes = " hidden" if hidden else ""
-    return (f'<section class="{css}"{attributes}{columns}><h2>Transcript{note_html(title)}</h2>'
-            f'{"".join(parts)}</section>')
+    return f'<section class="{css}"{anchor}{attributes}{columns}>{heading}{"".join(parts)}</section>'
 
 
 def uncertain_note(info: dict) -> str:
@@ -4144,6 +4181,11 @@ PLAYER_JS = r"""
   if (!chapters.length) chaptersButton.remove();
   if (!lists.length && !chapters.length) panel.querySelector('.buttons.follow').remove();
 
+  // On narrow screens the player stays on top: a section reached from the
+  // table of contents (--transcript toc) starts below it (scroll-margin-top).
+  if (window.ResizeObserver) new ResizeObserver(function () {
+    body.style.setProperty('--player-h', panel.offsetHeight + 'px');
+  }).observe(panel);
   function setOpen(open) {
     body.classList.toggle('player-open', open);
     tile.querySelector('.value').textContent = open ? '✕ Close' : '▶ Play';
@@ -6575,7 +6617,8 @@ def render_page(info: dict, thumbnail: str | None, avatar_uris: dict[str, str],
         chapters = next((m.get("items") or [] for m in markers if m.get("id") == "chapters"), [])
         sections = render_transcripts(transcript, chapters, video_id, spec, info)
         if sections and original_uncertain(info):   # once, under the first heading
-            sections[0] = sections[0].replace("</h2>", "</h2>" + uncertain_note(info))
+            end = "</nav>" if '<nav class="toc">' in sections[0] else "</h2>"   # (and its toc)
+            sections[0] = sections[0].replace(end, end + uncertain_note(info), 1)
         body.extend(sections)
 
     license_info = license_of(info)
@@ -8807,6 +8850,8 @@ def apply_page_spec(args: argparse.Namespace) -> None:
 
 
 TRANSCRIPT_VERSIONS = ("plain", "timed", "dual")
+# the parameters of --transcript that are no version: what is done with them
+TRANSCRIPT_SWITCHES = ("ovr", "srt", "toc")
 
 
 def transcript_spec(value: str) -> list[tuple[str, str | None]]:
@@ -8814,12 +8859,13 @@ def transcript_spec(value: str) -> list[tuple[str, str | None]]:
     versions, each with a language code or without one (the original):
     "plain,timed:pl,dual:de"; dual also with two, "dual:de+pl" (any two
     versions side by side; the user, 08-09.12.2026); "srt" (an SRT file for
-    each of them, next to the page) and "ovr" (the saved transcript
+    each of them, next to the page), "toc" (a table of contents of the
+    sections under each heading; the user, 16.12.2026) and "ovr" (the saved transcript
     downloaded again, with --json). Without the option there is no
     transcript ([], the parser's default).
 
     Returns the versions in the given order as (version, language) pairs, a
-    pair as "de+pl"; srt and ovr as ("srt", None), ("ovr", None). Any case
+    pair as "de+pl"; srt, toc and ovr as ("srt", None) etc. Any case
     of letters ("Plain", "dual:PT-br"). Raises ArgumentTypeError (before
     anything is fetched) only for what the words show: unknown versions
     ("none" too: without the option there is no transcript), also an address
@@ -8846,12 +8892,12 @@ def transcript_spec(value: str) -> list[tuple[str, str | None]]:
     spec = []
     for item in items:
         version, colon, language = item.partition(":")
-        if item in ("ovr", "srt"):
+        if item in TRANSCRIPT_SWITCHES:
             entry = (item, None)
         elif version not in TRANSCRIPT_VERSIONS:
             raise argparse.ArgumentTypeError(
-                f"'{item}' is not a parameter (use plain, timed, dual:CODE, dual:CODE+CODE, srt "
-                f"or ovr, a version with :CODE for a language); the video's address goes "
+                f"'{item}' is not a parameter (use plain, timed, dual:CODE, dual:CODE+CODE, srt, "
+                f"toc or ovr, a version with :CODE for a language); the video's address goes "
                 f"before --transcript")
         elif version == "dual" and not language:
             raise argparse.ArgumentTypeError("'dual' needs a language code, e.g. dual:pl")
@@ -8878,8 +8924,8 @@ def transcript_spec(value: str) -> list[tuple[str, str | None]]:
         if entry in spec:
             raise argparse.ArgumentTypeError(f"'{item}' is given more than once")
         spec.append(entry)
-    if all(version in ("ovr", "srt") for version, _ in spec):
-        spec.insert(0, ("plain", None))   # "ovr" or "srt" alone: with the option alone
+    if all(version in TRANSCRIPT_SWITCHES for version, _ in spec):
+        spec.insert(0, ("plain", None))   # "ovr", "srt" or "toc" alone: with the option alone
     return spec
 
 
@@ -9209,7 +9255,8 @@ def parse_args(argv=None) -> argparse.Namespace:
              ".fixed: the original with your own corrections) or "
              "without, for "
              "the original; srt (each version's subtitles also as an SRT file next to the page); "
-             "ovr (with --json: the saved transcript downloaded again). What YouTube has not or "
+             "toc (with several versions, the titles of all of them under each heading, as "
+             "links); ovr (with --json: the saved transcript downloaded again). What YouTube has not or "
              "refuses is left out with a note. Write the address first: yt2html URL "
              "--transcript plain,dual:pl")
     parser.add_argument(
