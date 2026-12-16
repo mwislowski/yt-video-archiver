@@ -4,6 +4,12 @@ All notable changes to this project. Versions before 1.0: the third number for f
 
 ## [Unreleased]
 
+## [0.15.9] - 2026-12-16
+
+### Added
+
+- **`--json show:full` lists the video formats of the saved data:** a *Formats* part, `as on YouTube on 05.11.2026 (saved data):` with the lines of `--video-formats` (qualities with their sizes, audio tracks, subtitles) as YouTube offered them the day the data got them (the download, or the last `--video`).
+
 ### Fixed
 
 - **The *Comments* row of *About this copy* writes its counts as the rest of the page:** `1 200 threads, 1 100 replies` (before: `1200 threads, 1100 replies`).
@@ -578,7 +584,8 @@ First release.
 - Themes with `--theme`: `auto` (follows the device), `dark`, `light`.
 - `--save-json` and `--from-json` to keep the data and rebuild pages without downloading.
 
-[Unreleased]: https://github.com/mwislowski/yt-video-archiver/compare/v0.15.8...HEAD
+[Unreleased]: https://github.com/mwislowski/yt-video-archiver/compare/v0.15.9...HEAD
+[0.15.9]: https://github.com/mwislowski/yt-video-archiver/compare/v0.15.8...v0.15.9
 [0.15.8]: https://github.com/mwislowski/yt-video-archiver/compare/v0.15.7...v0.15.8
 [0.15.7]: https://github.com/mwislowski/yt-video-archiver/compare/v0.15.6...v0.15.7
 [0.15.6]: https://github.com/mwislowski/yt-video-archiver/compare/v0.15.5...v0.15.6

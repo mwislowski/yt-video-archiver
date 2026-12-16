@@ -47,7 +47,7 @@ from yt_dlp.cookies import SUPPORTED_BROWSERS, SUPPORTED_KEYRINGS
 from yt_dlp.utils import ISO639Utils
 
 # The program version; pyproject.toml reads it from here (single source).
-__version__ = "0.15.8"
+__version__ = "0.15.9"
 
 # --------------------------------------------------------------------------
 # Configuration
@@ -5698,16 +5698,21 @@ def named_code(code: str) -> str:
     return "unknown language" if code == UNKNOWN_LANGUAGE else code
 
 
+def formats_day(info: dict) -> str | None:
+    """The day saved data got their formats: the last run of --video (it
+    saves the list the video was chosen from, with the run's day in
+    VIDEO_KEY), else the download."""
+    return (info.get(VIDEO_KEY) or {}).get("date") or info.get(ARCHIVED_KEY)
+
+
 def format_list(info: dict, saved: bool = False) -> list[str]:
     """The lines --video-formats prints for one video: the qualities a
     download can choose (one per line: quality, parameter, codec, size with
     the original audio, the default marked), then the audio: the track in
     the video and those a download can add (m4a, aac), by role. `saved`: the
-    data comes from a saved file."""
-    head = f"{info.get('title') or info.get('id')} [{info.get('id')}]"
-    if saved and info.get(ARCHIVED_KEY):
-        head += f" · saved data of {dt.date.fromisoformat(info[ARCHIVED_KEY]).strftime(DATE_FORMAT)}"
-    lines = [head]
+    data comes from a saved file (--json show:full, which names the day:
+    formats_day())."""
+    lines = [f"{info.get('title') or info.get('id')} [{info.get('id')}]"]
     overview = video_overview(info)
     if overview is None:
         said = info.get(BOT_CHECK_KEY)
@@ -6204,9 +6209,16 @@ def show_block(info: dict, data_path: Path, level: str = "standard") -> tuple[li
                      f'yt2html "{data_path.name}"{folder_option(data_path.parent)} '
                      f'--page load --transcript')
     transcript = show_transcript(info)
+    # show:full: what --video could take, as YouTube offered it then (the
+    # user, 16.12.2026; --video-formats asks YouTube now)
+    day = formats_day(info)
+    formats = ([f"as on YouTube on {format_date(day)} (saved data):" if day
+                else "as on YouTube when saved:"] + format_list(info, saved=True)[1:]
+               if level == "full" else [])
     lines = ([f"{head}  ({data_path.name}, {size_text})"]
              + show_lines("Data", show_data(info, level)) + show_lines("Contents", contents_lines(rows))
              + (show_lines("Transcript", transcript) if transcript else [])
+             + (show_lines("Formats", formats) if formats else [])
              + show_lines("Next to it", files) + [f"  ({hint})" for hint in hints])
     return lines, found
 
@@ -9140,7 +9152,8 @@ def parse_args(argv=None) -> argparse.Namespace:
              "the saved data hold and what they lack, without YouTube: each part of the copy "
              "with its state, the versions --page load can show, the files next to them; "
              "sources as for --page load, or --index FILE; show:brief a line for each video with only "
-             "what is missing, show:full also what no command asked for)")
+             "what is missing, show:full also what no command asked for and the video "
+             "formats as saved)")
     parser.add_argument("--cookies", metavar="BROWSER", type=cookies_argument, action=Once,
                         help="use cookies from a browser (firefox, chrome, edge, ...) "
                              "when YouTube asks to sign in; a profile after a colon: "

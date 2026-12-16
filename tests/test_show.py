@@ -388,6 +388,37 @@ def test_the_full_map_names_what_no_command_asked_for(capsys, tmp_path, saved):
     code, standard = run(capsys, ID, "-o", str(tmp_path), "--json", "show:standard")
     assert "not asked for" not in standard
     assert standard == run(capsys, ID, "-o", str(tmp_path), "--json", "show")[1]
+    assert "Formats:" not in standard
+
+
+def test_the_full_map_has_the_formats_as_saved(capsys, tmp_path, saved):
+    """show:full: what --video could take, as YouTube offered it on the day
+    the data got the formats (the user, 16.12.2026: only in show:full)."""
+    from test_about import video_formats_example
+    data = json.loads(saved.read_text(encoding="utf-8"))
+    data["formats"] = video_formats_example()
+    saved.write_text(json.dumps(data), encoding="utf-8")
+    code, out = run(capsys, ID, "-o", str(tmp_path), "--json", "show:full")
+    formats = out.split("  Formats:    ")[1].split("  Next to it:")[0].splitlines()
+    assert formats == [
+        "as on YouTube on 05.11.2026 (saved data):",
+        "              image (mp4, AV1 else H.264; sizes include the audio: en aac):",
+        "                1080p, 50 fps  (1080p50)  h264  ~609 MB  (default)",
+        "                1080p, 25 fps  (1080p25)  av1   ~309 MB",
+        "                360p, 25 fps   (360p25)   h264   ~29 MB",
+        "              audio (mp4, aac; extra tracks m4a, aac, ~9 MB each):",
+        "                in the video: en (original)",
+        "                dubbed: pl",
+        "              subtitles: none"]
+    # a later --video saved the list it chose from, with its day
+    data[yt2html.VIDEO_KEY] = {"date": "2026-12-01", "parameters": "720p"}
+    assert yt2html.formats_day(data) == "2026-12-01"
+    del data["formats"], data[yt2html.VIDEO_KEY], data[yt2html.ARCHIVED_KEY]
+    saved.write_text(json.dumps(data), encoding="utf-8")
+    code, out = run(capsys, ID, "-o", str(tmp_path), "--json", "show:full")
+    assert ("  Formats:    as on YouTube when saved:\n"
+            "              no video or audio formats in the data: YouTube sent none when the "
+            "data was saved") in out
 
 
 @pytest.mark.parametrize("change, row", [

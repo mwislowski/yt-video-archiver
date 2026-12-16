@@ -1198,7 +1198,7 @@ def test_format_list_of_a_video(info):
         "audio (mp4, aac; extra tracks m4a, aac, ~9 MB each):",
         "  in the video: en (original)",
         "  dubbed: pl", "subtitles: none"]
-    assert yt2html.format_list(info, saved=True)[0].endswith(" · saved data of 05.11.2026")
+    assert yt2html.format_list(info, saved=True) == yt2html.format_list(info)   # (the day: show:full)
 
 
 def test_format_list_audio_lines(info):
