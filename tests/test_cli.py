@@ -130,8 +130,8 @@ def test_a_version_not_in_the_data_is_left_out_with_a_note(capsys, info_file, tm
     assert code == 0
     assert "Note: no dual:de in the saved data; the page is made without it." in out
     html = next(out_dir.glob("*.html")).read_text("utf-8")
-    assert ("1 version: timed; not available: dual:de (not in the saved data); dual:de: de "
-            "not available; shown as timed" in html)
+    assert ("<dd>Original: English, auto-generated (×1); de, auto-translated: not available "
+            "(not in the saved data)</dd>" in html)
     assert '<section class="transcript with-timestamps original"' in html
 
 
@@ -160,9 +160,9 @@ def test_bilingual_missing_at_download_is_a_note(capsys, info, tmp_path):
     html = next(out_dir.glob("*.html")).read_text("utf-8")
     assert code == 0 and html.count('class="transcript bilingual"') == 1 and " de" not in "".join(
         re.findall(r'data-columns="([^"]*)"', html))
-    assert ("; 2 versions: timed, dual of the original and Polish (auto-translated); not available: "
-            "dual:de (YouTube offers no translation of this transcript into &#x27;de&#x27; "
-            "(available: pl)); dual:de: de not available; shown as timed" in html)
+    assert ("<dd>Original: English, auto-generated (×2); Polish, auto-translated (×1); de, "
+            "auto-translated: not available (YouTube offers no translation of this transcript "
+            "into &#x27;de&#x27; (available: pl))</dd>" in html)
 
 
 def test_bilingual_for_a_video_without_captions(capsys, info, tmp_path, monkeypatch):

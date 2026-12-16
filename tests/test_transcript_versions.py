@@ -60,8 +60,8 @@ def test_a_translation_on_its_own(info):
                               ("transcript with-timestamps", ' data-columns="pl"')]
     assert "Polish, auto-translated, with timestamps" in html
     assert '<span class="text">pl: hello</span>' in html
-    assert row(html, "Transcript").endswith(
-        "2 versions: plain, timed in Polish (auto-translated)")
+    assert row(html, "Transcript") == ("Original: English, auto-generated (×1); "
+                                       "Polish, auto-translated (×1)")
 
 
 def test_only_translations_bring_the_original_hidden(info):
@@ -70,7 +70,9 @@ def test_only_translations_bring_the_original_hidden(info):
     found = sections(html)
     assert found == [("transcript", ' data-columns="pl"'),
                      ("transcript with-timestamps original", ' hidden data-columns="original"')]
-    assert row(html, "Transcript").endswith("1 version: plain in Polish (auto-translated)")
+    # the original, the reference, named also when no section shows it
+    assert row(html, "Transcript") == ("Original: English, auto-generated (not shown); "
+                                       "Polish, auto-translated (×1)")
     # with the original among them: not again
     assert len(sections(render(info, [("timed", "pl"), ("plain", None)]))) == 2
 
@@ -96,10 +98,10 @@ def test_dual_into_the_original_and_the_row(info):
     html = render(info, [("dual", "en"), ("dual", "pl"), ("timed", "fi")])
     assert [c for c, _ in sections(html)] == ["transcript with-timestamps original",
                                               "transcript bilingual"]
+    # each transcript once; how a section changed is the console's (16.12.2026)
     assert row(html, "Transcript") == (
-        "English (original language, auto-generated); 2 versions: timed, dual of the original and Polish "
-        "(auto-translated); not available: timed:fi (not in the saved data); dual:en: the original is English; "
-        "shown as timed")
+        "Original: English, auto-generated (×2); Polish, auto-translated (×1); "
+        "fi, auto-translated: not available (not in the saved data)")
 
 
 def test_the_console_names_what_changed(capsys, tmp_path, info):
@@ -172,7 +174,7 @@ def test_an_own_version_the_data_lack_is_not_available(info):
     page is made, its Transcript row says what is not there; dual:pl.own is
     the original beside it, so the original stays as timed (the user, 09.12.2026)."""
     html = render(info, [("plain", None), ("dual", "pl.own")])
-    assert "not available: dual:pl.own" in row(html, "Transcript")
+    assert "; pl, own translation: not available (not in the saved data)" in row(html, "Transcript")
     assert sections(html) == [("transcript original", ' data-columns="original"'),
                               ("transcript with-timestamps original", ' data-columns="original"')]
 
@@ -193,7 +195,7 @@ def test_page_ovr_with_an_own_version_makes_the_page(capsys, saved, youtube, mon
     out = capsys.readouterr().out
     assert code == 0 and "(lost: own translation de)" in out and "FAILED" not in out
     page = next(saved.parent.glob("*.html")).read_text("utf-8")
-    assert "not available: dual:de.own" in row(page, "Transcript")
+    assert "; de, own translation: not available (not in the saved data)" in row(page, "Transcript")
     assert "own" not in json.loads(saved.read_text("utf-8"))[yt2html.TRANSCRIPT_KEY]
 
 
@@ -204,7 +206,7 @@ def test_json_load_with_an_own_version_where_youtube_refused(capsys, saved):
                          "--transcript", "plain,plain:pl.own"])
     assert code == 0, capsys.readouterr().out
     page = next(saved.parent.glob("*.html")).read_text("utf-8")
-    assert "not available: plain:pl.own" in row(page, "Transcript")
+    assert "; Polish, own translation: not available (not in the saved data)" in row(page, "Transcript")
 
 
 def test_ovr_is_not_a_version():
@@ -476,7 +478,7 @@ def test_olang_on_the_page(info):
     info[yt2html.CARDS_KEY] = []
     info[yt2html.OLANG_KEY] = "en"
     html = render(info, [("plain", None)])
-    assert "the original set in the command" in row(html, "Transcript")
+    assert row(html, "Transcript").startswith("Original (set in the command): English")
     assert "--olang en" in re.search(r'<code class="command">(.*?)</code>', html).group(1)
 
 
@@ -572,7 +574,8 @@ def test_srt_with_the_page_from_saved_data(capsys, tmp_path, info):
     names = sorted(p.name.split("]")[-1] for p in tmp_path.glob("*.srt"))
     assert names == [".pl.translated.srt"]   # the versions asked for (not the hidden original)
     html = next(tmp_path.glob("*.html")).read_text("utf-8")
-    assert row(html, "Transcript").endswith("; SRT files next to the page: pl (translated)")
+    assert row(html, "Transcript") == ("Original: English, auto-generated (not shown); "
+                                       "Polish, auto-translated (srt, ×1)")
     assert yt2html.main([data.name, "-o", str(tmp_path), "--page", "load",
                          "--transcript", "dual:pl,srt"]) == 0     # dual: the original too
     assert len(list(tmp_path.glob("*.srt"))) == 2
@@ -777,8 +780,9 @@ def test_subtitles_of_their_own_on_the_page(info):
     assert found == [("transcript original", ' data-columns="original"'), ("transcript with-timestamps", ' data-track="pl" data-columns="track"'),
                      ("transcript with-timestamps", ' data-columns="pl"')]
     assert "Polish, by the author" in html and "Cześć" in html
-    assert row(html, "Transcript").endswith(
-        "3 versions: plain, timed in Polish (by the author), timed in Polish (auto-translated)")
+    assert row(html, "Transcript") == (
+        "Original: English, auto-generated (×1); Polish, by the author (×1); "
+        "Polish, auto-translated (×1)")
     # the same source twice: once (without a kind YouTube's translation comes
     # before the author's subtitles)
     versions, notes, _ = yt2html.resolve_versions([("timed", "pl"), ("timed", "pl.translated")],
@@ -794,8 +798,8 @@ def test_subtitles_of_their_own_on_the_page(info):
     # the only version not there: no transcript on the page (review B5's original
     # instead is gone, the user, 09.12.2026)
     html = render(info, [("plain", "pl.auto-generated")])
-    assert row(html, "Transcript").endswith(
-        "no versions shown; not available: plain:pl.auto-generated (YouTube has none)")
+    assert row(html, "Transcript") == ("Original: English, auto-generated (not shown); "
+                                       "pl, auto-generated: not available (YouTube has none)")
     assert sections(html) == []
     # their SRT file under their kind
     assert yt2html.srt_tracks(info, [("timed", "pl.author")])[0][:2] == ("pl", "author")
@@ -1347,9 +1351,8 @@ def test_a_dual_without_its_translation_is_the_original_as_timed(info):
     info[yt2html.NOT_SAVED_KEY] = {"transcript pl": {"reason": "YouTube refused it", "again": False}}
     html = render(info, [("dual", "pl")])
     assert sections(html) == [("transcript with-timestamps original", ' data-columns="original"')]
-    assert row(html, "Transcript").endswith(
-        "1 version: timed; not available: dual:pl (YouTube refused it); dual:pl: pl not "
-        "available; shown as timed")
+    assert row(html, "Transcript") == ("Original: English, auto-generated (×1); "
+                                       "pl, auto-translated: not available (YouTube refused it)")
     assert sections(render(info, [("dual", "pl"), ("timed", None)])) == [
         ("transcript with-timestamps original", ' data-columns="original"')]
     # a plain or timed version not there: nothing, not even the original
@@ -1368,11 +1371,11 @@ def test_a_note_of_the_translation_is_not_one_of_subtitles(info):
     not the author's subtitles' reason (review D3)."""
     info[yt2html.NOT_SAVED_KEY] = {"transcript pl": {"reason": "YouTube refused it", "again": False}}
     text = row(render(info, [("plain", None), ("plain", "pl.author")]), "Transcript")
-    assert "not available: plain:pl.author (not in the saved data)" in text
+    assert "pl, by the author: not available (not in the saved data)" in text
     assert "refused" not in text
     info[yt2html.TRANSCRIPT_KEY].get("translations", {}).pop("pl", None)
-    assert "plain:pl (YouTube refused it)" in row(render(info, [("plain", None), ("plain", "pl")]),
-                                                  "Transcript")
+    assert "pl, auto-translated: not available (YouTube refused it)" in row(
+        render(info, [("plain", None), ("plain", "pl")]), "Transcript")
 
 
 def test_resolve_versions_edges(info):
@@ -1394,7 +1397,7 @@ def test_ovr_names_an_own_translation_into_the_new_language(capsys, info):
 def test_a_translation_s_note_for_its_translated_version(info):
     info[yt2html.TRANSCRIPT_KEY].get("translations", {}).pop("pl", None)
     info[yt2html.NOT_SAVED_KEY] = {"transcript pl": {"reason": "YouTube refused it", "again": False}}
-    assert "plain:pl.translated (YouTube refused it)" in row(
+    assert "pl, auto-translated: not available (YouTube refused it)" in row(
         render(info, [("plain", None), ("plain", "pl.translated")]), "Transcript")
 
 
@@ -1519,6 +1522,48 @@ def test_pair_errors_only_what_the_words_show(value, message):
         yt2html.transcript_spec(value)
 
 
+def test_the_row_names_each_transcript_once(info, tmp_path):
+    """About this copy, Transcript (the user, 16.12.2026): the transcripts, not
+    the sections; the original first with how many sections show it (×N);
+    one asked for in dual but not shown, its lines differing; srt when its
+    file is next to the page, whoever made it."""
+    transcript = with_pairs(info)
+    text = lambda spec, **kw: row(yt2html.render_page(info, None, {}, dt.date(2026, 11, 5),
+                                                      transcript_spec=spec, **kw), "Transcript")
+    assert text([("dual", "de"), ("dual", "pl"), ("timed", None), ("dual", "de.author")]) == (
+        "Original: English, auto-generated (×3); German, auto-translated (×1); Polish, own "
+        "translation (×1); German, by the author: not shown (lines differ from the original)")
+    assert text([("dual", "de.author+pl")]) == (
+        "Original: English, auto-generated (not shown); German, by the author (×1); Polish, own "
+        "translation: not shown (lines differ from German, by the author)")
+    # shown in another section: not "not shown"; asked for twice and missing: once
+    assert text([("dual", "de.author"), ("timed", "de.author")]) == (
+        "Original: English, auto-generated (×1); German, by the author (×1)")
+    assert text([("timed", "fi"), ("dual", "fi")]) == (
+        "Original: English, auto-generated (×1); fi, auto-translated: not available "
+        "(not in the saved data)")
+    # srt: the original's written now, one's own translation's .own.srt found beside
+    assert text([("dual", "pl"), ("srt", None)]) == (
+        "Original: English, auto-generated (srt, ×1); Polish, own translation (×1)")
+    (tmp_path / "Title [TESTVIDEO01].pl.own.srt").write_text("x", encoding="utf-8")
+    assert text([("dual", "pl"), ("srt", None)], srt_folder=tmp_path) == (
+        "Original: English, auto-generated (srt, ×1); Polish, own translation (srt, ×1)")
+    assert text([("dual", "pl")], srt_folder=tmp_path) == (
+        "Original: English, auto-generated (×1); Polish, own translation (srt, ×1)")
+    # the SRT file of each: the original with corrections is the file they came from
+    assert yt2html.srt_suffix(transcript, None) == ".en.auto-generated.srt"
+    transcript["fixed"] = {"cues": [{"start": 0, "text": "x"}]}
+    assert yt2html.srt_suffix(transcript, None) == ".en.fixed.srt"
+    assert yt2html.srt_suffix(transcript, yt2html.ORIGINAL_YOUTUBE) == ".en.auto-generated.srt"
+    assert yt2html.srt_suffix(transcript, "de.author") == ".de.author.srt"
+    assert yt2html.srt_suffix(transcript, "de") == ".de.translated.srt"
+    # an HTTP error by its code alone, with the day of a refusal
+    entry = {"reason": "YouTube refused to send it (HTTP Error 429: Too Many Requests)",
+             "date": "2026-12-16", "again": True}
+    assert yt2html.short_gap(entry) == "HTTP 429, 16.12.2026"
+    assert yt2html.short_gap({**entry, "reason": "YouTube refused it"}) == "YouTube refused it, 16.12.2026"
+
+
 def test_the_six_cases_of_a_pair(info):
     transcript = with_pairs(info)
     resolve = lambda *spec: yt2html.resolve_versions(list(spec), transcript)
@@ -1563,8 +1608,8 @@ def test_the_original_with_and_without_corrections(info):
         [("timed", None)], ["timed: the same as timed; shown once"], [])
     assert resolve(("timed", "en.fixed")) == ([], [], [("timed:en.fixed", yt2html.ORIGINAL_FIXED)])
     html = render(info, [("plain", None), ("timed", "en.fixed")])
-    assert ("not available: timed:en.fixed (no own corrections in the saved data)"
-            in row(html, "Transcript"))
+    assert row(html, "Transcript") == ("Original: English, auto-generated (×1); "
+                                       "English, fixed: not available (no fixes in the saved data)")
 
 
 def test_pairs_on_the_page(info):
@@ -1578,10 +1623,10 @@ def test_pairs_on_the_page(info):
     assert ("German, auto-translated · Polish, auto-translated" in html
             and "English, auto-generated · English, auto-generated, with own corrections" in html
             and "French, by the author · Polish, own translation" in html)
-    assert row(html, "Transcript").startswith(
-        "English (original language, auto-generated); 3 versions: dual of German (auto-translated) "
-        "and Polish (auto-translated), dual of the original and the original (with own "
-        "corrections), dual of French (by the author) and Polish (own translation)")
+    assert row(html, "Transcript") == (
+        "Original: English, auto-generated (fixed 25.11.2026, ×1); German, auto-translated (×1); "
+        "Polish, auto-translated (×1); English, auto-generated, as on YouTube (×1); "
+        "French, by the author (×1); Polish, own translation (×1)")
     first = transcript["cues"][0]["text"]
     pair = html[html.index('data-columns="youtube original"'):]
     assert pair.index(f">{first}<") < pair.index(f">fixed: {first}<")   # YouTube's left

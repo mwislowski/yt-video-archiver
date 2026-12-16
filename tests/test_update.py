@@ -80,8 +80,8 @@ def test_refused_again(capsys, saved, youtube):
     assert data[yt2html.NOT_SAVED_KEY]["transcript pl"]["date"] == "2026-11-05"
     assert yt2html.UPDATES_KEY not in data                      # nothing added
     html = page(saved.parent).read_text("utf-8")
-    assert (f"not available: dual:pl (YouTube refused to send it (HTTP 429 Too Many "
-            f"Requests), 05.11.2026)") in html
+    # (an HTTP error by its code alone, 16.12.2026)
+    assert "Polish, auto-translated: not available (HTTP 429, 05.11.2026)" in html
     assert "; updated" not in row(html, "Downloaded")
     # refused again, the page there: the data as read, so both stay as they are
     stamps = saved.stat().st_mtime_ns, page(saved.parent).stat().st_mtime_ns

@@ -516,12 +516,12 @@ class TestOriginalUncertain:
         assert re.search(r'<section class="transcript original" data-columns="original"><h2>Transcript[^\n]*?</h2>'
                          + re.escape(note), html)
         assert "--cookies" not in html.split("<code")[0]          # no option names on the page
-        assert re.search(r"<dt>Transcript</dt><dd>English \(auto-generated; original language "
-                         r"unknown\); 3 versions", html)
+        assert re.search(r"<dt>Transcript</dt><dd>Original \(uncertain\): English, "
+                         r"auto-generated \(×3\)", html)
         # known: no note, the row as before
         info[yt2html.ORIGINAL_AUDIO_KEY] = "en"
         html = yt2html.render_page(info, None, {}, dt.date(2026, 11, 5), transcript_spec=spec)
-        assert "uncertain" not in html and "English (original language, auto-generated)" in html
+        assert "uncertain" not in html and "<dd>Original: English, auto-generated (×3)" in html
 
     def test_no_transcript_section_no_note(self, info):
         # without a transcript section no note; a bilingual version YouTube could not

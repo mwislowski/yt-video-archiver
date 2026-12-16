@@ -4847,70 +4847,130 @@ def about_cards(info: dict) -> str:
     return "; ".join(parts)
 
 
-def about_transcript(info: dict, spec: list) -> str:
-    """Language (features); N versions: the versions shown, each bilingual one
-    with its translation. Like every row, it describes the page, not what a
-    saved data file holds besides."""
+def about_transcript(info: dict, spec: list, folder: Path | None = None) -> str:
+    """The transcripts the page is made of, each once (the user, 16.12.2026:
+    not its sections, which the page shows): the original first, the
+    reference of all the others (translations have its lines), with
+    "Original:" (uncertain, or set in the command, in brackets), then the
+    others in the order the page first shows them; in brackets `fixed DATE`
+    (the original with one's own corrections), `srt` (its SRT file is next
+    to the page: written now with srt, or found in `folder`, whoever made
+    it) and the number of sections that show it, `×N` (the original
+    `not shown` when none does). At the end a transcript asked for and
+    not shown, its lines differing from those of the other side of dual,
+    and one the data lack, `not available (why)`, an HTTP error with its
+    code only. Like every row, it describes the page, not what a saved data
+    file holds besides."""
     if not transcript_asked(info) or not spec:
         return "left out"
     transcript = info.get(TRANSCRIPT_KEY)
     if not transcript:
-        reason = (transcript_gap(info) or {}).get("reason")
-        return f"none: {esc(reason)}" if reason else "none"
+        gap = transcript_gap(info) or {}
+        return f"none: {esc(short_gap({**gap, 'again': False}))}" if gap.get("reason") else "none"
     kind = "auto-generated" if transcript.get("kind") == "auto" else "by the author"
     # (data saved before the check of original_uncertain() may say original)
-    features = (f"original language, {kind}"
-                if transcript.get("original", True) and not original_uncertain(info)
-                else f"{kind}; original language unknown")
-    if info.get(OLANG_KEY):
-        features += ", the original set in the command"
+    marks = ([] if transcript.get("original", True) and not original_uncertain(info)
+             else ["uncertain"]) + (["set in the command"] if info.get(OLANG_KEY) else [])
     name = transcript.get("name") or transcript.get("language") or ""
     tracks = transcript.get("tracks") or {}
 
-    def named(source):   # a source in words (the user, 13.12.2026: one way for every dual)
+    def described(source):   # a transcript in words
         if source is None:
-            return "the original" + (" (with own corrections)" if has_fixes(transcript) else "")
+            return f"{name}, {kind}"
         if source == ORIGINAL_YOUTUBE:
-            return "the original"
-        if source in tracks:
-            track = tracks[source]
-            kind = "by the author" if track.get("kind") == "author" else "auto-generated"
-            return f'{esc(track.get("name") or track.get("language"))} ({kind})'
-        translation = translation_entry(transcript, source) or {}
-        kind = "own translation" if split_code(source)[1] == "own" else "auto-translated"
-        return f'{esc(translation.get("name") or split_code(source)[0])} ({kind})'
-
-    shown, notes, absent = resolve_versions(spec, transcript)
-    versions = [f"dual of {named(source[0])} and {named(source[1])}" if version == "dual" else
-                version if source is None else
-                f"{version} in {named(source)}" for version, source in shown]
-    text = (f"{esc(name)} ({features}); "
-            + (f"{plural(len(versions), 'version')}: {', '.join(versions)}" if versions
-               else "no versions shown"))   # (none there: the page has no transcript)
-    missing = transcript_gaps(info)
-
-    def why(source):
+            return f"{name}, {kind}, as on YouTube"
         if source == ORIGINAL_FIXED:
-            return " (no own corrections in the saved data)"
-        entry = why_missing(missing, source)
-        return f" ({esc(gap_text(entry)) if entry else 'not in the saved data'})"
+            return f"{name}, fixed"
+        code, its_kind = split_code(source)
+        if its_kind in TRACK_KINDS:
+            track = tracks.get(source) or {}
+            words = "by the author" if its_kind == "author" else "auto-generated"
+            return f"{track.get('name') or language_name(info, [], code)}, {words}"
+        entry = translation_entry(transcript, source) or {}
+        words = "own translation" if its_kind == "own" else "auto-translated"
+        return f"{entry.get('name') or language_name(info, [], code)}, {words}"
 
-    if absent:   # "not available: dual:fi (YouTube offers no translation …)"
-        text += "; not available: " + ", ".join(
-            esc(written) + (f": {esc(source_token(transcript, source))}" if "+" in written
-                            else "") + why(source)
-            for written, source in absent)
-    if notes:
-        text += "; " + "; ".join(esc(note) for note in notes)
-    fixed = transcript.get("fixed") or {}
-    if fixed.get("cues"):
-        text += (f"; the original with own corrections ({esc(fixed.get('file') or '')}, "
-                 f"{format_date(fixed['date']) if fixed.get('date') else ''})"
-                 .replace(", )", ")"))
-    if ("srt", None) in spec:
-        files = [f"{code} ({kind})" for code, kind, _ in srt_tracks(info, spec)]
-        text += "; SRT files next to the page: " + (esc(", ".join(files)) if files else "none")
-    return text
+    shown, _, absent = resolve_versions(spec, transcript)
+    sections = {None: 0}   # source -> the sections showing it, in the order first shown
+    for entry in shown:
+        for source in entry_sources(entry):   # (dual of one source is timed)
+            sections[source] = sections.get(source, 0) + 1
+    written = ({sub_suffix(code, k) for code, k, _ in srt_tracks(info, spec)}
+               if ("srt", None) in spec else set())
+
+    def has_srt(source):
+        suffix = srt_suffix(transcript, source)
+        return suffix in written or bool(
+            folder and file_by_suffix(folder, info.get("id"), suffix, "subtitle files"))
+
+    parts = []
+    for source, count in sections.items():
+        extras = ([f"fixed {format_date(fixed['date'])}" if (fixed := transcript.get("fixed") or {})
+                   .get("date") else "fixed"] if source is None and has_fixes(transcript) else [])
+        extras += ["srt"] if has_srt(source) else []
+        extras.append(f"×{count}" if count else "not shown")
+        label = ("Original" + (f" ({', '.join(marks)})" if marks else "") + ": "
+                 if source is None else "")
+        parts.append(f"{label}{esc(described(source))} ({', '.join(extras)})")
+    for right, left in unpaired(spec, transcript):
+        if right not in sections:
+            beside = ("the original" if source_starts(transcript, left)
+                      == source_starts(transcript, None) else described(left))
+            parts.append(f"{esc(described(right))}: not shown (lines differ from {esc(beside)})")
+            sections[right] = 0
+    missing = transcript_gaps(info)
+    for _, source in absent:
+        if source in sections:
+            continue
+        sections[source] = 0
+        if source == ORIGINAL_FIXED:
+            why = "no fixes in the saved data"
+        else:
+            entry = why_missing(missing, source)
+            why = short_gap(entry) if entry else "not in the saved data"
+        parts.append(f"{esc(described(source))}: not available ({esc(why)})")
+    return "; ".join(parts)
+
+
+def unpaired(spec: list, transcript: dict) -> list[tuple]:
+    """The sides of dual both there and different, as (right, left): the right
+    one not shown anywhere (about_transcript()) is so only because the
+    lines of the two differ (resolve_versions() case 2)."""
+    pairs = []
+    for version, language in spec:
+        if version != "dual":
+            continue
+        tokens = language.split("+") if "+" in language else [None, language]
+        left, right = [column_source(transcript, token, True) for token in tokens]
+        if left != right and available(transcript, left) and available(transcript, right):
+            pairs.append((right, left))
+    return pairs
+
+
+def srt_suffix(transcript: dict, source: str | None) -> str:
+    """The ending of a transcript's SRT file next to the page: the original
+    `.en.author.srt` (with one's corrections `.en.fixed.srt`, the file they
+    came from), YouTube's translation `.pl.translated.srt`, one's own
+    `.pl.own.srt` (the file it came from), subtitles of their own
+    `.pl.author.srt`."""
+    language = transcript.get("language") or "und"
+    kind = "auto-generated" if transcript.get("kind") == "auto" else "author"
+    if source is None:
+        return sub_suffix(language, "fixed" if has_fixes(transcript) else kind)
+    if source in (ORIGINAL_YOUTUBE, ORIGINAL_FIXED):
+        return sub_suffix(language, kind if source == ORIGINAL_YOUTUBE else "fixed")
+    code, its_kind = split_code(source)
+    if its_kind in TRACK_KINDS:
+        track = (transcript.get("tracks") or {}).get(source) or {}
+        return sub_suffix(track.get("language") or code, its_kind)
+    return sub_suffix(code, "own" if its_kind == "own" else "translated")
+
+
+def short_gap(entry: dict) -> str:
+    """gap_text() for the About row: an HTTP error by its code alone
+    ("HTTP 429, 16.12.2026"; the user, 16.12.2026)."""
+    http = re.search(r"\bHTTP (?:Error )?(\d{3})\b", entry.get("reason") or "")
+    return gap_text({**entry, "reason": f"HTTP {http.group(1)}"} if http else entry)
 
 
 def why_missing(missing: dict, source: str) -> dict | None:
@@ -6343,7 +6403,7 @@ def render_about(info: dict, archived: dt.date, thumbnail: str | None,
                  avatar_uris: dict[str, str], extra_images: dict[str, str], spec: list,
                  theme: str, show_snapshot: bool, no_avatars: bool, from_json: bool,
                  built: dt.datetime, video_files: list[str] | None = None,
-                 video_size: int | None = None) -> str:
+                 video_size: int | None = None, srt_folder: Path | None = None) -> str:
     """"About this copy": how this copy was made, what worked and what did not.
     Every row is always there, in a fixed order (see docs/DEVELOPMENT.md)."""
     rows = [
@@ -6355,7 +6415,7 @@ def render_about(info: dict, archived: dt.date, thumbnail: str | None,
         ("Video page", about_video_page(info)),
         ("Markers", about_markers(info)),
         ("Info cards", about_cards(info)),
-        ("Transcript", about_transcript(info, spec)),
+        ("Transcript", about_transcript(info, spec, srt_folder)),
         ("Comments", about_comments(info)),
         ("Images", about_images(info, thumbnail, avatar_uris, extra_images, no_avatars)),
         ("Video file", about_video_file(info, video_files, video_size)),
@@ -6407,7 +6467,8 @@ def render_page(info: dict, thumbnail: str | None, avatar_uris: dict[str, str],
                 from_json: bool = False, built: dt.datetime | None = None,
                 video_files: list[str] | None = None, video_size: int | None = None,
                 audio_files: dict | None = None, cover: str | None = None,
-                data: str | None = None, image_notes: dict | None = None) -> str:
+                data: str | None = None, image_notes: dict | None = None,
+                srt_folder: Path | None = None) -> str:
     """The whole HTML page. Images come as data URIs: `thumbnail`,
     `avatar_uris`, `extra_images` ({image url: data URI}) and `cover` (only
     in the metadata, for the index). `no_avatars`,
@@ -6550,7 +6611,7 @@ def render_page(info: dict, thumbnail: str | None, avatar_uris: dict[str, str],
     body.append(render_video_formats(info, own_shown(info.get(TRANSCRIPT_KEY), spec)))
     body.append(render_about(info, archived, thumbnail, avatar_uris, extra_images or {},
                              spec, theme, show_snapshot, no_avatars, from_json,
-                             built or dt.datetime.now(), video_files, video_size))
+                             built or dt.datetime.now(), video_files, video_size, srt_folder))
     body.append("</main>")
     overview = video_overview(info)
     in_video = overview["in_video"] if overview else None
@@ -7920,7 +7981,7 @@ def archive(source: str, args: argparse.Namespace, playlist: dict | None = None,
                            no_avatars=args.no_avatars, from_json=bool(data_path),
                            video_files=video_files, video_size=video_size,
                            audio_files=audio_files, data=mark,
-                           image_notes=page_image_notes(found))
+                           image_notes=page_image_notes(found), srt_folder=output_dir)
         return page
 
     def save(verb: str) -> None:

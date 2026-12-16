@@ -4,6 +4,10 @@ All notable changes to this project. Versions before 1.0: the third number for f
 
 ## [Unreleased]
 
+### Changed
+
+- **The *Transcript* row of *About this copy* lists the transcripts the page is made of, each once,** not its sections, which the page shows: `Original: English, by the author (srt, ×3); Polish, auto-translated (srt, ×1); German, auto-translated: not available (HTTP 429, 16.12.2026)`. The original comes first, as the reference of the others (`Original (uncertain)`, `Original (set in the command)`, `not shown` when no section shows it); in brackets `fixed DATE` (your corrections), `srt` (its SRT file is next to the page, whoever made it, also the `.own.srt` of your translation) and `×N`, the number of sections showing it. A transcript asked for and not there: `not available (why)`, an HTTP error by its code alone; one of a `dual` whose lines differ from the other side: `not shown (lines differ from the original)`. Before, the row listed every section, the notes of resolving them, what was not available (often twice) and the SRT files apart; the console keeps its notes of resolving.
+
 ## [0.15.10] - 2026-12-16
 
 ### Added

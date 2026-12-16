@@ -446,35 +446,39 @@ def test_transcript_left_out_or_missing(info):
     assert row(render(info), "Transcript") == "left out"
     info[yt2html.NOT_SAVED_KEY] = {"transcript": {"reason": "could not be downloaded (HTTP Error 429)",
                                                   "date": "2026-11-05", "again": False}}
-    assert row(render(info), "Transcript") == "none: could not be downloaded (HTTP Error 429)"
+    assert row(render(info), "Transcript") == "none: HTTP 429"   # (an HTTP error by its code)
+    info[yt2html.NOT_SAVED_KEY]["transcript"]["reason"] = "the video has no captions"
+    assert row(render(info), "Transcript") == "none: the video has no captions"
     info[yt2html.NOT_SAVED_KEY] = {"transcript": {"again": False}}   # no reason kept
     assert row(render(info), "Transcript") == "none"
 
 
 def test_transcript_language_features_and_versions(info):
     saved = info[yt2html.TRANSCRIPT_KEY].pop("translations")
-    assert row(render(info), "Transcript") == \
-        "English (original language, auto-generated); 1 version: plain"
+    assert row(render(info), "Transcript") == "Original: English, auto-generated (×1)"
     info[yt2html.TRANSCRIPT_KEY]["translations"] = saved
     info[yt2html.TRANSCRIPT_KEY]["translations"]["de"] = {"language": "de", "name": "German",
                                                           "cues": []}
     spec = [("timed", None), ("dual", "pl"), ("dual", "de")]
+    # each transcript once, the original first, with the number of its sections
     assert row(render(info, transcript_spec=spec), "Transcript") == (
-        "English (original language, auto-generated); 3 versions: timed, "
-        "dual of the original and Polish (auto-translated), dual of the original and German (auto-translated)")
+        "Original: English, auto-generated (×3); Polish, auto-translated (×1); "
+        "German, auto-translated (×1)")
 
 
 def test_the_row_describes_the_page_not_the_saved_data(info):
     # a translation kept in the saved data but not shown is not mentioned
     assert row(render(info, transcript_spec=[("timed", None)]), "Transcript") == \
-        "English (original language, auto-generated); 1 version: timed"
+        "Original: English, auto-generated (×1)"
 
 
 def test_author_subtitles_of_an_unknown_original_language(info):
     info[yt2html.TRANSCRIPT_KEY].update(name="German", language="de", kind="manual",
                                         original=False, translations={})
+    assert row(render(info), "Transcript") == "Original (uncertain): German, by the author (×1)"
+    info[yt2html.OLANG_KEY] = "de"
     assert row(render(info), "Transcript") == \
-        "German (by the author; original language unknown); 1 version: plain"
+        "Original (uncertain, set in the command): German, by the author (×1)"
 
 
 def test_fetch_transcript_keeps_the_reason_and_the_original_language(fake_ydl):
