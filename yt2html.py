@@ -47,7 +47,7 @@ from yt_dlp.cookies import SUPPORTED_BROWSERS, SUPPORTED_KEYRINGS
 from yt_dlp.utils import ISO639Utils
 
 # The program version; pyproject.toml reads it from here (single source).
-__version__ = "0.15.9"
+__version__ = "0.15.10"
 
 # --------------------------------------------------------------------------
 # Configuration
@@ -160,8 +160,10 @@ CHANNEL_AVATAR_KEY = "yt2html_channel_avatar"
 # verified, avatar}]; only for such videos (parse_collaborators())
 COLLABORATORS_KEY = "yt2html_collaborators"
 
-# How the data was downloaded, for "About this copy":
-# {yt2html: version, cookies_from_browser: browser name or None}.
+# How the data was downloaded, for "About this copy": {yt2html: version,
+# deno, signed_in: true only when the browser's cookies signed in to YouTube
+# (the user, 16.12.2026; until 0.15.9 cookies_from_browser: the browser's
+# name, still in older data, read by nothing)}.
 DOWNLOAD_KEY = "yt2html_download"
 
 # The files --video took or found next to the page, in the same run as the
@@ -314,14 +316,34 @@ def fetch_formats(url: str, args: argparse.Namespace) -> dict:
     with yt_dlp.YoutubeDL(opts) as ydl:
         seen = watch_bot_check(ydl)
         info = ydl.sanitize_info(ydl.extract_info(url, download=False))
+        download = download_record(ydl, args)
     if bot_check(seen, args):
         info[BOT_CHECK_KEY] = bot_check(seen, args)
     if getattr(args, "olang", None):
         info[OLANG_KEY] = args.olang
-    info[DOWNLOAD_KEY] = {"yt2html": __version__,
-                          "cookies_from_browser": browser_name(args.cookies),
-                          "deno": shutil.which("deno") is not None}
+    info[DOWNLOAD_KEY] = download
     return info
+
+
+def download_record(ydl, args: argparse.Namespace) -> dict:
+    """DOWNLOAD_KEY of a download: the version, whether Deno was there (yt-dlp
+    needs a JavaScript runtime, by default Deno, for YouTube's full list of
+    formats: Video formats section) and, only when so, that the browser's
+    cookies signed in to YouTube: yt-dlp's is_authenticated after its
+    requests (a session's cookies, not rotated away by YouTube meanwhile).
+    --cookies that sign in to nothing: a note, the copy as a visitor's (the
+    user, 16.12.2026)."""
+    record = {"yt2html": __version__, "deno": shutil.which("deno") is not None}
+    if args.cookies:
+        try:
+            signed = bool(ydl.get_info_extractor("Youtube").is_authenticated)
+        except Exception:   # (an older yt-dlp, a fake)
+            signed = False
+        if signed:
+            record["signed_in"] = True
+        else:
+            log("  Note: the browser's cookies have no YouTube sign-in; downloaded as a visitor.")
+    return record
 
 
 def fetch_info(url: str, args: argparse.Namespace) -> dict:
@@ -359,11 +381,7 @@ def fetch_info(url: str, args: argparse.Namespace) -> dict:
         stamp_comment_times(info.get("comments"), info[ARCHIVED_KEY])
         if getattr(args, "olang", None):
             info[OLANG_KEY] = args.olang
-        info[DOWNLOAD_KEY] = {"yt2html": __version__,
-                              "cookies_from_browser": browser_name(args.cookies),
-                              # yt-dlp needs a JavaScript runtime (by default Deno) for
-                              # YouTube's full list of formats (Video formats section)
-                              "deno": shutil.which("deno") is not None}
+        info[DOWNLOAD_KEY] = download_record(ydl, args)
         if not args.no_comments:
             info[LIMIT_KEY] = args.comment_limit
         if info.get("_type") not in ("playlist", "multi_video"):
@@ -4447,11 +4465,6 @@ DISCLAIMER = ("The video, its texts and images belong to their authors and to th
 UNREAD_PAGE = "the video page could not be read"
 
 
-def browser_name(spec: str | None) -> str | None:
-    """'firefox:profile' -> 'firefox': the browser only, no profile or path."""
-    return re.split(r"[:+]", spec)[0].strip().lower() if spec else None
-
-
 # BROWSER[+KEYRING][:PROFILE][::CONTAINER], as yt-dlp's own command line reads it
 COOKIES_SPEC_RE = re.compile(r"""(?x)
     (?P<name>[^+:]+)
@@ -4560,6 +4573,8 @@ def about_downloaded(info: dict, archived: dt.date) -> str:
     if ytdlp:
         programs.append(f"yt-dlp {esc(ytdlp)}")
     text = f"{when} from {source}" + (f" with {' and '.join(programs)}" if programs else "")
+    if (info.get(DOWNLOAD_KEY) or {}).get("signed_in"):   # (the default unsaid)
+        text += " (signed in)"
     updates, before, first = copy_runs(info)
     unavailable = info.get(UNAVAILABLE_KEY)
     last_check = max((i for i, u in enumerate(updates) if u.get("unavailable")), default=None)
@@ -4756,11 +4771,8 @@ def about_command(info: dict, spec: list, theme: str, show_snapshot: bool,
     if transcript_asked(info) and spec:   # the option alone means plain
         versions = format_transcript_spec(spec)
         parts += ["--transcript"] + ([versions] if versions != "plain" else [])
-    if info.get(OLANG_KEY):
+    if info.get(OLANG_KEY):   # (no --cookies: a session, not the copy; the user, 16.12.2026)
         parts += ["--olang", info[OLANG_KEY]]
-    browser = (info.get(DOWNLOAD_KEY) or {}).get("cookies_from_browser")
-    if browser:
-        parts += ["--cookies", browser]
     return f'<code class="command">{esc(" ".join(parts))}</code>'
 
 
@@ -5487,7 +5499,7 @@ def video_overview(info: dict) -> dict | None:
             "deno": ("yes" if deno else
                      "unknown (data saved by an older version)" if deno is None else
                      "no, so YouTube may have offered more formats than listed"),
-            "signed_in": bool(download.get("cookies_from_browser"))}
+            "signed_in": bool(download.get("signed_in"))}
 
 
 QUALITY_LADDER = (144, 240, 360, 480, 720, 1080, 1440, 2160, 4320)

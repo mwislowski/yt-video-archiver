@@ -62,11 +62,16 @@ def test_every_row_is_always_there_in_order(info):
 def test_downloaded_when_where_and_with_what(info):
     epoch = int(dt.datetime(2026, 11, 6, 14, 32).timestamp())
     info.update(epoch=epoch, _version={"version": "2026.10.26"})
-    info[yt2html.DOWNLOAD_KEY] = {"yt2html": "0.6.0", "cookies_from_browser": None}
-    html = render(info)
+    info[yt2html.DOWNLOAD_KEY] = {"yt2html": "0.6.0", "cookies_from_browser": "firefox"}
+    html = render(info)       # (older data with cookies: nothing said, the user, 16.12.2026)
     assert ('<dd>06.11.2026 14:32 from <a href="https://www.youtube.com/watch?v=TESTVIDEO01">'
             'youtube.com/watch?v=TESTVIDEO01</a> with yt2html 0.6.0 and yt-dlp 2026.10.26</dd>'
             in html)
+    # signed in to YouTube with the browser's cookies: said of the download, after
+    # the programs, before the later runs
+    info[yt2html.DOWNLOAD_KEY] = {"yt2html": "0.15.10", "signed_in": True}
+    assert row(render(info), "Downloaded").endswith(
+        "with yt2html 0.15.10 and yt-dlp 2026.10.26 (signed in)")
 
 
 def test_downloaded_without_the_time_uses_the_snapshot_date(info):
@@ -108,8 +113,14 @@ def test_playlist_context_is_the_playlist_used(tmp_path, monkeypatch, info):
     assert row(html, "Playlist") == "none"
 
 
-def test_fetch_info_keeps_the_download_settings(monkeypatch, info):
+def test_fetch_info_keeps_the_download_settings(monkeypatch, info, capsys):
     monkeypatch.setattr(yt2html, "add_watch_page_data", lambda ydl, i, cards=True: None)
+
+    signed = []
+
+    class Youtube:
+        @property
+        def is_authenticated(self): return bool(signed)
 
     class Fake:
         def __init__(self, opts): pass
@@ -117,15 +128,26 @@ def test_fetch_info_keeps_the_download_settings(monkeypatch, info):
         def __exit__(self, *a): return False
         def extract_info(self, url, download): return dict(info)
         def sanitize_info(self, i): return i
+        def get_info_extractor(self, name): return Youtube()
 
     monkeypatch.setattr(yt2html.yt_dlp, "YoutubeDL", Fake)
     monkeypatch.setattr(yt2html.shutil, "which", lambda name: None)  # whatever this computer has
     args = yt2html.parse_args(["u", "--cookies", "firefox:/home/me/profile"])
     monkeypatch.setattr(yt2html, "fetch_transcript", lambda *a, **k: pytest.fail("no --transcript"))
     fetched = yt2html.fetch_info("u", args)                  # no --transcript: not downloaded
-    assert fetched[yt2html.DOWNLOAD_KEY] == {"yt2html": yt2html.__version__,
-                                             "cookies_from_browser": "firefox",
-                                             "deno": False}
+    # --cookies without a YouTube sign-in: a note, nothing saved of it, no browser name
+    assert fetched[yt2html.DOWNLOAD_KEY] == {"yt2html": yt2html.__version__, "deno": False}
+    assert ("  Note: the browser's cookies have no YouTube sign-in; downloaded as a visitor."
+            in capsys.readouterr().out)
+    signed.append(True)
+    assert yt2html.fetch_info("u", args)[yt2html.DOWNLOAD_KEY] == {
+        "yt2html": yt2html.__version__, "deno": False, "signed_in": True}
+    assert yt2html.fetch_formats("u", args)[yt2html.DOWNLOAD_KEY]["signed_in"] is True
+    assert "no YouTube sign-in" not in capsys.readouterr().out
+    # without --cookies nothing is asked or said (signed in or not)
+    assert yt2html.fetch_info("u", yt2html.parse_args(["u"]))[yt2html.DOWNLOAD_KEY] == {
+        "yt2html": yt2html.__version__, "deno": False}
+    signed.clear()
     today = yt2html.dt.date.today().isoformat()
     c = fetched["comments"][1]                         # each comment: the time it came with
     assert c[yt2html.TIME_KEY] == {"first": {"text": c["_time_text"], "date": today,
@@ -176,12 +198,13 @@ def test_command_names_all_comments_now_that_the_default_is_a_limit(info):
 
 def test_command_has_the_settings_that_shaped_the_page(info):
     info[yt2html.LIMIT_KEY] = 500
-    info[yt2html.DOWNLOAD_KEY] = {"yt2html": "0.6.0", "cookies_from_browser": "firefox"}
+    info[yt2html.DOWNLOAD_KEY] = {"yt2html": "0.6.0", "signed_in": True,
+                                  "cookies_from_browser": "firefox"}
     html = render(info, transcript_spec=[("timed", None), ("dual", "pl")],
                   theme="light", show_snapshot=False, no_avatars=True)
+    # no --cookies: a session of this computer, not the copy (the user, 16.12.2026)
     assert command(html) == ("yt2html TESTVIDEO01 --page comments:500,snap:no,cards:no,"
-                             "avatars:no,theme:light --transcript timed,dual:pl "
-                             "--cookies firefox")
+                             "avatars:no,theme:light --transcript timed,dual:pl")
 
 
 def test_command_with_the_video(info):
@@ -296,17 +319,9 @@ def test_only_cookies(info, capsys):
     assert "unrecognized arguments: --cookies-from-browser" in capsys.readouterr().err
     with pytest.raises(SystemExit):
         yt2html.parse_args(["u", "--cookies", "netscape"])
-    # the Command row writes --cookies, also for pages whose data are older
-    info[yt2html.DOWNLOAD_KEY] = {"cookies_from_browser": yt2html.browser_name("firefox:x")}
-    assert command(render(info)).endswith("--cookies firefox")
-
-
-def test_browser_name_has_no_profile():
-    assert yt2html.browser_name("firefox") == "firefox"
-    assert yt2html.browser_name("chrome:Profile 1") == "chrome"
-    assert yt2html.browser_name("Firefox :fTW1hk7Y.Profile 1") == "firefox"
-    assert yt2html.browser_name("firefox+gnomekeyring:/p::c") == "firefox"
-    assert yt2html.browser_name(None) is None
+    # the Command row never writes --cookies (since 0.15.10), also for older data
+    info[yt2html.DOWNLOAD_KEY] = {"cookies_from_browser": "firefox"}
+    assert "--cookies" not in command(render(info))
 
 
 # --------------------------------------------------------------------------
@@ -811,9 +826,11 @@ def test_video_formats_without_an_original_language_or_runtime(info):
                     "no, so YouTube may have offered more formats than listed")
     info[yt2html.DOWNLOAD_KEY] = {"deno": True}
     assert video_tables(info)[1].endswith("Deno at download: yes")
-    info[yt2html.DOWNLOAD_KEY] = {"deno": True, "cookies_from_browser": "firefox"}
+    info[yt2html.DOWNLOAD_KEY] = {"deno": True, "signed_in": True}
     assert video_tables(info)[1].endswith(
         "Deno at download: yes; signed in, so YouTube offered no HLS formats")
+    info[yt2html.DOWNLOAD_KEY] = {"deno": True, "cookies_from_browser": "firefox"}   # older data
+    assert video_tables(info)[1].endswith("Deno at download: yes")
     info[yt2html.DOWNLOAD_KEY] = {"yt2html": "0.6.0"}   # saved before the field existed
     assert video_tables(info)[1].endswith(
         "Deno at download: unknown (data saved by an older version)")

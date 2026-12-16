@@ -4,6 +4,16 @@ All notable changes to this project. Versions before 1.0: the third number for f
 
 ## [Unreleased]
 
+## [0.15.10] - 2026-12-16
+
+### Added
+
+- **`--cookies` that signs in to nothing** (a profile not signed in to YouTube) is noted in the console: `Note: the browser's cookies have no YouTube sign-in; downloaded as a visitor.`
+
+### Changed
+
+- **The *Command* row no longer writes `--cookies BROWSER`:** a sign-in belongs to a browser on one computer, not to the copy, and the command reads the same anywhere. Instead the *Downloaded* row says `(signed in)` after the programs, only when the cookies did sign in to YouTube (yt-dlp's check of the session's cookies after its requests); without `--cookies`, or with cookies of a profile not signed in to YouTube, it says nothing. The saved data keep only that (`signed_in`), no longer the browser's name. Pages of older data: no `--cookies` in *Command*, no `(signed in)`.
+
 ## [0.15.9] - 2026-12-16
 
 ### Added
@@ -584,7 +594,8 @@ First release.
 - Themes with `--theme`: `auto` (follows the device), `dark`, `light`.
 - `--save-json` and `--from-json` to keep the data and rebuild pages without downloading.
 
-[Unreleased]: https://github.com/mwislowski/yt-video-archiver/compare/v0.15.9...HEAD
+[Unreleased]: https://github.com/mwislowski/yt-video-archiver/compare/v0.15.10...HEAD
+[0.15.10]: https://github.com/mwislowski/yt-video-archiver/compare/v0.15.9...v0.15.10
 [0.15.9]: https://github.com/mwislowski/yt-video-archiver/compare/v0.15.8...v0.15.9
 [0.15.8]: https://github.com/mwislowski/yt-video-archiver/compare/v0.15.7...v0.15.8
 [0.15.7]: https://github.com/mwislowski/yt-video-archiver/compare/v0.15.6...v0.15.7
