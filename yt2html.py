@@ -4939,8 +4939,8 @@ def about_comments(info: dict) -> str:
     state = {"complete": "complete", "interrupted": "interrupted (Ctrl+C)",
              "limited": f"limited to {format_int(info.get(LIMIT_KEY) or 0)}"}[status]
     gone = gone_comments(comments)
-    return (f"{amount}; {plural(len(roots), 'thread')}, "
-            f"{replies} {'reply' if replies == 1 else 'replies'}; {state}"
+    return (f"{amount}; {format_int(len(roots))} thread{'' if len(roots) == 1 else 's'}, "
+            f"{format_int(replies)} repl{'y' if replies == 1 else 'ies'}; {state}"
             + (f"; {format_int(gone)} no longer on YouTube" if gone else "")
             + (f"; {'turned off' if closed['turned_off'] else 'no longer shown'} on YouTube "
                f"as of {esc(format_date(closed['from']))}"

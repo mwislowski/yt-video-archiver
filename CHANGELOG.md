@@ -4,6 +4,10 @@ All notable changes to this project. Versions before 1.0: the third number for f
 
 ## [Unreleased]
 
+### Fixed
+
+- **The *Comments* row of *About this copy* writes its counts as the rest of the page:** `1 200 threads, 1 100 replies` (before: `1200 threads, 1100 replies`).
+
 ## [0.15.8] - 2026-12-16
 
 ### Added

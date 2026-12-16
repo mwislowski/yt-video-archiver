@@ -486,6 +486,13 @@ def test_comments_row(info):
     info[yt2html.YT_COUNT_KEY] = None
     assert row(render(info), "Comments") == \
         "7 downloaded, YouTube's count unknown; 4 threads, 3 replies; interrupted (Ctrl+C)"
+    # one of each, and the thousands as everywhere else (before 0.15.9: 1200 threads, 1100 replies)
+    info["comments"] = [{"id": "a", "parent": "root"}, {"id": "b", "parent": "a"}]
+    assert yt2html.about_comments(info).startswith("2 downloaded, YouTube's count unknown; "
+                                                   "1 thread, 1 reply; ")
+    info["comments"] = ([{"id": f"r{i}", "parent": "root"} for i in range(1200)]
+                        + [{"id": f"a{i}", "parent": "r0"} for i in range(1100)])
+    assert "; 1\u00a0200 threads, 1\u00a0100 replies; " in yt2html.about_comments(info)
 
 
 def test_comments_left_out_turned_off_or_none(info):
