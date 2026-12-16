@@ -4,10 +4,16 @@ All notable changes to this project. Versions before 1.0: the third number for f
 
 ## [Unreleased]
 
+## [0.15.8] - 2026-12-16
+
 ### Added
 
 - **A comment that did not come in the last `--json refresh`** (left out by `--page comments:N`, or no longer on YouTube) **says which day its time counts from:** `3 days ago (relative to 15.11.2026)`, the time it first came with and that day. Before, it showed the time of that day under the note's later day, so `5 days ago` could be a month earlier than it looked.
 - **Each saved comment keeps the time it first came with** (`yt2html_time`: YouTube's text, its day, the estimate) and the last day it came. A refresh no longer loses the exact estimate: `3 days ago` becomes `1 year ago` on YouTube, but the tooltip and the order keep the first date. Saved data get it at their next `--json refresh`, counted from the day of their comments.
+
+### Changed
+
+- **A version in another language without a kind (`plain:pl`, `timed:pl`) is a translation only,** as `dual:pl`: your own, else YouTube's. When YouTube refuses its translation, the author's subtitles or a dub's no longer take its place (they gave other words than asked for, and *About this copy* did not say so); the version is left out with its note, and the console names the subtitles of their own the video has in that language with the kind that shows them (`To show them, name the kind: plain:pl.author.`). Saved data that have them from before: the console says so at each page build. `plain:pl.author` and `timed:pl.auto-generated` work as before.
 
 ### Fixed
 
@@ -568,7 +574,8 @@ First release.
 - Themes with `--theme`: `auto` (follows the device), `dark`, `light`.
 - `--save-json` and `--from-json` to keep the data and rebuild pages without downloading.
 
-[Unreleased]: https://github.com/mwislowski/yt-video-archiver/compare/v0.15.7...HEAD
+[Unreleased]: https://github.com/mwislowski/yt-video-archiver/compare/v0.15.8...HEAD
+[0.15.8]: https://github.com/mwislowski/yt-video-archiver/compare/v0.15.7...v0.15.8
 [0.15.7]: https://github.com/mwislowski/yt-video-archiver/compare/v0.15.6...v0.15.7
 [0.15.6]: https://github.com/mwislowski/yt-video-archiver/compare/v0.15.5...v0.15.6
 [0.15.5]: https://github.com/mwislowski/yt-video-archiver/compare/v0.15.4...v0.15.5

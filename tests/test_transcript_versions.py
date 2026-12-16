@@ -48,8 +48,8 @@ def test_resolve_versions(info, spec, versions, notes):
 
 def test_the_languages_to_ask_for():
     spec = [("plain", None), ("timed", "pl"), ("dual", "pl"), ("plain", "en"), ("dual", "de")]
-    assert yt2html.source_keys(spec, {}, "en") == ["pl", "de"]
-    assert yt2html.source_keys(spec, {}, None) == ["pl", "en", "de"]
+    assert yt2html.source_keys(spec, "en") == ["pl", "de"]
+    assert yt2html.source_keys(spec, None) == ["pl", "en", "de"]
 
 
 # The page -----------------------------------------------------------------------------------
@@ -658,75 +658,98 @@ def test_subtitles_in():
     assert yt2html.subtitles_in(info, "de", "author") is None
 
 
-@pytest.mark.parametrize("author, auto, spec, keys", [
-    # plain and timed (25.11.2026): the translation, and when it does not come the
-    # author's subtitles, else the automatic ones of a dub
-    (True, True, [("plain", "pl")], ["pl|pl.author"]),
-    (False, True, [("timed", "pl")], ["pl|pl.auto-generated"]),
-    (False, False, [("plain", "pl")], ["pl"]),
+@pytest.mark.parametrize("spec, keys", [
+    # without a kind: the translation only, as dual (the user, 16.12.2026; until
+    # 0.15.7 plain and timed also the author's subtitles, else a dub's, as "pl|pl.author")
+    ([("plain", "pl")], ["pl"]),
+    ([("timed", "pl")], ["pl"]),
     # a kind: that one; dual: the translation
-    (True, False, [("plain", "pl.translated"), ("dual", "pl")], ["pl"]),
-    (False, False, [("plain", "pl.author"), ("timed", "pl.auto-generated")],
-     ["pl.author", "pl.auto-generated"]),
-    (True, False, [("plain", "pl.own"), ("dual", "pl.own")], []),     # one's own: not asked
+    ([("plain", "pl.translated"), ("dual", "pl")], ["pl"]),
+    ([("plain", "pl.author"), ("timed", "pl.auto-generated")], ["pl.author", "pl.auto-generated"]),
+    ([("plain", "pl.own"), ("dual", "pl.own")], []),     # one's own: not asked
 ])
-def test_source_keys(author, auto, spec, keys):
-    assert yt2html.source_keys(spec, with_polish(author, auto), "en") == keys
+def test_source_keys(spec, keys):
+    assert yt2html.source_keys(spec, "en") == keys
 
 
 def test_one_s_own_translation_is_not_asked_of_youtube():
     spec = [("plain", "pl"), ("dual", "pl")]   # without a kind one's own comes first
-    assert yt2html.source_keys(spec, with_polish(author=False), "en", {"pl"}) == []
-    assert yt2html.source_keys(spec, with_polish(), "en", {"pl"}) == []
+    assert yt2html.source_keys(spec, "en", {"pl"}) == []
     # by name: YouTube's translation and the author's subtitles are still asked for
     spec = [("plain", "pl.translated"), ("timed", "pl.author")]
-    assert yt2html.source_keys(spec, with_polish(), "en", {"pl"}) == ["pl", "pl.author"]
-    assert yt2html.split_keys(["pl|pl.author", "de", "pl", "fr.author"]) == (
-        ["pl", "de"], ["fr.author"], {"pl": "pl.author"})
-    assert yt2html.key_code("pt-BR|pt-BR.author") == "pt-BR"
+    assert yt2html.source_keys(spec, "en", {"pl"}) == ["pl", "pl.author"]
+    assert yt2html.split_keys(["pt-BR", "pl", "fr.author"]) == (["pt-BR", "pl"], ["fr.author"])
+    assert yt2html.key_code("pt-BR.author") == "pt-BR"
 
 
-def test_the_author_s_subtitles_when_youtube_refuses_its_translation(fake_ydl, capsys):
+def test_no_other_subtitles_in_place_of_a_refused_translation(fake_ydl, capsys):
+    """Variant B (the user, 16.12.2026): a version without a kind is a
+    translation; when YouTube refuses it, nothing takes its place (until
+    0.15.7 the author's subtitles, else a dub's: other words than asked for),
+    and the log names the subtitles of their own YouTube has, with the kind
+    that shows them."""
     ydl = fake_ydl(fail_translations=99)
     gaps = {}
-    transcript = yt2html.fetch_transcript(ydl, with_polish(), gaps, ["pl|pl.author"])
+    transcript = yt2html.fetch_transcript(ydl, with_polish(), gaps, ["pl"])
     assert "pl" not in transcript.get("translations", {}) and gaps["transcript pl"]["again"]
-    assert list(transcript["tracks"]) == ["pl.author"]
+    assert "tracks" not in transcript and not any(url.startswith(PL_TT) for url in ydl.urls)
     out = capsys.readouterr().out
-    assert "  Instead: subtitles by the author in 'pl'." in out
-    assert yt2html.version_source(transcript, "plain", "pl") == "pl.author"
-    # the translation comes: the subtitles are not fetched (no request)
-    yt2html.caption_cache.clear()   # (each track once per run)
-    ydl = fake_ydl()
-    transcript = yt2html.fetch_transcript(ydl, with_polish(), {}, ["pl|pl.author"])
-    assert "pl" in transcript["translations"] and "tracks" not in transcript
-    assert not any(url.startswith(PL_TT) for url in ydl.urls)
-    # automatic subtitles of a dub when there are no author's
+    assert ("  YouTube has subtitles of their own in 'pl': pl.author (by the author); other "
+            "lines than the translation. To show them, name the kind: plain:pl.author.") in out
+    assert "Instead" not in out
+    assert yt2html.version_source(transcript, "pl") == "pl"     # not there: as written
+    # both kinds, and one asked for by its kind is not named again
     yt2html.caption_cache.clear()
     ydl = fake_ydl(fail_translations=99)
-    dubbed = {**with_polish(author=False, auto=True), "language": "en"}   # (two -orig tracks)
-    transcript = yt2html.fetch_transcript(ydl, dubbed, {}, ["pl|pl.auto-generated"])
-    assert list(transcript["tracks"]) == ["pl.auto-generated"]
-    assert "  Instead: automatic subtitles in 'pl'." in capsys.readouterr().out
+    both = {**with_polish(author=True, auto=True), "language": "en"}   # (two -orig tracks)
+    yt2html.fetch_transcript(ydl, both, {}, ["pl"])
+    assert ("in 'pl': pl.author (by the author), pl.auto-generated (from speech); other lines "
+            "than the translation. To show them, name the kind: plain:pl.author.") \
+        in capsys.readouterr().out
+    yt2html.caption_cache.clear()
+    ydl = fake_ydl(fail_translations=99)
+    yt2html.fetch_transcript(ydl, both, {}, ["pl", "pl.author"])
+    assert "in 'pl': pl.auto-generated (from speech); other lines" in capsys.readouterr().out
+    # the translation comes, or YouTube has no subtitles of their own: nothing said
+    yt2html.caption_cache.clear()
+    yt2html.fetch_transcript(fake_ydl(), with_polish(), {}, ["pl"])
+    yt2html.caption_cache.clear()
+    yt2html.fetch_transcript(fake_ydl(fail_translations=99), with_polish(author=False), {}, ["pl"])
+    assert "subtitles of their own" not in capsys.readouterr().out
 
 
-def test_json_write_asks_for_the_translation_again_and_keeps_the_fallback(saved):
+def test_json_add_asks_for_the_translation_only(saved, capsys):
     data = json.loads(saved.read_text("utf-8"))
     transcript = data[yt2html.TRANSCRIPT_KEY]
     transcript.get("translations", {}).pop("pl", None)
     data[yt2html.NOT_SAVED_KEY] = {"transcript pl": {"reason": "refused", "again": True}}
     data["subtitles"] = {"pl": caption_formats("Polish", PL_TT)}
     args = yt2html.parse_args(["TESTVIDEO01", "--json", "add", "--transcript", "timed:pl"])
-    # both missing: the translation, and the subtitles if it does not come
-    assert yt2html.missing_for_update(data, args) == (False, ["pl|pl.author"])
-    # the subtitles there: only the translation again (the page then takes it)
-    transcript["tracks"] = {"pl.author": {"language": "pl", "name": "Polish", "kind": "author",
-                                          "cues": []}}
     assert yt2html.missing_for_update(data, args) == (False, ["pl"])
-    # YouTube has no translation into pl at all: the subtitles only
+    # subtitles of their own in the data (taken in its place until 0.15.7): still the
+    # translation; the page names them
+    transcript["tracks"] = {"pl.author": {"language": "pl", "name": "Polish", "kind": "author",
+                                          "cues": [{"start": 0.5, "text": "Cześć"}]}}
+    assert yt2html.missing_for_update(data, args) == (False, ["pl"])
+    assert yt2html.tracks_hints([("timed", "pl"), ("dual", "pl")], transcript) == [
+        "timed:pl: no translation in the saved data; they have subtitles of their own in 'pl': "
+        "pl.author (by the author); other lines than the translation. To show them, name the "
+        "kind: plain:pl.author.",
+        "dual:pl: no translation in the saved data; they have subtitles of their own in 'pl': "
+        "pl.author (by the author); other lines than the translation. To show them, name the "
+        "kind: plain:pl.author."]
+    assert yt2html.tracks_hints([("timed", "pl"), ("plain", "pl.author")], transcript) == []
+    assert yt2html.tracks_hints([("timed", "de")], transcript) == []
+    assert yt2html.tracks_hints([("plain", "pl.auto-generated")], transcript) == []   # a kind
+    # YouTube has no translation into pl at all: nothing asked for
     data[yt2html.NOT_SAVED_KEY] = {"transcript pl": {"reason": "not offered", "again": False}}
-    del transcript["tracks"]
-    assert yt2html.missing_for_update(data, args) == (False, ["pl.author"])
+    assert yt2html.missing_for_update(data, args) == (False, [])
+    saved.write_text(json.dumps(data), encoding="utf-8")
+    capsys.readouterr()
+    assert yt2html.main(["TESTVIDEO01", "-o", str(saved.parent), "--page", "load",
+                         "--transcript", "plain,timed:pl"]) == 0
+    assert ("  Note: timed:pl: no translation in the saved data; they have subtitles of their "
+            "own in 'pl'") in capsys.readouterr().out
 
 
 def test_the_author_s_subtitles_are_downloaded(fake_ydl, capsys):
@@ -763,7 +786,7 @@ def test_subtitles_of_their_own_on_the_page(info):
     assert versions == [("timed", "pl")]
     assert notes == ["timed:pl.translated: the same as timed:pl; shown once"]
     translation = transcript["translations"].pop("pl")
-    assert yt2html.version_source(transcript, "timed", "pl") == "pl.author"
+    assert yt2html.version_source(transcript, "pl") == "pl"      # a kind shows them (16.12.2026)
     transcript["translations"]["pl"] = translation
     # what the data have not: named with its reason
     info[yt2html.NOT_SAVED_KEY] = {"transcript pl.auto-generated": {"reason": "YouTube has none",
@@ -803,20 +826,20 @@ def test_a_kind_names_whose_translation_it_is():
         "own": {"de": {"language": "de", "name": "German", "cues": [], "own": {}},
                 "fr": {"language": "fr", "name": "French", "cues": [], "own": {}}}}
     source = yt2html.version_source
-    assert source(transcript, "plain", "pl.translated") == "pl"
-    assert source(transcript, "plain", "pl.own") == "pl.own"            # YouTube's, not one's own
+    assert source(transcript, "pl.translated") == "pl"
+    assert source(transcript, "pl.own") == "pl.own"            # YouTube's, not one's own
     assert not yt2html.available(transcript, "pl.own")
-    assert source(transcript, "dual", "de.own") == "de.own"
+    assert source(transcript, "de.own") == "de.own"
     assert yt2html.available(transcript, "de.own") and yt2html.available(transcript, "fr.own")
-    assert source(transcript, "timed", "de.translated") == "de.translated"
+    assert source(transcript, "de.translated") == "de.translated"
     assert not yt2html.available(transcript, "de.translated")
-    assert source(transcript, "dual", "de") == "de.own"                 # no kind: one's own
-    assert source(transcript, "dual", "pl") == "pl"                     # … else YouTube's
-    assert source(transcript, "dual", "fr") == "fr.own"
-    assert source(transcript, "dual", "it") == "it"                     # none: as written
+    assert source(transcript, "de") == "de.own"                 # no kind: one's own
+    assert source(transcript, "pl") == "pl"                     # … else YouTube's
+    assert source(transcript, "fr") == "fr.own"
+    assert source(transcript, "it") == "it"                     # none: as written
     transcript["tracks"] = {"it.author": {"cues": []}}
-    assert source(transcript, "dual", "it") == "it"                     # dual: no subtitles
-    assert source(transcript, "plain", "it") == "it.author"
+    assert source(transcript, "it") == "it"           # no subtitles without a kind (16.12.2026)
+    assert source(transcript, "it.author") == "it.author"
 
 
 # One's own translation beside YouTube's (25.11.2026) ----------------------------------------
@@ -1576,13 +1599,13 @@ def test_pairs_and_the_srt_files_the_command_and_what_is_asked_for(info):
     # SRT: YouTube's of each column, never one's own or the corrections
     assert [t[:2] for t in yt2html.srt_tracks(info, spec)] == [
         ("de", "translated"), ("en", "auto-generated"), ("fr", "author")]
-    assert yt2html.source_keys([("timed", "de.fixed"), ("dual", "pl+en.fixed")], info, None) == ["pl"]
+    assert yt2html.source_keys([("timed", "de.fixed"), ("dual", "pl+en.fixed")], None) == ["pl"]
     # Command (step 5c): what YouTube gives from scratch
     html = render(info, spec)
     assert re.search(r'<code class="command">(.*?)</code>', html).group(1).endswith(
         "--transcript timed:de,dual:fr.author,timed")
     # --json add asks for each side as dual would (one's own and corrections: nothing)
-    assert yt2html.source_keys([("dual", "de+pl.own"), ("dual", "it+fr.author")], info, "en") == [
+    assert yt2html.source_keys([("dual", "de+pl.own"), ("dual", "it+fr.author")], "en") == [
         "de", "it", "fr.author"]
 
 

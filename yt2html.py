@@ -47,7 +47,7 @@ from yt_dlp.cookies import SUPPORTED_BROWSERS, SUPPORTED_KEYRINGS
 from yt_dlp.utils import ISO639Utils
 
 # The program version; pyproject.toml reads it from here (single source).
-__version__ = "0.15.7"
+__version__ = "0.15.8"
 
 # --------------------------------------------------------------------------
 # Configuration
@@ -373,7 +373,7 @@ def fetch_info(url: str, args: argparse.Namespace) -> dict:
             if args.transcript:
                 gaps = dict(info.get(NOT_SAVED_KEY) or {})   # the watch page's notes stay
                 transcript = fetch_transcript(
-                    ydl, info, gaps, source_keys(args.transcript, info, None),
+                    ydl, info, gaps, source_keys(args.transcript, None),
                     not_before=Deadline(started, translation_wait()))
                 if transcript:   # none: only its note says so (transcript_gap())
                     info[TRANSCRIPT_KEY] = transcript
@@ -1679,12 +1679,11 @@ def fetch_translation(ydl: yt_dlp.YoutubeDL, info: dict, transcript: dict,
 # The kinds a version in another language can name ("plain:pl.author"): the
 # author's subtitles, YouTube's automatic ones (made from an audio track's
 # speech: a dub has its own), YouTube's translation of the transcript, one's
-# own (--json merge). Without a kind (the user, 25.11.2026), plain and timed
-# take one's own translation, else YouTube's, else the author's subtitles,
-# else a dub's (the author's and a dub's are rare and have other lines and
-# times; they are fetched when YouTube refuses its translation); dual needs
-# the same lines as the original, so only a translation: one's own, else
-# YouTube's.
+# own (--json merge). Without a kind a version takes a translation: one's
+# own, else YouTube's (the user, 16.12.2026: as dual; until 0.15.7 plain and
+# timed then took the author's subtitles, else a dub's, in place of a refused
+# translation, which gave other words than asked for). The author's and a
+# dub's subtitles only by their kind; after a refusal the log names them.
 TRACK_KINDS = ("author", "auto-generated")
 SOURCE_KINDS = TRACK_KINDS + ("translated", "own")
 
@@ -1713,16 +1712,14 @@ def subtitles_in(info: dict, code: str, kind: str) -> tuple[str, list[dict]] | N
     return (match[0], tracks[match[0]]) if match else None
 
 
-def source_keys(spec: list, info: dict, original: str | None,
+def source_keys(spec: list, original: str | None,
                 own: set | frozenset = frozenset()) -> list[str]:
     """What to fetch for the versions in other languages, each once: "pl" for
-    YouTube's translation, "pl.author" or "pl.auto-generated" for subtitles
-    of their own, and "pl|pl.author" for plain or timed without a kind: the
-    translation, and when YouTube does not give it the first subtitles of
-    their own it has (the author's, else a dub's; fallback_key()). A
-    language of one's own translation (`own`) needs nothing without a kind
-    (it comes first); one in the original's language (`original`, if known)
-    is the original itself."""
+    YouTube's translation (also without a kind), "pl.author" or
+    "pl.auto-generated" for subtitles of their own. A language of one's own
+    translation (`own`) needs nothing without a kind (it comes first); one
+    in the original's language (`original`, if known) is the original
+    itself."""
     keys = []
     # each side of a pair as a dual of its own (dual:de+pl asks for de and pl)
     spec = [(version, side) for version, token in spec
@@ -1737,54 +1734,39 @@ def source_keys(spec: list, info: dict, original: str | None,
             key = f"{code}.{kind}"
         elif kind is None and code in own:
             key = None
-        elif version == "dual" or kind == "translated":
-            key = code
         else:
-            found = next((k for k in TRACK_KINDS if subtitles_in(info, code, k)), None)
-            key = f"{code}|{code}.{found}" if found else code
+            key = code
         if key and key not in keys:
             keys.append(key)
     return keys
 
 
 def key_code(key: str) -> str:
-    """The language of a source key: "pl", "pl.author", "pl|pl.author" -> "pl"."""
-    return key.split("|")[0].split(".")[0]
+    """The language of a source key: "pl", "pl.author" -> "pl"."""
+    return key.split(".")[0]
 
 
-def split_keys(keys: list[str]) -> tuple[list[str], list[str], dict[str, str]]:
-    """source_keys() as (YouTube's translations, subtitles of their own,
-    {translation: the subtitles taken when it does not come})."""
-    translations, tracks, fallbacks = [], [], {}
-    for key in keys:
-        first, _, fallback = key.partition("|")
-        if "." in first:
-            tracks.append(first)
-            continue
-        if first not in translations:
-            translations.append(first)
-        if fallback:
-            fallbacks[first] = fallback
-    return translations, tracks, fallbacks
+def split_keys(keys: list[str]) -> tuple[list[str], list[str]]:
+    """source_keys() as (YouTube's translations, subtitles of their own)."""
+    return ([key for key in keys if "." not in key],
+            [key for key in keys if "." in key])
 
 
 def version_text(version: str, language: str | None) -> str:
     return version if language is None else f"{version}:{language}"
 
 
-def version_source(transcript: dict, version: str, token: str) -> str:
+def version_source(transcript: dict, token: str) -> str:
     """Where a version in another language comes from in the data: "pl.own"
     (one's own translation), "pl" (YouTube's translation), "pl.author" or
-    "pl.auto-generated" (subtitles of their own); without a kind the first
-    the data have, in the order of the kinds (dual: a translation only); the
-    token as written when the data have none of it (available() then says
-    no)."""
+    "pl.auto-generated" (subtitles of their own, only by their kind);
+    without a kind a translation, one's own first; the token as written
+    when the data have none of it (available() then says no)."""
     code, kind = split_code(token)
     if kind is not None:
         return code if kind == "translated" and code in translations_of(transcript) else token
-    order = [f"{code}.own", code] + ([] if version == "dual" else
-                                     [f"{code}.{k}" for k in TRACK_KINDS])
-    return next((source for source in order if available(transcript, source)), token)
+    return next((source for source in (f"{code}.own", code) if available(transcript, source)),
+                token)
 
 
 def available(transcript: dict, source: str | None) -> bool:
@@ -1821,8 +1803,7 @@ def has_fixes(transcript: dict) -> bool:
 def column_source(transcript: dict, token: str | None, in_dual: bool) -> str | None:
     """Where a version (or a column of dual) comes from in the data: None for
     the original as the page shows it, ORIGINAL_YOUTUBE or ORIGINAL_FIXED,
-    else version_source() (in dual a translation only, unless a kind names
-    other subtitles). A code in the original's language (any region) is
+    else version_source(). A code in the original's language (any region) is
     the original (the user, 08.12.2026: without a kind with one's own
     corrections, .fixed those explicitly, its own kind YouTube's text)."""
     if token is None:
@@ -1835,7 +1816,7 @@ def column_source(transcript: dict, token: str | None, in_dual: bool) -> str | N
         if kind == original_kind(transcript) and has_fixes(transcript):
             return ORIGINAL_YOUTUBE
         return None
-    return version_source(transcript, "dual" if in_dual else "timed", token)
+    return version_source(transcript, token)
 
 
 def source_token(transcript: dict, source: str | None) -> str | None:
@@ -1934,6 +1915,25 @@ def resolve_versions(spec: list, transcript: dict | None
             continue
         versions.append(entry)
     return versions, notes, absent
+
+
+def tracks_hints(spec: list, transcript: dict | None) -> list[str]:
+    """A version without a kind not shown (no translation in the data) while
+    the data have subtitles of their own in its language (until 0.15.7 such
+    a version took them in place of a refused translation): which kind
+    shows them."""
+    transcript = transcript or {}
+    asked = {token for _, token in spec if token}
+    hints = []
+    for written, source in resolve_versions(spec, transcript)[2]:
+        if not source:
+            continue
+        tokens = [key for key in transcript.get("tracks") or {}
+                  if key_code(key) == source and key not in asked]
+        if tokens:
+            hints.append(subtitles_hint(source, tokens, f"{written}: no translation in the saved "
+                                                        f"data; they have"))
+    return hints
 
 
 def original_kind(transcript: dict) -> str:
@@ -2112,21 +2112,27 @@ def fetch_transcript(ydl: yt_dlp.YoutubeDL, info: dict, gaps: dict,
 def add_sources(ydl: yt_dlp.YoutubeDL, info: dict, transcript: dict, url: str | None,
                 keys: list[str], gaps: dict, not_before: float = 0.0) -> None:
     """The versions in other languages (source_keys()): translations of the
-    transcript's track at `url`, and subtitles of their own; for plain and
-    timed without a kind, the subtitles of their own when the translation
-    does not come (refused, or not there), which costs no request when it
-    does (the user, 25.11.2026)."""
-    translations, tracks, fallbacks = split_keys(keys)
+    transcript's track at `url`, and subtitles of their own. A translation
+    that does not come is not replaced by other subtitles (the user,
+    16.12.2026): the log names those YouTube has in its language."""
+    translations, tracks = split_keys(keys)
     if translations and url:
         add_translations(ydl, info, transcript, url, translations, gaps, not_before)
-    for translation, fallback in fallbacks.items():
-        if translation not in translations_of(transcript) and fallback not in tracks \
-                and fallback not in (transcript.get("tracks") or {}):
-            what = ("subtitles by the author" if fallback.endswith(".author")
-                    else "automatic subtitles")
-            log(f"  Instead: {what} in '{key_code(fallback)}'.")
-            tracks.append(fallback)
+        for code in translations:
+            others = [f"{code}.{kind}" for kind in TRACK_KINDS
+                      if f"{code}.{kind}" not in tracks and subtitles_in(info, code, kind)]
+            if code not in translations_of(transcript) and others:
+                log(f"  {subtitles_hint(code, others)}")
     add_tracks(ydl, info, transcript, tracks, gaps)
+
+
+def subtitles_hint(code: str, tokens: list[str], where: str = "YouTube has") -> str:
+    """The subtitles of their own in a language, in place of a translation that
+    is not there, with the kind that shows them."""
+    named = ", ".join(f"{token} ({'by the author' if token.endswith('.author') else 'from speech'})"
+                      for token in tokens)
+    return (f"{where} subtitles of their own in '{code}': {named}; other lines than "
+            f"the translation. To show them, name the kind: plain:{tokens[0]}.")
 
 
 def add_tracks(ydl: yt_dlp.YoutubeDL, info: dict, transcript: dict, keys: list[str],
@@ -4683,7 +4689,7 @@ def command_versions(transcript: dict, spec: list) -> list[tuple[str, str | None
     language = transcript.get("language")
 
     def own(version: str, token: str) -> bool:
-        return split_code(version_source(transcript, version, token))[1] == "own"
+        return split_code(version_source(transcript, token))[1] == "own"
 
     def youtube(token: str) -> str | None:   # the original from scratch: None
         code, kind = split_code(token)
@@ -7105,15 +7111,15 @@ def missing_for_update(info: dict, args: argparse.Namespace) -> tuple[bool, list
         # (one's own versions are dropped, drop_own_versions(): YouTube's are
         # fetched for them; the original's language is left out once the
         # transcript is known)
-        return True, source_keys(args.transcript, info, None)
+        return True, source_keys(args.transcript, None)
     if TRANSCRIPT_KEY not in info:
         note = transcript_gap(info)
         if note and not note.get("again"):
             log(f"No transcript in the saved data ({note.get('reason') or 'none'}); not asked "
                 f"for again.")
             return False, []
-        return True, source_keys(args.transcript, info, None)
-    wanted = source_keys(args.transcript, info, saved.get("language"), own)
+        return True, source_keys(args.transcript, None)
+    wanted = source_keys(args.transcript, saved.get("language"), own)
     transcript = info[TRANSCRIPT_KEY]
     missing = transcript_gaps(info)
 
@@ -7127,15 +7133,7 @@ def missing_for_update(info: dict, args: argparse.Namespace) -> tuple[bool, list
             return False
         return True
 
-    targets = []
-    for key in wanted:
-        first, _, fallback = key.partition("|")
-        if wanted_now(first):
-            # the translation again; its fallback only if the data lack it too
-            targets.append(key if fallback and not available(transcript, fallback) else first)
-        elif fallback and not available(transcript, first) and wanted_now(fallback):
-            targets.append(fallback)
-    return False, targets
+    return False, [key for key in wanted if wanted_now(key)]
 
 
 def update_transcript(info: dict, args: argparse.Namespace, whole: bool,
@@ -7761,6 +7759,8 @@ def archive(source: str, args: argparse.Namespace, playlist: dict | None = None,
                                                         started))
     for note in resolve_versions(args.transcript, info.get(TRANSCRIPT_KEY))[1]:
         log(f"  Transcript: {note}.")
+    for hint in tracks_hints(args.transcript, info.get(TRANSCRIPT_KEY)):
+        log(f"  Note: {hint}")
     # --json add with nothing missing in the data: a page that is there stays
     # as it is (with --video, unless files are added: then it is made again)
     idle = updating and not args.refresh_json and not (whole or targets) and not record
@@ -9109,8 +9109,8 @@ def parse_args(argv=None) -> argparse.Namespace:
              "dual:CODE (timed, with the translation into that language beside it), "
              "dual:LEFT+RIGHT (any two versions side by side, e.g. dual:de+pl), each "
              "with :CODE for a language (plain:pl, timed:de: your own translation, else "
-             "YouTube's, else the author's subtitles, else the automatic ones of a dub; "
-             ".own, .translated, .author or .auto-generated after the code chooses one; "
+             "YouTube's; .own, .translated, .author (the author's subtitles) or "
+             ".auto-generated (the automatic ones of a dub) after the code chooses one; "
              ".fixed: the original with your own corrections) or "
              "without, for "
              "the original; srt (each version's subtitles also as an SRT file next to the page); "
