@@ -329,7 +329,9 @@ def test_corrections_of_the_transcript(capsys, tmp_path, saved):
         "plain,dual:pl,srt")
     html = page(tmp_path)
     # on the page: the corrected text everywhere the original is, with a note
-    assert "Hello and welcome!" in html and "English, auto-generated, with own corrections" in html
+    assert "Hello and welcome!" in html
+    assert re.findall(r'<h2>Transcript <span class="source">([^<]*)</span>', html) == [
+        "English, auto-generated, fixed", "English, auto-generated, fixed + Polish, auto-translated"]
     assert '<span class="text">Lines</span><span class="text">pl: lines</span>' in html
     assert row(html, "Transcript") == (   # (srt: its .fixed.srt; Polish written now)
         f"Original: English, auto-generated (fixed {TODAY.strftime(yt2html.DATE_FORMAT)}, srt, ×2); "
@@ -359,7 +361,7 @@ def test_corrections_replaced_and_checked(capsys, tmp_path, saved):
     code, out = run(capsys, "--json", "merge", str(own_srt(tmp_path, "de", kind="fixed")),
                     "-o", str(tmp_path))
     assert code == 1 and ("'de' is not the language of the transcript (English, auto-generated, "
-                          "with own corrections): corrections are in its language, '.en.fixed.srt'; "
+                          "fixed): corrections are in its language, '.en.fixed.srt'; "
                           "a translation of your own is '.de.own.srt'") in out
     code, out = run(capsys, "--json", "merge", str(fixed_srt(tmp_path, ("a", "b"), starts=STARTS[:2])),
                     "-o", str(tmp_path))

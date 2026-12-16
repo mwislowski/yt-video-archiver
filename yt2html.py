@@ -3211,7 +3211,7 @@ def source_transcript(transcript: dict, source: str | None) -> dict:
 
 
 def render_transcripts(transcript: dict, chapters: list[dict], video_id: str,
-                       spec: list[tuple[str, str | None]]) -> list[str]:
+                       spec: list[tuple[str, str | None]], info: dict | None = None) -> list[str]:
     """One transcript section per version, in the order of the spec as this
     video resolves it (resolve_versions()); a version the data lack is left
     out (the Transcript row says why).
@@ -3221,24 +3221,32 @@ def render_transcripts(transcript: dict, chapters: list[dict], video_id: str,
     section shows the original (with one's own corrections) gets it as a
     hidden section for that (the user, 09.12.2026: only as the carrier, and
     none when the page shows no transcript). A translation's columns give
-    the buttons beside Subtitles. When more than one plain or timed version
-    is shown, the timed ones get "with timestamps" in their grey note.
+    the buttons beside Subtitles.
+
+    Each section has its own title, the grey note beside its heading
+    (transcript_title(), the user, 16.12.2026): the words of the Transcript
+    row for its source, two sources of dual joined with " + " (as dual:de+pl
+    names them); timed adds "with timestamps" only beside plain of the same
+    source, the one card it must be told apart from.
     """
     versions = resolve_versions(spec, transcript)[0]
-    several = sum(version != "dual" for version, _ in versions) > 1
+    plain = {source for version, source in versions if version == "plain"}
     sections = []
     for version, source in versions:
         if version == "dual":
             left, right = (source_transcript(transcript, s) for s in source)
-            sections.append(render_dual_transcript(left, right, chapters, video_id))
+            title = " + ".join(transcript_title(transcript, s, info) for s in source)
+            sections.append(render_dual_transcript(left, right, chapters, video_id, title))
             continue
         timed = version == "timed"
-        suffix = "with timestamps" if timed and several else ""
+        title = transcript_title(transcript, source, info)
+        if timed and source in plain:
+            title += ", with timestamps"
         sections.append(render_transcript(source_transcript(transcript, source), chapters,
-                                          video_id, timed, note_suffix=suffix))
+                                          video_id, timed, title))
     if versions and None not in (s for entry in versions for s in entry_sources(entry)):
         sections.append(render_transcript(fixed_view(transcript), chapters, video_id, True,
-                                          hidden=True))
+                                          transcript_title(transcript, None, info), hidden=True))
     return sections
 
 
@@ -3246,9 +3254,7 @@ def track_transcript(track: dict) -> dict:
     """Subtitles of their own in another language as a transcript (plain:pl
     from the author's Polish subtitles): their lines and times."""
     return {"language": track.get("language"), "track": True, "cues": track.get("cues") or [],
-            "speech": track.get("kind") != "author",
-            "name": f'{track.get("name") or track.get("language")}, '
-                    + ("by the author" if track.get("kind") == "author" else "auto-generated")}
+            "speech": track.get("kind") != "author"}
 
 
 def translated_transcript(transcript: dict, translation: dict) -> dict:
@@ -3257,8 +3263,6 @@ def translated_transcript(transcript: dict, translation: dict) -> dict:
     cues = transcript.get("cues") or []
     return {"language": translation.get("language"), "translation": True,
             "own": bool(translation.get("own")),
-            "name": f'{translation.get("name") or translation.get("language")}, '
-                    + ("own translation" if translation.get("own") else "auto-translated"),
             "cues": [{"start": cue["start"], "text": text}
                      for cue, text in zip(cues, translated_texts(cues, translation))]}
 
@@ -3314,13 +3318,39 @@ def group_by_chapters(cues: list[dict], chapters: list[dict]) -> list[dict]:
     return [g for g in groups if g["cues"]]
 
 
-def transcript_note(transcript: dict) -> str:
-    note = transcript.get("name") or transcript.get("language") or ""
-    if transcript.get("kind") == "auto":
-        note = f"{note}, auto-generated" if note else "auto-generated"
-    if transcript.get("fixed"):
-        note = f"{note}, with own corrections"
-    return note
+def source_words(transcript: dict, source: str | None, info: dict | None = None) -> str:
+    """A source of the transcript in words, the same in the Transcript row
+    and in the titles of the sections (transcript_title(); the user,
+    16.12.2026): the language and the kind, "English, by the author",
+    "English, auto-generated, as on YouTube" (ORIGINAL_YOUTUBE),
+    "English, fixed" (ORIGINAL_FIXED, which the data lack), "Polish, by the
+    author" / "Polish, auto-generated" (subtitles of their own), "Polish,
+    auto-translated" / "Polish, own translation". A language the data do not
+    name by its code: language_name()."""
+    name = transcript.get("name") or transcript.get("language") or ""
+    kind = "auto-generated" if transcript.get("kind") == "auto" else "by the author"
+    if source is None:
+        return f"{name}, {kind}"
+    if source == ORIGINAL_YOUTUBE:
+        return f"{name}, {kind}, as on YouTube"
+    if source == ORIGINAL_FIXED:
+        return f"{name}, fixed"
+    code, its_kind = split_code(source)
+    if its_kind in TRACK_KINDS:
+        track = (transcript.get("tracks") or {}).get(source) or {}
+        words = "by the author" if its_kind == "author" else "auto-generated"
+        return f"{track.get('name') or language_name(info or {}, [], code)}, {words}"
+    entry = translation_entry(transcript, source) or {}
+    words = "own translation" if its_kind == "own" else "auto-translated"
+    return f"{entry.get('name') or language_name(info or {}, [], code)}, {words}"
+
+
+def transcript_title(transcript: dict, source: str | None, info: dict | None = None) -> str:
+    """The title of a source's section (the grey note beside Transcript):
+    its words (source_words()), the original with one's own corrections
+    ", fixed" (the Transcript row has it in brackets, with the date)."""
+    words = source_words(transcript, source, info)
+    return f"{words}, fixed" if source is None and has_fixes(transcript) else words
 
 
 def fixed_view(transcript: dict) -> dict:
@@ -3378,10 +3408,11 @@ def render_bilingual_transcript(transcript: dict, translation: dict,
                                   chapters, video_id)
 
 
-def render_dual_transcript(left: dict, right: dict, chapters: list[dict], video_id: str) -> str:
+def render_dual_transcript(left: dict, right: dict, chapters: list[dict], video_id: str,
+                           title: str = "") -> str:
     """Two versions of the same lines side by side, each a transcript of its
     own (source_transcript()): the left one's times, both columns described
-    in the heading and in data-columns (the user, 08-09.12.2026)."""
+    in the heading (`title`) and in data-columns (the user, 08-09.12.2026)."""
     rows = list(zip(left.get("cues") or [], right.get("cues") or []))
     beside = {id(cue): other for cue, other in rows}
     parts = []
@@ -3397,13 +3428,12 @@ def render_dual_transcript(left: dict, right: dict, chapters: list[dict], video_
                          f'<span class="text">{second}</span></div>')
     # Both columns in their order, beside the heading like plain and timed
     # (the user, 30.11.2026).
-    note = note_html(f"{transcript_note(left)} \u00b7 {transcript_note(right)}")
     return (f'<section class="transcript bilingual" data-columns="{esc(column_tokens([left, right]))}">'
-            f'<h2>Transcript{note}</h2>{"".join(parts)}</section>')
+            f'<h2>Transcript{note_html(title)}</h2>{"".join(parts)}</section>')
 
 
 def render_transcript(transcript: dict, chapters: list[dict], video_id: str,
-                      timestamps: bool, note_suffix: str = "", hidden: bool = False) -> str:
+                      timestamps: bool, title: str = "", hidden: bool = False) -> str:
     """Transcript, split under chapter headings when the video has chapters.
 
     Without timestamps each part is one continuous text (cues joined with
@@ -3431,9 +3461,6 @@ def render_transcript(transcript: dict, chapters: list[dict], video_id: str,
                 f'{speaker_html(c["text"], PLAIN_SPEAKER_MARK, at_start=i > 0)[0]}</span>'
                 for i, c in enumerate(group["cues"])) + "</p>")
 
-    note = transcript_note(transcript)
-    if note_suffix:
-        note = f"{note}, {note_suffix}" if note else note_suffix
     css = "transcript with-timestamps" if timestamps else "transcript"
     columns = f' data-columns="{esc(column_tokens([transcript]))}"'
     if transcript.get("translation"):
@@ -3449,7 +3476,7 @@ def render_transcript(transcript: dict, chapters: list[dict], video_id: str,
     else:
         css += " original"
         attributes = " hidden" if hidden else ""
-    return (f'<section class="{css}"{attributes}{columns}><h2>Transcript{note_html(note)}</h2>'
+    return (f'<section class="{css}"{attributes}{columns}><h2>Transcript{note_html(title)}</h2>'
             f'{"".join(parts)}</section>')
 
 
@@ -4867,28 +4894,9 @@ def about_transcript(info: dict, spec: list, folder: Path | None = None) -> str:
     if not transcript:
         gap = transcript_gap(info) or {}
         return f"none: {esc(short_gap({**gap, 'again': False}))}" if gap.get("reason") else "none"
-    kind = "auto-generated" if transcript.get("kind") == "auto" else "by the author"
     # (data saved before the check of original_uncertain() may say original)
     marks = ([] if transcript.get("original", True) and not original_uncertain(info)
              else ["uncertain"]) + (["set in the command"] if info.get(OLANG_KEY) else [])
-    name = transcript.get("name") or transcript.get("language") or ""
-    tracks = transcript.get("tracks") or {}
-
-    def described(source):   # a transcript in words
-        if source is None:
-            return f"{name}, {kind}"
-        if source == ORIGINAL_YOUTUBE:
-            return f"{name}, {kind}, as on YouTube"
-        if source == ORIGINAL_FIXED:
-            return f"{name}, fixed"
-        code, its_kind = split_code(source)
-        if its_kind in TRACK_KINDS:
-            track = tracks.get(source) or {}
-            words = "by the author" if its_kind == "author" else "auto-generated"
-            return f"{track.get('name') or language_name(info, [], code)}, {words}"
-        entry = translation_entry(transcript, source) or {}
-        words = "own translation" if its_kind == "own" else "auto-translated"
-        return f"{entry.get('name') or language_name(info, [], code)}, {words}"
 
     shown, _, absent = resolve_versions(spec, transcript)
     sections = {None: 0}   # source -> the sections showing it, in the order first shown
@@ -4911,12 +4919,13 @@ def about_transcript(info: dict, spec: list, folder: Path | None = None) -> str:
         extras.append(f"×{count}" if count else "not shown")
         label = ("Original" + (f" ({', '.join(marks)})" if marks else "") + ": "
                  if source is None else "")
-        parts.append(f"{label}{esc(described(source))} ({', '.join(extras)})")
+        parts.append(f"{label}{esc(source_words(transcript, source, info))} ({', '.join(extras)})")
     for right, left in unpaired(spec, transcript):
         if right not in sections:
             beside = ("the original" if source_starts(transcript, left)
-                      == source_starts(transcript, None) else described(left))
-            parts.append(f"{esc(described(right))}: not shown (lines differ from {esc(beside)})")
+                      == source_starts(transcript, None) else source_words(transcript, left, info))
+            parts.append(f"{esc(source_words(transcript, right, info))}: "
+                         f"not shown (lines differ from {esc(beside)})")
             sections[right] = 0
     missing = transcript_gaps(info)
     for _, source in absent:
@@ -4928,7 +4937,7 @@ def about_transcript(info: dict, spec: list, folder: Path | None = None) -> str:
         else:
             entry = why_missing(missing, source)
             why = short_gap(entry) if entry else "not in the saved data"
-        parts.append(f"{esc(described(source))}: not available ({esc(why)})")
+        parts.append(f"{esc(source_words(transcript, source, info))}: not available ({esc(why)})")
     return "; ".join(parts)
 
 
@@ -6564,7 +6573,7 @@ def render_page(info: dict, thumbnail: str | None, avatar_uris: dict[str, str],
     spec = [("plain", None)] if transcript_spec is None else transcript_spec
     if transcript and spec:  # "none" (an empty spec) also hides a stored one
         chapters = next((m.get("items") or [] for m in markers if m.get("id") == "chapters"), [])
-        sections = render_transcripts(transcript, chapters, video_id, spec)
+        sections = render_transcripts(transcript, chapters, video_id, spec, info)
         if sections and original_uncertain(info):   # once, under the first heading
             sections[0] = sections[0].replace("</h2>", "</h2>" + uncertain_note(info))
         body.extend(sections)
@@ -7634,7 +7643,7 @@ def check_own_cues(cues: list[dict], transcript: dict) -> None:
     the same moment (so the file was made from the same captions); raises
     ValueError otherwise."""
     saved = transcript.get("cues") or []
-    track = transcript_note(transcript)
+    track = transcript_title(transcript, None)
     if len(cues) != len(saved):
         raise ValueError(f"{plural(len(cues), 'line')} in the file, {len(saved)} in the "
                          f"transcript ({track}): not made from the transcript's captions")
@@ -7654,7 +7663,8 @@ def merge_fixed(path: Path, info: dict, data_path: Path, transcript: dict, langu
     page shows it, with a note."""
     if not same:
         raise ValueError(f"'{language}' is not the language of the transcript "
-                         f"({transcript_note(transcript)}): corrections are in its language, "
+                         f"({transcript_title(transcript, None)}): corrections are in its "
+                         f"language, "
                          f"'.{transcript.get('language')}.fixed.srt'; a translation of your own "
                          f"is '.{language}.own.srt'")
     cues = srt_cues(path)
@@ -7714,7 +7724,7 @@ def merge_own_translation(source: str, args: argparse.Namespace,
         return merge_fixed(path, info, data_path, transcript, language, same)
     if same:
         raise ValueError(f"'{language}' is the language of the transcript itself "
-                         f"({transcript_note(transcript)}); corrections to it go in "
+                         f"({transcript_title(transcript, None)}); corrections to it go in "
                          f"'{OWN_SRT.sub('', path.name)}.{transcript.get('language')}.fixed.srt'")
     earlier = own_of(transcript).get(language)
     cues = srt_cues(path)

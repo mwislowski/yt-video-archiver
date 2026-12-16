@@ -27,6 +27,13 @@ def row(html, name):
     return re.search(rf"<dt>{name}</dt><dd>(.*?)</dd>", html, re.S).group(1)
 
 
+def titles(html):
+    """The titles of the sections shown (the grey note beside Transcript),
+    not of the hidden original."""
+    return re.findall(r'<section class="transcript[^"]*"(?![^>]*\bhidden\b)[^>]*><h2>Transcript '
+                      r'<span class="source">([^<]*)</span>', html)
+
+
 # Resolving the versions for one video ------------------------------------------------------
 
 @pytest.mark.parametrize("spec, versions, notes", [
@@ -58,7 +65,8 @@ def test_a_translation_on_its_own(info):
     html = render(info, [("plain", None), ("timed", "pl")])
     assert sections(html) == [("transcript original", ' data-columns="original"'),
                               ("transcript with-timestamps", ' data-columns="pl"')]
-    assert "Polish, auto-translated, with timestamps" in html
+    # no plain:pl on the page: "with timestamps" would tell it apart from nothing
+    assert titles(html) == ["English, auto-generated", "Polish, auto-translated"]
     assert '<span class="text">pl: hello</span>' in html
     assert row(html, "Transcript") == ("Original: English, auto-generated (×1); "
                                        "Polish, auto-translated (×1)")
@@ -859,14 +867,15 @@ def with_own(info, language="pl", prefix="own"):
 
 def test_the_dual_heading_names_both_columns_beside_transcript(info):
     """Like plain and timed: the note beside "Transcript", here both columns
-    in their order, with a dot between (the user, 30.11.2026); no row of
+    in their order (the user, 30.11.2026), joined with " + " as dual:de+pl
+    names them (16.12.2026: the dot is the table of contents'); no row of
     column headings."""
     with_own(info)
     html = render(info, [("dual", "pl"), ("dual", "pl.translated")])
     assert ('<section class="transcript bilingual" data-columns="original pl+own"><h2>Transcript '
-            '<span class="source">English, auto-generated \u00b7 Polish, own translation</span></h2>'
+            '<span class="source">English, auto-generated + Polish, own translation</span></h2>'
             ) in html
-    assert ('<h2>Transcript <span class="source">English, auto-generated \u00b7 Polish, '
+    assert ('<h2>Transcript <span class="source">English, auto-generated + Polish, '
             'auto-translated</span></h2>') in html
     assert "bi-head" not in html
 
@@ -1496,6 +1505,40 @@ def with_pairs(info, fixes=False):
     return transcript
 
 
+def test_each_title_in_the_words_of_the_transcript_row(info):
+    """Each section's title is its source in the words of the Transcript row
+    (the user, 16.12.2026): the original's kind, "fixed" (the row has it in
+    brackets), "as on YouTube"; "with timestamps" only beside plain of the
+    same source; the two sides of dual joined with " + "."""
+    with_pairs(info, fixes=True)
+    info[yt2html.TRANSCRIPT_KEY]["kind"] = "author"
+    html = render(info, [("plain", None), ("timed", None), ("timed", "en.author"),
+                         ("plain", "fr.author"), ("timed", "fr.author"), ("timed", "de.author"),
+                         ("plain", "pl"), ("dual", "pl.own+pl.translated")])
+    assert titles(html) == [
+        "English, by the author, fixed", "English, by the author, fixed, with timestamps",
+        "English, by the author, as on YouTube", "French, by the author",
+        "French, by the author, with timestamps", "German, by the author", "Polish, own translation",
+        "Polish, own translation + Polish, auto-translated"]
+    assert row(html, "Transcript").startswith("Original: English, by the author (fixed 25.11.2026, ")
+
+
+def test_the_titles_of_translations_and_of_the_hidden_original(info):
+    # a translation the data do not name: the name of its language, as in the row
+    info[yt2html.TRANSLATIONS_KEY] = {"fr": "French"}
+    transcript = info[yt2html.TRANSCRIPT_KEY]
+    transcript["translations"]["fr"] = {"language": "fr", "cues": [
+        {"start": c["start"], "text": "fr: " + c["text"]} for c in transcript["cues"]]}
+    html = render(info, [("plain", "fr"), ("timed", "fr"), ("timed", "pl")])
+    assert titles(html) == ["French, auto-translated", "French, auto-translated, with timestamps",
+                            "Polish, auto-translated"]
+    assert row(html, "Transcript") == ("Original: English, auto-generated (not shown); "
+                                       "French, auto-translated (×2); Polish, auto-translated (×1)")
+    # the original under the video: its own title, out of sight
+    assert re.search(r'<section class="transcript with-timestamps original" hidden[^>]*><h2>'
+                     r'Transcript <span class="source">English, auto-generated</span></h2>', html)
+
+
 @pytest.mark.parametrize("value, expected", [
     ("dual:de+pl", [("dual", "de+pl")]),
     ("dual:DE.author+pl.own", [("dual", "de.author+pl.own")]),
@@ -1620,9 +1663,9 @@ def test_pairs_on_the_page(info):
     assert found == [("transcript bilingual", ' data-columns="de pl"'),
                      ("transcript bilingual", ' data-columns="youtube original"'),
                      ("transcript bilingual", ' data-columns="track pl+own"')]
-    assert ("German, auto-translated · Polish, auto-translated" in html
-            and "English, auto-generated · English, auto-generated, with own corrections" in html
-            and "French, by the author · Polish, own translation" in html)
+    assert titles(html) == ["German, auto-translated + Polish, auto-translated",
+                            "English, auto-generated, as on YouTube + English, auto-generated, fixed",
+                            "French, by the author + Polish, own translation"]
     assert row(html, "Transcript") == (
         "Original: English, auto-generated (fixed 25.11.2026, ×1); German, auto-translated (×1); "
         "Polish, auto-translated (×1); English, auto-generated, as on YouTube (×1); "
