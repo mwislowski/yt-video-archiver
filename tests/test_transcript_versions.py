@@ -1829,7 +1829,7 @@ def test_pairs_made_by_the_program_in_the_player(info, chromium, tmp_path):
     ("dual:it+pl.translated", "dual:it+pl.translated"),     # YouTube's: as written
     ("dual:pl.translated+en.fixed", "dual:pl.translated+en"),
     ("plain:en.fixed,timed:fr.author,dual:fr.author+fr", "plain,timed:fr.author"),
-    ("dual:en", "dual:en"),          # as written: the data decide it the same way from scratch
+    ("dual:en", "timed"),            # the page shows it as timed (17.12.2026: shown_spec())
     ("dual:en.fixed", "timed"),      # the original beside itself (dual needs a code)
 ])
 def test_the_command_keeps_what_youtube_gives(info, spec, command):
@@ -1838,5 +1838,32 @@ def test_the_command_keeps_what_youtube_gives(info, spec, command):
         yt2html.set_own(transcript, code, {"language": code, "cues": transcript["cues"],
                                            "own": {"file": f"x.{code}.own.srt", "date": "2026-12-01"}})
     with_own(info)
+    # every version above is there, so that what is tested is what YouTube gives
+    cues = transcript["cues"]
+    transcript["fixed"] = {"cues": [dict(c, text="fixed: " + c["text"]) for c in cues],
+                           "file": "x.en.fixed.srt", "date": "2026-12-01"}
+    transcript["translations"]["it"] = {"language": "it", "name": "Italian", "cues": cues}
+    transcript["tracks"] = {key: {"language": key[:2], "kind": key[3:], "cues": cues}
+                            for key in ("es.auto-generated", "fr.author")}
     assert yt2html.format_transcript_spec(yt2html.command_versions(
         transcript, yt2html.transcript_spec(spec))) == command
+
+
+@pytest.mark.parametrize("spec, command", [
+    # the user's rule of 17.12.2026: the Command row makes the page as it is
+    ("plain,timed,dual:es.translated,dual:pl.translated,srt,toc",
+     "plain,timed,dual:pl.translated,srt,toc"),             # es not there: dual:es is timed
+    ("plain,dual:de.author", "plain,timed"),                # lines that differ: the left
+    ("plain,dual:fr.author+es", "plain,timed:fr.author"),   # one side not there: the other
+    ("dual:es+fr.author,timed:it", "timed:fr.author"),      # the side as written; it not there
+    ("plain,timed:it.translated,dual:pl", "plain"),         # dual:pl: one's own
+    ("timed,dual:en,dual:de", "timed,dual:de"),             # the original twice: timed
+    ("timed:it,srt", None),                                 # nothing shown: no --transcript
+    ("dual:pl.own,srt,toc", None),                          # one's own alone, with srt too
+])
+def test_the_command_makes_the_page_as_it_is(info, spec, command):
+    with_pairs(info)
+    html = render(info, yt2html.transcript_spec(spec))
+    row = re.search(r'<code class="command">(.*?)</code>', html).group(1)
+    found = re.search(r"--transcript(?: (\S+))?", row)
+    assert (found and (found.group(1) or "plain")) == (command or None)

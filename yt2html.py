@@ -47,7 +47,7 @@ from yt_dlp.cookies import SUPPORTED_BROWSERS, SUPPORTED_KEYRINGS
 from yt_dlp.utils import ISO639Utils
 
 # The program version; pyproject.toml reads it from here (single source).
-__version__ = "0.16.0"
+__version__ = "0.16.1"
 
 # --------------------------------------------------------------------------
 # Configuration
@@ -4758,10 +4758,33 @@ def video_parameters(info: dict) -> str:
                     if item.strip() and item.strip() not in ("ovr", f"{DEFAULT_MAX_HEIGHT}p"))
 
 
+def shown_spec(transcript: dict, spec: list) -> list[tuple[str, str | None]]:
+    """The versions of `spec` as this page shows them (the user, 17.12.2026:
+    the Command row makes the page as it is, not as it was asked for): a
+    version not there is left out (a refused translation, captions not in
+    the data), a dual shown as timed (one side not there, lines that differ,
+    the same source twice) is that timed, its side as written; the rest and
+    the parameters that are no version (srt, toc) stay as written."""
+    shown = []
+    for version, token in spec:
+        if version not in TRANSCRIPT_SWITCHES:
+            resolved = resolve_versions([(version, token)], transcript)[0]
+            if not resolved:
+                continue
+            kind, source = resolved[0]
+            if kind != version:   # a dual shown as timed: the side shown
+                sides = token.split("+") if "+" in token else [None, token]
+                token = next(side for side in sides
+                             if column_source(transcript, side, True) == source)
+                version = kind
+        shown.append((version, token))
+    return shown
+
+
 def command_versions(transcript: dict, spec: list) -> list[tuple[str, str | None]]:
     """The --transcript versions of the Command row: what makes from YouTube
     alone a copy equivalent to this page (the user's decisions of 13.12.2026,
-    variant (b)). A side YouTube cannot give, one's own translation (by name,
+    variant (b)), from the versions it shows (shown_spec()). A side YouTube cannot give, one's own translation (by name,
     or as the data take a side without a kind), is left out: a pair keeps its
     other side as timed, a version or a pair of one's own alone goes. One's
     own corrections are YouTube's text from scratch: .fixed and the
@@ -4783,7 +4806,7 @@ def command_versions(transcript: dict, spec: list) -> list[tuple[str, str | None
         return token
 
     versions = []
-    for version, token in spec:
+    for version, token in shown_spec(transcript, spec):
         if not token:
             entry = (version, token)
         else:
@@ -4803,7 +4826,9 @@ def command_versions(transcript: dict, spec: list) -> list[tuple[str, str | None
                 entry = ("timed", None) if kept[0] is None else ("dual", kept[0])
         if entry not in versions:
             versions.append(entry)
-    return versions
+    # srt or toc alone would mean the original (transcript_spec()): with no
+    # version the page shows, none
+    return versions if any(v not in TRANSCRIPT_SWITCHES for v, _ in versions) else []
 
 
 def about_command(info: dict, spec: list, theme: str, show_snapshot: bool,

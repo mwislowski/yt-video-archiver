@@ -4,6 +4,16 @@ All notable changes to this project. Versions before 1.0: the third number for f
 
 ## [Unreleased]
 
+## [0.16.1] - 2026-12-17
+
+### Changed
+
+- **The *Command* row of *About this copy* makes the page as it is, not as it was asked for:** a transcript version the page does not show is left out (a translation YouTube refused, captions not in the data; the *Transcript* row still says why), and a `dual` the page shows as `timed` (one side not there, lines that differ, the same source on both sides) is written as that `timed`. A refused translation is no longer asked again by the *Command*; `--json show` still gives the command that asks for it.
+
+### Fixed
+
+- **The *Command* row no longer says `--transcript srt` (or `toc`) when no version of the page is left in it:** alone, the parameter would mean the original. Now `--transcript` is left out, as without them.
+
 ## [0.16.0] - 2026-12-16
 
 ### Added
@@ -605,7 +615,8 @@ First release.
 - Themes with `--theme`: `auto` (follows the device), `dark`, `light`.
 - `--save-json` and `--from-json` to keep the data and rebuild pages without downloading.
 
-[Unreleased]: https://github.com/mwislowski/yt-video-archiver/compare/v0.16.0...HEAD
+[Unreleased]: https://github.com/mwislowski/yt-video-archiver/compare/v0.16.1...HEAD
+[0.16.1]: https://github.com/mwislowski/yt-video-archiver/compare/v0.16.0...v0.16.1
 [0.16.0]: https://github.com/mwislowski/yt-video-archiver/compare/v0.15.10...v0.16.0
 [0.15.10]: https://github.com/mwislowski/yt-video-archiver/compare/v0.15.9...v0.15.10
 [0.15.9]: https://github.com/mwislowski/yt-video-archiver/compare/v0.15.8...v0.15.9
