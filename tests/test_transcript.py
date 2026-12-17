@@ -523,7 +523,8 @@ class TestOriginalUncertain:
         # known: no note, the row as before
         info[yt2html.ORIGINAL_AUDIO_KEY] = "en"
         html = yt2html.render_page(info, None, {}, dt.date(2026, 11, 5), transcript_spec=spec)
-        assert "uncertain" not in html and "<dd>Original: English, auto-generated (×3)" in html
+        assert "uncertain" not in html.split("</head>")[1]   # (the head's options say false)
+        assert "<dd>Original: English, auto-generated (×3)" in html
 
     def test_no_transcript_section_no_note(self, info):
         # without a transcript section no note; a bilingual version YouTube could not

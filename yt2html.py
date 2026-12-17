@@ -47,7 +47,7 @@ from yt_dlp.cookies import SUPPORTED_BROWSERS, SUPPORTED_KEYRINGS
 from yt_dlp.utils import ISO639Utils
 
 # The program version; pyproject.toml reads it from here (single source).
-__version__ = "0.16.1"
+__version__ = "0.16.2"
 
 # --------------------------------------------------------------------------
 # Configuration
@@ -3566,7 +3566,7 @@ def comment_status(info: dict) -> str:
 # page with this version has every tag whose value is known; an absent tag
 # means the value is unknown (refreshed, unavailable: it did not happen).
 # Pages without it were made by older versions: make them again.
-METADATA_VERSION = "2"
+METADATA_VERSION = "3"   # 3: yt2html:options (0.16.2)
 
 
 def run_moment(update: dict) -> str:
@@ -3575,7 +3575,8 @@ def run_moment(update: dict) -> str:
 
 
 def page_metadata(info: dict, archived: dt.date, cover: str | None = None,
-                  data: str | None = None, not_saved: dict | None = None) -> dict[str, str]:
+                  data: str | None = None, not_saved: dict | None = None,
+                  options: dict | None = None) -> dict[str, str]:
     """Data for the index, kept invisibly in the page's <head> as
     <meta name="yt2html:..."> (read back by read_page_metadata()). Only the
     values that are known: an empty one is left out, never written empty.
@@ -3611,6 +3612,8 @@ def page_metadata(info: dict, archived: dt.date, cover: str | None = None,
         # the images the page lacks (image_gaps()), {} for none
         PAGE_NOTES_TAG: None if not_saved is None else json.dumps(not_saved,
                                                                    ensure_ascii=False),
+        # what shaped the page (page_options())
+        OPTIONS_TAG: None if options is None else json.dumps(options, ensure_ascii=False),
         "yt2html:cover": cover,   # last: by far the longest
     }
     return {name: value for name, value in tags.items() if value}
@@ -3618,6 +3621,87 @@ def page_metadata(info: dict, archived: dt.date, cover: str | None = None,
 
 META_RE = re.compile(r'<meta name="(yt2html:[a-z-]+)" content="([^"]*)">')
 PAGE_NOTES_TAG = "yt2html:not-saved"   # the images a page lacks, as NOT_SAVED_KEY's notes
+OPTIONS_TAG = "yt2html:options"   # what shaped the page: page_options()
+OPTIONS_SCHEMA = 1
+PAGE_PARAMETERS = ("comments", "snap", "cards", "avatars", "theme")   # of --page, in this order
+
+
+def format_page_spec(spec: dict | None) -> str:
+    """The --page parameters given (page_spec()) as they shape a page, in
+    PAGE_PARAMETERS' order: without ovr and load (how, not what)."""
+    given = (spec or {}).get("given") or set()
+    parts = []
+    for name in PAGE_PARAMETERS:
+        if name in given:
+            value = spec[name]
+            parts.append(f"{name}:{('yes' if value else 'no') if isinstance(value, bool) else value}")
+    return ",".join(parts)
+
+
+def section_text(transcript: dict, entry: tuple) -> str:
+    """A section of the page in the words of --transcript, each source with
+    its kind (a translation .translated, YouTube's text of the original its
+    own kind): the same in any data. The original: no code, in dual its
+    language on the right."""
+    version, source = entry
+    language = transcript.get("language") or "und"
+
+    def token(source):
+        if source is None or source == ORIGINAL_FIXED:
+            return None
+        if source == ORIGINAL_YOUTUBE:
+            return f"{language}.{original_kind(transcript)}"
+        return source if split_code(source)[1] else f"{source}.translated"
+
+    if version != "dual":
+        return version_text(version, token(source))
+    left, right = (token(side) for side in source)
+    return f"dual:{right or language}" if left is None else f"dual:{left}+{right or language}"
+
+
+def page_options(info: dict, spec: list | None, page: str = "") -> dict:
+    """What shaped the page, kept in it (OPTIONS_TAG; the user, 17.12.2026:
+    complete, unambiguous, ready for uses to come; read back by
+    read_page_options()). Its rules: a snapshot of the moment the page was
+    made, never changed afterwards; every key always there, "" for nothing
+    (false for no); values in the words of the options, ready to be given
+    again; a new key raises "schema", a key never changes its meaning.
+    - transcript: --transcript as given (srt and toc too; not ovr), "" without it
+    - sections: the transcript sections the page shows, in order (section_text())
+    - page: --page as given (format_page_spec()), "" for the defaults
+    - original: olang (--olang the data keep, "" none), uncertain (the
+      Transcript row's "Original (uncertain)"), transcript (the saved
+      original's language.kind, "" none), fixed (the date of one's own
+      corrections, "" none)
+    The language of the original is yt2html:language."""
+    spec = spec or []
+    transcript = info.get(TRANSCRIPT_KEY) or {}
+    sections = resolve_versions(spec, transcript)[0] if transcript.get("cues") else []
+    language, kind = transcript.get("language"), original_kind(transcript)
+    return {
+        "schema": OPTIONS_SCHEMA,
+        "transcript": format_transcript_spec(spec),
+        "sections": ",".join(section_text(transcript, entry) for entry in sections),
+        "page": page,
+        "original": {
+            "olang": info.get(OLANG_KEY) or "",
+            "uncertain": bool(transcript and not transcript.get("original", True)
+                              or original_uncertain(info)),
+            "transcript": f"{language}.{kind}" if language and transcript.get("cues") else "",
+            "fixed": ((transcript.get("fixed") or {}).get("date") or "") if has_fixes(transcript)
+                     else "",
+        },
+    }
+
+
+def read_page_options(path: Path | None) -> dict | None:
+    """The page's OPTIONS_TAG (page_options()), None for a page without it
+    (made before 0.16.2) or none."""
+    try:
+        options = json.loads(read_page_metadata(path).get(OPTIONS_TAG) or "null") if path else None
+    except ValueError:
+        return None
+    return options if isinstance(options, dict) else None
 # The images of a page that can be missing, in this order (image_gaps()), and
 # how each note's reason names them.
 IMAGE_PARTS = ("thumbnail", "cover", "channel avatar", "channel avatar full size", "avatars",
@@ -6269,28 +6353,48 @@ def show_transcript(info: dict) -> list[str]:
     return lines
 
 
-def show_hints(info: dict, folder: Path = Path(DEFAULT_OUTPUT_DIR)) -> list[str]:
+def kept_page(options: dict | None, version: str | None = None, load: bool = False) -> str:
+    """The --page and --transcript that make the page again as it is, from
+    its options (read_page_options(); the user, 17.12.2026: a command that
+    asks again must not take the page's sections away), with `version` added
+    to its versions and, with `load`, "load" first in --page. For a page
+    without options (or none): as before, `version` beside the original, or
+    the transcript with load."""
+    if options is None:
+        return (" --page load --transcript" if load else
+                f" --transcript plain,{version}" if version else "")
+    versions = [item for item in (options.get("transcript") or "").split(",") if item]
+    if version and version not in versions:
+        versions = (versions or ["plain"]) + [version]
+    page = (["load"] if load else []) + ([options["page"]] if options.get("page") else [])
+    return ((f" --page {','.join(page)}" if page else "")
+            + (f" --transcript {','.join(versions)}" if versions else ""))
+
+def show_hints(info: dict, folder: Path = Path(DEFAULT_OUTPUT_DIR),
+               page: Path | None = None) -> list[str]:
     """The commands that ask again for what is noted with `again`, for data
     in `folder` (review D1: with its -o, and an id starting with "-" as an
-    address). A translation into a language of one's own translation is
-    named `.translated`: without a kind the version takes one's own
+    address), keeping the `page` next to them as it is (kept_page()). A
+    translation into a language of one's own translation is named
+    `.translated`: without a kind the version takes one's own
     (source_keys())."""
     hints = []
     video = command_source(info.get("id") or "") + folder_option(folder)
     own = own_of(info.get(TRANSCRIPT_KEY) or {})
+    options = read_page_options(page)
     for key, entry in sorted((info.get(NOT_SAVED_KEY) or {}).items()):
         kind, _, source = key.partition(" ")
         if entry.get("again") and source and kind == "transcript":
             version = (f"plain:{source}" if "." in source else
                        f"dual:{source}.translated" if source in own else f"dual:{source}")
-            hints.append(f"to try again: yt2html {video} --json add --transcript "
-                         f"plain,{version}")
+            hints.append(f"to try again: yt2html {video} --json add{kept_page(options, version)}")
         elif entry.get("again") and kind == "audio":
-            hints.append(f"to try again: yt2html {video} --json add --video audio:{source}")
+            hints.append(f"to try again: yt2html {video} --json add --video audio:{source}"
+                         + kept_page(options))
         elif entry.get("again") and key == VIDEO_GAP:
             parameters = video_parameters(info)
             hints.append(f"to try again: yt2html {video} --json add --video"
-                         + (f" {parameters}" if parameters else ""))
+                         + (f" {parameters}" if parameters else "") + kept_page(options))
     return hints
 
 
@@ -6351,11 +6455,12 @@ def show_block(info: dict, data_path: Path, level: str = "standard") -> tuple[li
         return [f"{head}  {show_brief(rows, found)}"], found
     if level != "full":
         rows = [row for row in rows if row[1] != NOT_ASKED]
-    hints = show_hints(info, data_path.parent)
-    if not found["page"] or found["behind"]:
+    hints = show_hints(info, data_path.parent, pages[0] if pages else None)
+    if not found["page"] or found["behind"]:   # a page there: again as it is
+        options = read_page_options(pages[0]) if pages else None
         hints.append(f'to make the page{" from these data" if found["page"] else ""}: '
-                     f'yt2html "{data_path.name}"{folder_option(data_path.parent)} '
-                     f'--page load --transcript')
+                     f'yt2html "{data_path.name}"{folder_option(data_path.parent)}'
+                     + kept_page(options, load=True))
     transcript = show_transcript(info)
     # show:full: what --video could take, as YouTube offered it then (the
     # user, 16.12.2026; --video-formats asks YouTube now)
@@ -6544,7 +6649,7 @@ def render_page(info: dict, thumbnail: str | None, avatar_uris: dict[str, str],
                 video_files: list[str] | None = None, video_size: int | None = None,
                 audio_files: dict | None = None, cover: str | None = None,
                 data: str | None = None, image_notes: dict | None = None,
-                srt_folder: Path | None = None) -> str:
+                srt_folder: Path | None = None, page_options_text: str = "") -> str:
     """The whole HTML page. Images come as data URIs: `thumbnail`,
     `avatar_uris`, `extra_images` ({image url: data URI}) and `cover` (only
     in the metadata, for the index). `no_avatars`,
@@ -6721,7 +6826,8 @@ def render_page(info: dict, thumbnail: str | None, avatar_uris: dict[str, str],
           for name, value in page_metadata(
               info, archived, cover, data,
               image_gaps(info, thumbnail, cover, avatar_uris, extra_images or {}, no_avatars,
-                         image_notes)).items()),
+                         image_notes),
+              page_options(info, transcript_spec, page_options_text)).items()),
         f"<title>{esc(title)}</title>",
         f'<meta name="color-scheme" content="{COLOR_SCHEMES.get(theme, "dark")}">',
         # The body is already rendered here, so every avatar class is known.
@@ -8059,7 +8165,8 @@ def archive(source: str, args: argparse.Namespace, playlist: dict | None = None,
                            no_avatars=args.no_avatars, from_json=bool(data_path),
                            video_files=video_files, video_size=video_size,
                            audio_files=audio_files, data=mark,
-                           image_notes=page_image_notes(found), srt_folder=output_dir)
+                           image_notes=page_image_notes(found), srt_folder=output_dir,
+                           page_options_text=format_page_spec(args.page))
         return page
 
     def save(verb: str) -> None:

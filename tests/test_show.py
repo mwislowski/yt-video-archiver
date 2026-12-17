@@ -303,6 +303,52 @@ def test_the_hint_asks_for_youtube_s_translation_beside_an_own_one(capsys, tmp_p
     assert "transcript fr" not in (after.get(yt2html.NOT_SAVED_KEY) or {})
 
 
+def test_the_hints_keep_the_page_as_it_is(capsys, tmp_path, saved, youtube):
+    """A page with its options (yt2html:options): the commands that ask again
+    make it again with its --transcript and --page, so it keeps its sections
+    (the user, 17.12.2026); the refused version is added once."""
+    code, _ = run(capsys, ID, "-o", str(tmp_path), "--page", "load,cards:no",
+                  "--transcript", "plain,dual:pl,toc")
+    assert code == 0
+    data = json.loads(saved.read_text(encoding="utf-8"))
+    data[yt2html.NOT_SAVED_KEY] = {
+        "transcript fr": {"reason": "YouTube refused (HTTP 429)", "date": "2026-12-17",
+                          "again": True},
+        "audio de": {"reason": "YouTube refused (HTTP 429)", "date": "2026-12-17", "again": True}}
+    saved.write_text(json.dumps(data), encoding="utf-8")
+    code, out = run(capsys, ID, "-o", str(tmp_path), "--json", "show")
+    folder = f'-o "{tmp_path}"'
+    assert (f"(to try again: yt2html {ID} {folder} --json add --video audio:de "
+            f"--page cards:no --transcript plain,dual:pl,toc)") in out
+    hint = (f"yt2html {ID} {folder} --json add --page cards:no "
+            f"--transcript plain,dual:pl,toc,dual:fr")
+    assert f"(to try again: {hint})" in out
+    # the data changed since: the page again from them, as it is
+    assert (f'(to make the page from these data: yt2html "{saved.name}" {folder} '
+            f"--page load,cards:no --transcript plain,dual:pl,toc)") in out
+    # asked again: the page keeps its sections and gets the new one
+    code, _ = run(capsys, *shlex.split(hint)[1:])
+    assert code == 0
+    page = next(tmp_path.glob("*.html"))
+    assert yt2html.read_page_options(page)["sections"] == "plain,dual:pl.translated,dual:fr.translated"
+    # a version the page asked for already: not twice
+    data = json.loads(saved.read_text(encoding="utf-8"))
+    data[yt2html.NOT_SAVED_KEY] = {"transcript pl": {"reason": "YouTube refused (HTTP 429)",
+                                                     "date": "2026-12-17", "again": True}}
+    saved.write_text(json.dumps(data), encoding="utf-8")
+    code, out = run(capsys, ID, "-o", str(tmp_path), "--json", "show")
+    assert (f"(to try again: yt2html {ID} {folder} --json add --page cards:no "
+            f"--transcript plain,dual:pl,toc,dual:fr)") in out
+
+
+def test_the_hints_for_a_page_without_a_transcript(tmp_path, info):
+    options = {"schema": 1, "transcript": "", "sections": "", "page": "", "original": {}}
+    assert yt2html.kept_page(options, "dual:fr") == " --transcript plain,dual:fr"
+    assert yt2html.kept_page(options) == ""
+    assert yt2html.kept_page(options, load=True) == " --page load"
+    assert yt2html.kept_page(None, load=True) == " --page load --transcript"   # as before
+
+
 def test_a_page_not_made_from_its_data(capsys, tmp_path, saved):
     (tmp_path / f"Title [{ID}].html").write_text(
         '<meta name="yt2html:data" content="000000000000"><title>x</title>', encoding="utf-8")

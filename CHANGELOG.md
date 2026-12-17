@@ -4,6 +4,16 @@ All notable changes to this project. Versions before 1.0: the third number for f
 
 ## [Unreleased]
 
+## [0.16.2] - 2026-12-17
+
+### Added
+
+- **Each page keeps what shaped it:** an invisible `yt2html:options` tag in its head with `--transcript` and `--page` as given, the transcript sections the page shows (each source with its kind), and the original (`--olang`, uncertain, its transcript, your corrections' date). It is a snapshot of the moment the page was made, in the words of the options. The metadata version is now 3.
+
+### Changed
+
+- **The hints of `--json show` keep the page as it is:** the command that asks again for a refused translation or audio track, and the one that makes the page from changed data, give the page's own `--transcript` and `--page` (the refused version added), so the page keeps its sections. Before, `--json add --transcript plain,dual:de.translated` made a page of just those two. Pages made before 0.16.2 get the hints as before.
+
 ## [0.16.1] - 2026-12-17
 
 ### Changed
@@ -615,7 +625,8 @@ First release.
 - Themes with `--theme`: `auto` (follows the device), `dark`, `light`.
 - `--save-json` and `--from-json` to keep the data and rebuild pages without downloading.
 
-[Unreleased]: https://github.com/mwislowski/yt-video-archiver/compare/v0.16.1...HEAD
+[Unreleased]: https://github.com/mwislowski/yt-video-archiver/compare/v0.16.2...HEAD
+[0.16.2]: https://github.com/mwislowski/yt-video-archiver/compare/v0.16.1...v0.16.2
 [0.16.1]: https://github.com/mwislowski/yt-video-archiver/compare/v0.16.0...v0.16.1
 [0.16.0]: https://github.com/mwislowski/yt-video-archiver/compare/v0.15.10...v0.16.0
 [0.15.10]: https://github.com/mwislowski/yt-video-archiver/compare/v0.15.9...v0.15.10

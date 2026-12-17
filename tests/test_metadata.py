@@ -68,7 +68,7 @@ def test_the_metadata_for_the_index(info):
         {"date": "2026-12-03", "time": "14:05", "unavailable": True}]
     meta = yt2html.page_metadata(info, dt.date(2026, 11, 6), "data:image/jpeg;base64,Q09W")
     assert meta == {
-        "yt2html:metadata": "2",
+        "yt2html:metadata": "3",
         "yt2html:video-id": "TESTVIDEO01",
         "yt2html:title": info["title"],
         "yt2html:archived": "2026-11-06T14:05",
@@ -89,6 +89,67 @@ def test_the_metadata_for_the_index(info):
     assert meta["yt2html:data"] == "3f9a1c0e7b2d" and list(meta)[-1] == "yt2html:cover"
     # the first 12 hex digits of the SHA-256 of the data file's bytes
     assert yt2html.data_mark(b"{}") == "44136fa355b3"
+
+
+def test_the_page_keeps_its_options(info, tmp_path):
+    """yt2html:options (the user, 17.12.2026): what shaped the page, complete
+    and unambiguous, every key always there, in the words of the options."""
+    from test_transcript_versions import with_pairs
+    with_pairs(info, fixes=True)
+    info[yt2html.OLANG_KEY] = "en"
+    spec = yt2html.transcript_spec(
+        "plain,timed:en.auto-generated,dual:pl,dual:pl.translated,dual:pl.own+pl.translated,"
+        "timed:fr.author,dual:fr.author+en,dual:it.translated,srt,toc")
+    page = tmp_path / "page.html"
+    page.write_text(yt2html.render_page(info, None, {}, dt.date(2026, 12, 17),
+                                        transcript_spec=spec,
+                                        page_options_text="comments:all,cards:no"),
+                    encoding="utf-8")
+    assert yt2html.read_page_options(page) == {
+        "schema": 1,
+        "transcript": "plain,timed:en.auto-generated,dual:pl,dual:pl.translated,"
+                      "dual:pl.own+pl.translated,timed:fr.author,dual:fr.author+en,"
+                      "dual:it.translated,srt,toc",                    # as given, it refused too
+        # as shown, each source with its kind: the same in any data
+        "sections": "plain,timed:en.auto-generated,dual:pl.own,dual:pl.translated,"
+                    "dual:pl.own+pl.translated,timed:fr.author,dual:fr.author+en,"
+                    "timed",                                # dual:it.translated: not there
+        "page": "comments:all,cards:no",
+        "original": {"olang": "en", "uncertain": False, "transcript": "en.auto-generated",
+                     "fixed": "2026-11-25"},
+    }
+    # nothing given: every key there, empty
+    info.pop(yt2html.OLANG_KEY)
+    page.write_text(yt2html.render_page(info, None, {}, dt.date(2026, 12, 17)), encoding="utf-8")
+    assert yt2html.read_page_options(page) == {
+        "schema": 1, "transcript": "", "sections": "", "page": "",
+        "original": {"olang": "", "uncertain": False, "transcript": "en.auto-generated",
+                     "fixed": "2026-11-25"}}
+    # a page made before 0.16.2 (or none): no options
+    page.write_text('<meta name="yt2html:data" content="0"><title>x</title>', encoding="utf-8")
+    assert yt2html.read_page_options(page) is None and yt2html.read_page_options(None) is None
+    page.write_text('<meta name="yt2html:options" content="{x"><title>x</title>', encoding="utf-8")
+    assert yt2html.read_page_options(page) is None
+
+
+def test_the_options_of_an_uncertain_original_without_a_transcript(info):
+    info.pop(yt2html.TRANSCRIPT_KEY)
+    info["automatic_captions"] = {"en-orig": [{"ext": "json3"}], "de-orig": [{"ext": "json3"}]}
+    options = yt2html.page_options(info, [("plain", None)])
+    assert options["original"] == {"olang": "", "uncertain": True, "transcript": "",
+                                   "fixed": ""}
+    assert options["transcript"] == "plain" and options["sections"] == ""
+
+
+@pytest.mark.parametrize("value, text", [
+    ("", ""), ("ovr", ""), ("load", ""),
+    ("theme:dark,load,cards:no,comments:50", "comments:50,cards:no,theme:dark"),
+    ("COMMENTS:ALL,snap:no,avatars:yes", "comments:all,snap:no,avatars:yes"),
+    ("comments:no", "comments:no"), ("comments:0", "comments:0"),
+])
+def test_the_page_parameters_given(value, text):
+    assert yt2html.format_page_spec(yt2html.page_spec(value)) == text
+    assert yt2html.format_page_spec(None) == ""
 
 
 def test_unknown_values_are_left_out_never_written_empty(info):
