@@ -4,6 +4,12 @@ All notable changes to this project. Versions before 1.0: the third number for f
 
 ## [Unreleased]
 
+## [0.16.3] - 2026-12-18
+
+### Changed
+
+- **The *Comments* tile shows YouTube's exact count** (`2 163`, before `2K`): the program reads it from the header of the comment section, with one request of its own in yt-dlp's session, at every download and `--json refresh`, also with `--page comments:no`, so it is of the same moment as the views and likes. When it cannot be read (comments turned off, a refused request), the short form of the video page stays, as before. The *Comments* row of *About this copy* and the index use the same number.
+
 ## [0.16.2] - 2026-12-17
 
 ### Added
@@ -625,7 +631,8 @@ First release.
 - Themes with `--theme`: `auto` (follows the device), `dark`, `light`.
 - `--save-json` and `--from-json` to keep the data and rebuild pages without downloading.
 
-[Unreleased]: https://github.com/mwislowski/yt-video-archiver/compare/v0.16.2...HEAD
+[Unreleased]: https://github.com/mwislowski/yt-video-archiver/compare/v0.16.3...HEAD
+[0.16.3]: https://github.com/mwislowski/yt-video-archiver/compare/v0.16.2...v0.16.3
 [0.16.2]: https://github.com/mwislowski/yt-video-archiver/compare/v0.16.1...v0.16.2
 [0.16.1]: https://github.com/mwislowski/yt-video-archiver/compare/v0.16.0...v0.16.1
 [0.16.0]: https://github.com/mwislowski/yt-video-archiver/compare/v0.15.10...v0.16.0

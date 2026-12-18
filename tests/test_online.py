@@ -118,6 +118,9 @@ def test_info_cards(tmp_path):
     assert 'id="info-cards"' in html
     # the channel avatar comes from the row under the video, not from comments
     assert info[yt2html.CHANNEL_AVATAR_KEY].startswith("https://yt3.")
+    # YouTube's exact comment count, from the comment section's header (0.16.3;
+    # ~774 on 15.12.2026), though only 5 comments were downloaded
+    assert info[yt2html.YT_COUNT_KEY].isdigit() and int(info[yt2html.YT_COUNT_KEY]) > 700
 
 
 def test_info_card_links_are_resolved(tmp_path):

@@ -47,7 +47,7 @@ from yt_dlp.cookies import SUPPORTED_BROWSERS, SUPPORTED_KEYRINGS
 from yt_dlp.utils import ISO639Utils
 
 # The program version; pyproject.toml reads it from here (single source).
-__version__ = "0.16.2"
+__version__ = "0.16.3"
 
 # --------------------------------------------------------------------------
 # Configuration
@@ -494,7 +494,10 @@ def add_watch_page_data(ydl: yt_dlp.YoutubeDL, info: dict, cards: bool = True) -
     info[MARKERS_KEY] = parse_marker_lists(data, info.get("description") or "",
                                            info.get("duration"))
     info[EXTRAS_KEY] = parse_description_extras(data)
-    info[YT_COUNT_KEY] = parse_comment_count(data)
+    # the exact number when the comment section gives it, else the panel's
+    # short form ("2K"): from the same moment as the views and likes
+    info[YT_COUNT_KEY] = comment_header_count(ydl, info.get("id"), webpage, data) \
+        or parse_comment_count(data)
     info[COMMENTS_MESSAGE_KEY] = parse_comments_message(data)
     info[LICENSE_KEY] = parse_license(data)
     info[CHANNEL_AVATAR_KEY] = parse_channel_avatar(data)
@@ -652,6 +655,75 @@ def license_of(info: dict) -> dict | None:
     return {"title": "License", "runs": [{"text": text, "url": None}]} if text else None
 
 
+def comment_section_token(data: dict) -> str | None:
+    """The continuation token of the watch page's comment section (the
+    itemSectionRenderer "comment-item-section"), with which YouTube sends
+    its first part, the header with the count; None without the section."""
+    results = (((data.get("contents") or {}).get("twoColumnWatchNextResults") or {})
+               .get("results") or {}).get("results") or {}
+
+    def token(node):
+        if isinstance(node, dict):
+            command = node.get("continuationCommand")
+            if isinstance(command, dict) and command.get("token"):
+                return command["token"]
+            node = list(node.values())
+        if isinstance(node, list):
+            return next((found for found in map(token, node) if found), None)
+        return None
+
+    return next((token(item["itemSectionRenderer"]) for item in results.get("contents") or []
+                 if (item.get("itemSectionRenderer") or {}).get("sectionIdentifier")
+                 == "comment-item-section"), None)
+
+
+def header_count(response: dict) -> str | None:
+    """The comment count of the comment section's header in YouTube's
+    answer ("1,522,077 Comments"; commentsHeaderRenderer, as yt-dlp reads
+    it): its digits ("1522077"), "0" for "No comments"; None without a
+    header or for a short form ("1.5K", never seen there)."""
+    items = [item for endpoint in response.get("onResponseReceivedEndpoints") or []
+             if isinstance(endpoint, dict)
+             for action in endpoint.values() if isinstance(action, dict)
+             for item in action.get("continuationItems") or [] if isinstance(item, dict)]
+    header = next((item["commentsHeaderRenderer"] for item in items
+                   if isinstance(item.get("commentsHeaderRenderer"), dict)), None)
+    if header is None:
+        return None
+    text = (text_of(header.get("countText")) or text_of(header.get("commentsCount"))).strip()
+    if text.lower().startswith("no "):
+        return "0"
+    if re.search(r"\d\s*[KMB]\b", text, re.IGNORECASE):   # a short form
+        return None
+    number = re.match(r"\d[\d,.\s\u00a0\u202f]*", text)
+    return re.sub(r"\D", "", number.group()) if number else None
+
+def comment_header_count(ydl: yt_dlp.YoutubeDL, video_id: str | None, webpage: str,
+                         data: dict) -> str | None:
+    """YouTube's exact comment count, as the comment section's header gives
+    it (the user, 18.12.2026: the panel of the watch page has only "2K"; the
+    header has "1,522,077 Comments" even in millions, with the replies, and
+    comes whatever --page comments says). One request, the first of the
+    comment section (`next` with comment_section_token()), in yt-dlp's
+    session with its headers (extract_ytcfg(), generate_api_headers());
+    None without a comment section or when it fails: the panel's text then."""
+    token = comment_section_token(data)
+    if not token:
+        return None
+    try:
+        extractor = ydl.get_info_extractor("Youtube")
+        ytcfg = extractor.extract_ytcfg(video_id, webpage) or {}   # (no context: KeyError)
+        headers = {**extractor.generate_api_headers(ytcfg=ytcfg),
+                   "Content-Type": "application/json"}
+        body = json.dumps({"context": ytcfg["INNERTUBE_CONTEXT"], "continuation": token})
+        request = yt_dlp.networking.Request(f"{YOUTUBE}/youtubei/v1/next?prettyPrint=false",
+                                            data=body.encode(), headers=headers)
+        with ydl.urlopen(request) as response:
+            return header_count(json.loads(response.read().decode("utf-8", errors="replace")))
+    except Exception:
+        return None
+
+
 def parse_comment_count(data: dict) -> str | None:
     """Comment count text from the comments panel header ("116", "1.2K")."""
     for panel in data.get("engagementPanels") or []:
@@ -688,8 +760,11 @@ def parse_comments_message(data: dict) -> str | None:
 def youtube_comment_count(info: dict) -> tuple[str | None, int | None]:
     """(text for the Comments tile, number) of the count YouTube shows.
 
-    Exact counts are formatted like the other numbers; short forms such as
-    "1.2K" are shown as they are, since the exact number is unknown.
+    Exact counts (the comment section's header since 0.16.3,
+    comment_header_count(); the panel below a thousand) are formatted like
+    the other numbers; short forms such as "1.2K" (the panel, when the
+    header could not be read, and data from before) are shown as they are,
+    since the exact number is unknown.
     """
     text = info.get(YT_COUNT_KEY)
     if text:

@@ -1,9 +1,12 @@
 """Comment order, threads and the comments section."""
 
+import json
 import re
 
+import pytest
+
 import yt2html
-from conftest import make_comment, make_comments
+from conftest import make_comment, make_comments, watch_page
 
 
 def ids(comments):
@@ -211,3 +214,133 @@ def test_a_comment_keeps_no_handle_address():
     kept = yt2html.saved_form({"id": "TESTVIDEO01", "comments": [comment]})["comments"][0]
     assert "author_url" not in kept
     assert kept["author"] == "@alice" and kept["author_id"] == "UCw3L8lysSdQpNaeGLBqnr5A"
+
+
+# --------------------------------------------------------------------------
+# YouTube's exact comment count: the comment section's header (0.16.3)
+# --------------------------------------------------------------------------
+
+def comment_section(token="TOKEN"):
+    """The watch page's comment section, as YouTube gives it (the token of its first part)."""
+    return {"contents": {"twoColumnWatchNextResults": {"results": {"results": {"contents": [
+        {"itemSectionRenderer": {"sectionIdentifier": "something-else", "contents": [
+            {"continuationItemRenderer": {"continuationEndpoint": {
+                "continuationCommand": {"token": "NOT THIS"}}}}]}},
+        {"itemSectionRenderer": {"sectionIdentifier": "comment-item-section", "contents": [
+            {"continuationItemRenderer": {"trigger": "CONTINUATION_TRIGGER_ON_ITEM_SHOWN",
+                                          "continuationEndpoint": {"continuationCommand": {
+                                              "token": token, "request": "CONTINUATION_REQUEST_TYPE_WATCH_NEXT"}}}}]}},
+    ]}}}}, "engagementPanels": [{"engagementPanelSectionListRenderer": {
+        "panelIdentifier": "engagement-panel-comments-section",
+        "header": {"engagementPanelTitleHeaderRenderer": {"contextualInfo": {"runs": [{"text": "2K"}]}}}}}]}
+
+
+def header_answer(text, action="reloadContinuationItemsCommand", key="countText"):
+    """YouTube's answer to the comment section's first request."""
+    return {"onResponseReceivedEndpoints": [
+        {"clickTrackingParams": "x"},
+        {action: {"targetId": "comments-section", "continuationItems": [
+            {"commentsHeaderRenderer": {key: {"runs": [{"text": text[0]}, {"text": text[1]}]}}}]}}]}
+
+
+def test_the_token_of_the_comment_section():
+    assert yt2html.comment_section_token(comment_section("ABC")) == "ABC"
+    data = comment_section("ABC")    # a command without a token first: the next one's
+    section = data["contents"]["twoColumnWatchNextResults"]["results"]["results"]["contents"][1]
+    section["itemSectionRenderer"]["contents"].insert(0, {"x": {"continuationCommand": {}}})
+    assert yt2html.comment_section_token(data) == "ABC"
+    assert yt2html.comment_section_token({}) is None
+    data = comment_section()
+    data["contents"]["twoColumnWatchNextResults"]["results"]["results"]["contents"].pop()
+    assert yt2html.comment_section_token(data) is None          # only the comment section's
+
+
+@pytest.mark.parametrize("answer, count", [
+    (header_answer(("1,522,077", " Comments")), "1522077"),    # Waka Waka, 18.12.2026
+    (header_answer(("2,163", " Comments"), "appendContinuationItemsAction"), "2163"),
+    (header_answer(("2\u00a0163", " komentarze"), key="commentsCount"), "2163"),
+    (header_answer(("1", " Comment")), "1"),
+    (header_answer(("No comments", "")), "0"),
+    (header_answer(("1.5K", " Comments")), None),              # a short form: not exact
+    (header_answer(("2K", " Comments")), None),
+    (header_answer(("Comments", "")), None),
+    ({"onResponseReceivedEndpoints": [{"reloadContinuationItemsCommand": {
+        "continuationItems": [{"commentThreadRenderer": {}}]}}]}, None),
+    ({}, None),
+])
+def test_the_count_of_the_header(answer, count):
+    assert yt2html.header_count(answer) == count
+
+
+def render(info):
+    import datetime as dt
+    return yt2html.render_page(info, None, {}, dt.date(2026, 12, 18))
+
+
+class Extractor:
+    def extract_ytcfg(self, video_id, webpage):
+        return {"INNERTUBE_CONTEXT": {"client": {"clientName": "WEB", "hl": "en"}}}
+
+    def generate_api_headers(self, ytcfg=None):
+        return {"X-YouTube-Client-Name": "1", "X-Origin": "https://www.youtube.com"}
+
+
+def counting_ydl(fake_ydl, answer, fail=False, ytcfg=True):
+    """A fake yt-dlp that also answers the comment section's request."""
+    class YDL(fake_ydl):
+        requests = []
+
+        def get_info_extractor(self, name):
+            assert name == "Youtube"
+            extractor = Extractor()
+            if not ytcfg:
+                extractor.extract_ytcfg = lambda video_id, webpage: {}
+            return extractor
+
+        def urlopen(self, url):
+            if isinstance(url, str):
+                return super().urlopen(url)
+            self.requests.append(url)
+            if fail:
+                raise OSError("HTTP Error 429")
+            from conftest import FakeResponse
+            return FakeResponse(json.dumps(answer).encode())
+    return YDL(webpage=watch_page(comment_section("TOKEN"), {}))
+
+
+def test_the_exact_count_in_the_data_and_on_the_page(info, fake_ydl):
+    """One request in yt-dlp's session (its headers, the page's context and
+    the section's token); its exact number in the data, the tile formatted."""
+    ydl = counting_ydl(fake_ydl, header_answer(("2,163", " Comments")))
+    yt2html.add_watch_page_data(ydl, info)
+    request, = ydl.requests
+    assert request.url == "https://www.youtube.com/youtubei/v1/next?prettyPrint=false"
+    assert json.loads(request.data) == {"context": {"client": {"clientName": "WEB", "hl": "en"}},
+                                        "continuation": "TOKEN"}
+    assert request.headers["Content-Type"] == "application/json"
+    assert request.headers["X-YouTube-Client-Name"] == "1"
+    assert info[yt2html.YT_COUNT_KEY] == "2163"
+    assert yt2html.youtube_comment_count(info) == ("2\u00a0163", 2163)
+    assert '<div class="fact"><div class="value">2\u00a0163</div><div class="label">Comments' \
+        in render(info)
+    # the header not read: the panel's short form, as before
+    for ydl in (counting_ydl(fake_ydl, None, fail=True),
+                counting_ydl(fake_ydl, header_answer(("1.5K", " Comments"))),
+                counting_ydl(fake_ydl, None, ytcfg=False)):
+        yt2html.add_watch_page_data(ydl, info)
+        assert info[yt2html.YT_COUNT_KEY] == "2K"
+    assert yt2html.youtube_comment_count(info) == ("2K", 2000)
+    # no comment section on the page (turned off): no request
+    ydl = counting_ydl(fake_ydl, header_answer(("5", " Comments")))
+    ydl.webpage = watch_page({}, {})
+    yt2html.add_watch_page_data(ydl, info)
+    assert ydl.requests == [] and info[yt2html.YT_COUNT_KEY] is None
+
+
+def test_a_count_of_billions_is_in_the_smaller_type(info):
+    """The tiles' one rule for long numbers holds for Comments too."""
+    info[yt2html.YT_COUNT_KEY] = "1234567890"
+    assert ('<div class="fact long"><div class="value">1\u00a0234\u00a0567\u00a0890</div>'
+            '<div class="label">Comments') in render(info)
+    info[yt2html.YT_COUNT_KEY] = "123456789"
+    assert '<div class="fact"><div class="value">123\u00a0456\u00a0789</div>' in render(info)
