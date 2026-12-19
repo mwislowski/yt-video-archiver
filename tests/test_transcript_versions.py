@@ -65,8 +65,8 @@ def test_a_translation_on_its_own(info):
     html = render(info, [("plain", None), ("timed", "pl")])
     assert sections(html) == [("transcript original", ' data-columns="original"'),
                               ("transcript with-timestamps", ' data-columns="pl"')]
-    # no plain:pl on the page: "with timestamps" would tell it apart from nothing
-    assert titles(html) == ["English, auto-generated", "Polish, auto-translated"]
+    # the version at the end of every title, whatever else the page has (19.12.2026)
+    assert titles(html) == ["English, auto-generated, plain", "Polish, auto-translated, timestamps"]
     assert '<span class="text">pl: hello</span>' in html
     assert row(html, "Transcript") == ("Original: English, auto-generated (×1); "
                                        "Polish, auto-translated (×1)")
@@ -1507,20 +1507,22 @@ def with_pairs(info, fixes=False):
 
 def test_each_title_in_the_words_of_the_transcript_row(info):
     """Each section's title is its source in the words of the Transcript row
-    (the user, 16.12.2026): the original's kind, "fixed" (the row has it in
-    brackets), "as on YouTube"; "with timestamps" only beside plain of the
-    same source; the two sides of dual joined with " + "."""
+    (the user, 16 and 19.12.2026): the original's kind, "fixed" for one's own
+    corrections (without it, YouTube's text), and always the version, "plain"
+    or "timestamps"; the two sides of dual joined with " + "."""
     with_pairs(info, fixes=True)
     info[yt2html.TRANSCRIPT_KEY]["kind"] = "author"
     html = render(info, [("plain", None), ("timed", None), ("timed", "en.author"),
                          ("plain", "fr.author"), ("timed", "fr.author"), ("timed", "de.author"),
                          ("plain", "pl"), ("dual", "pl.own+pl.translated")])
     assert titles(html) == [
-        "English, by the author, fixed", "English, by the author, fixed, with timestamps",
-        "English, by the author, as on YouTube", "French, by the author",
-        "French, by the author, with timestamps", "German, by the author", "Polish, own translation",
-        "Polish, own translation + Polish, auto-translated"]
-    assert row(html, "Transcript").startswith("Original: English, by the author (fixed 25.11.2026, ")
+        "English, by the author, fixed, plain", "English, by the author, fixed, timestamps",
+        "English, by the author, timestamps", "French, by the author, plain",
+        "French, by the author, timestamps", "German, by the author, timestamps",
+        "Polish, own translation, plain", "Polish, own translation + Polish, auto-translated"]
+    assert row(html, "Transcript").startswith(
+        "Original: English, by the author, fixed (25.11.2026, ×2); "
+        "English, by the author (×1); ")
 
 
 def test_the_titles_of_translations_and_of_the_hidden_original(info):
@@ -1530,13 +1532,14 @@ def test_the_titles_of_translations_and_of_the_hidden_original(info):
     transcript["translations"]["fr"] = {"language": "fr", "cues": [
         {"start": c["start"], "text": "fr: " + c["text"]} for c in transcript["cues"]]}
     html = render(info, [("plain", "fr"), ("timed", "fr"), ("timed", "pl")])
-    assert titles(html) == ["French, auto-translated", "French, auto-translated, with timestamps",
-                            "Polish, auto-translated"]
+    assert titles(html) == ["French, auto-translated, plain", "French, auto-translated, timestamps",
+                            "Polish, auto-translated, timestamps"]
     assert row(html, "Transcript") == ("Original: English, auto-generated (not shown); "
                                        "French, auto-translated (×2); Polish, auto-translated (×1)")
     # the original under the video: its own title, out of sight
     assert re.search(r'<section class="transcript with-timestamps original" hidden[^>]*><h2>'
-                     r'Transcript <span class="source">English, auto-generated</span></h2>', html)
+                     r'Transcript <span class="source">English, auto-generated, timestamps</span>'
+                     r'</h2>', html)
 
 
 def toc(html):
@@ -1558,8 +1561,8 @@ def test_toc_lists_every_section_under_each_heading(info):
     with_own(info)
     html = render(info, [("dual", "pl"), ("timed", "pl.translated"), ("plain", "pl.own"),
                          ("toc", None)])
-    names = ["English, auto-generated + Polish, own translation", "Polish, auto-translated",
-             "Polish, own translation"]
+    names = ["English, auto-generated + Polish, own translation",
+             "Polish, auto-translated, timestamps", "Polish, own translation, plain"]
     assert toc(html) == [(f"transcript-{i + 1}",
                           [(name, None if j == i else f"transcript-{j + 1}")
                            for j, name in enumerate(names)]) for i in range(3)]
@@ -1569,7 +1572,8 @@ def test_toc_lists_every_section_under_each_heading(info):
     html = render(info, [("plain", "pl.own"), ("timed", "pl.translated"), ("toc", None)])
     assert [entry[0] for entry in toc(html)] == ["transcript-1", "transcript-2"]
     assert re.search(r'<section class="transcript with-timestamps original" hidden[^>]*><h2>'
-                     r'Transcript <span class="source">English, auto-generated</span></h2>', html)
+                     r'Transcript <span class="source">English, auto-generated, timestamps</span>'
+                     r'</h2>', html)
     # in the Command row as asked
     assert re.search(r'<code class="command">(.*?)</code>', html).group(1).endswith(
         "--transcript timed:pl.translated,toc")
@@ -1748,7 +1752,8 @@ def test_the_original_with_and_without_corrections(info):
     assert resolve(("timed", "en.fixed")) == ([], [], [("timed:en.fixed", yt2html.ORIGINAL_FIXED)])
     html = render(info, [("plain", None), ("timed", "en.fixed")])
     assert row(html, "Transcript") == ("Original: English, auto-generated (×1); "
-                                       "English, fixed: not available (no fixes in the saved data)")
+                                       "English, auto-generated, fixed: not available "
+                                       "(no fixes in the saved data)")
 
 
 def test_pairs_on_the_page(info):
@@ -1760,11 +1765,12 @@ def test_pairs_on_the_page(info):
                      ("transcript bilingual", ' data-columns="youtube original"'),
                      ("transcript bilingual", ' data-columns="track pl+own"')]
     assert titles(html) == ["German, auto-translated + Polish, auto-translated",
-                            "English, auto-generated, as on YouTube + English, auto-generated, fixed",
+                            # without "fixed": YouTube's text (19.12.2026)
+                            "English, auto-generated + English, auto-generated, fixed",
                             "French, by the author + Polish, own translation"]
     assert row(html, "Transcript") == (
-        "Original: English, auto-generated (fixed 25.11.2026, ×1); German, auto-translated (×1); "
-        "Polish, auto-translated (×1); English, auto-generated, as on YouTube (×1); "
+        "Original: English, auto-generated, fixed (25.11.2026, ×1); German, auto-translated (×1); "
+        "Polish, auto-translated (×1); English, auto-generated (×1); "
         "French, by the author (×1); Polish, own translation (×1)")
     first = transcript["cues"][0]["text"]
     pair = html[html.index('data-columns="youtube original"'):]

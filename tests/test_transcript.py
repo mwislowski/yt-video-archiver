@@ -346,8 +346,9 @@ class TestRendering:
         found, html = sections(info, [("timed", None), ("plain", None), ("dual", "pl")])
         assert found == ["transcript with-timestamps original", "transcript original",
                          "transcript bilingual"]
-        assert "English, auto-generated, with timestamps" in html
-        assert "Polish, auto-translated" in html
+        assert "English, auto-generated, timestamps" in html
+        assert "English, auto-generated, plain" in html
+        assert "English, auto-generated + Polish, auto-translated" in html
 
     def test_none_hides_a_saved_transcript(self, info):
         assert sections(info, [])[0] == []

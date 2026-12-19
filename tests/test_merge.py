@@ -331,10 +331,11 @@ def test_corrections_of_the_transcript(capsys, tmp_path, saved):
     # on the page: the corrected text everywhere the original is, with a note
     assert "Hello and welcome!" in html
     assert re.findall(r'<h2>Transcript <span class="source">([^<]*)</span>', html) == [
-        "English, auto-generated, fixed", "English, auto-generated, fixed + Polish, auto-translated"]
+        "English, auto-generated, fixed, plain",
+        "English, auto-generated, fixed + Polish, auto-translated"]
     assert '<span class="text">Lines</span><span class="text">pl: lines</span>' in html
     assert row(html, "Transcript") == (   # (srt: its .fixed.srt; Polish written now)
-        f"Original: English, auto-generated (fixed {TODAY.strftime(yt2html.DATE_FORMAT)}, srt, ×2); "
+        f"Original: English, auto-generated, fixed ({TODAY.strftime(yt2html.DATE_FORMAT)}, srt, ×2); "
         f"Polish, auto-translated (srt, ×1)")
     # the SRT file of the original: YouTube's text
     original = next(tmp_path.glob("*.en.auto-generated.srt")).read_text("utf-8")

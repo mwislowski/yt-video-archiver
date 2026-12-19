@@ -4,6 +4,13 @@ All notable changes to this project. Versions before 1.0: the third number for f
 
 ## [Unreleased]
 
+## [0.16.4] - 2026-12-19
+
+### Changed
+
+- **Every transcript section's title ends with its version, `plain` or `timestamps`:** `English, auto-generated, plain`, `German, auto-generated, timestamps`; `dual` stays `A + B`. Before, `with timestamps` came only beside `plain` of the same transcript, so in the table of contents `English, auto-generated` was the plain one and `German, auto-generated` a timed one.
+- **A title without `fixed` is always the text as YouTube gives it:** YouTube's text beside your corrections is `English, auto-generated` (before `…, as on YouTube`), and the *Transcript* row names the corrected original `Original: English, auto-generated, fixed (25.11.2026, …)` (before `fixed 25.11.2026` in the brackets).
+
 ## [0.16.3] - 2026-12-18
 
 ### Changed
@@ -631,7 +638,8 @@ First release.
 - Themes with `--theme`: `auto` (follows the device), `dark`, `light`.
 - `--save-json` and `--from-json` to keep the data and rebuild pages without downloading.
 
-[Unreleased]: https://github.com/mwislowski/yt-video-archiver/compare/v0.16.3...HEAD
+[Unreleased]: https://github.com/mwislowski/yt-video-archiver/compare/v0.16.4...HEAD
+[0.16.4]: https://github.com/mwislowski/yt-video-archiver/compare/v0.16.3...v0.16.4
 [0.16.3]: https://github.com/mwislowski/yt-video-archiver/compare/v0.16.2...v0.16.3
 [0.16.2]: https://github.com/mwislowski/yt-video-archiver/compare/v0.16.1...v0.16.2
 [0.16.1]: https://github.com/mwislowski/yt-video-archiver/compare/v0.16.0...v0.16.1

@@ -47,7 +47,7 @@ from yt_dlp.cookies import SUPPORTED_BROWSERS, SUPPORTED_KEYRINGS
 from yt_dlp.utils import ISO639Utils
 
 # The program version; pyproject.toml reads it from here (single source).
-__version__ = "0.16.3"
+__version__ = "0.16.4"
 
 # --------------------------------------------------------------------------
 # Configuration
@@ -3310,22 +3310,16 @@ def render_transcripts(transcript: dict, chapters: list[dict], video_id: str,
     the buttons beside Subtitles.
 
     Each section has its own title, the grey note beside its heading
-    (transcript_title(), the user, 16.12.2026): the words of the Transcript
-    row for its source, two sources of dual joined with " + " (as dual:de+pl
-    names them); timed adds "with timestamps" only beside plain of the same
-    source, the one card it must be told apart from. With "toc" in the spec
+    (section_title(); the user, 16 and 19.12.2026): the words of the
+    Transcript row for its source and, always, the version: ", plain" or
+    ", timestamps"; two sources of dual joined with " + " (as dual:de+pl
+    names them), without a word. A title depends on nothing else on the page
+    and no two are the same. With "toc" in the spec
     each heading has the titles of all sections under it
     (transcript_heading()), each section its anchor, id="transcript-N".
     """
     versions = resolve_versions(spec, transcript)[0]
-    plain = {source for version, source in versions if version == "plain"}
-    titles = []
-    for version, source in versions:
-        if version == "dual":
-            titles.append(" + ".join(transcript_title(transcript, s, info) for s in source))
-        else:
-            titles.append(transcript_title(transcript, source, info) + (
-                ", with timestamps" if version == "timed" and source in plain else ""))
+    titles = [section_title(transcript, entry, info) for entry in versions]
     toc = ("toc", None) in spec and len(titles) > 1
     sections = []
     for i, (version, source) in enumerate(versions):
@@ -3340,8 +3334,8 @@ def render_transcripts(transcript: dict, chapters: list[dict], video_id: str,
                                               anchor=anchor))
     if versions and None not in (s for entry in versions for s in entry_sources(entry)):
         sections.append(render_transcript(fixed_view(transcript), chapters, video_id, True,
-                                          transcript_heading([transcript_title(transcript, None,
-                                                                               info)], 0, False),
+                                          transcript_heading([section_title(
+                                              transcript, ("timed", None), info)], 0, False),
                                           hidden=True))
     return sections
 
@@ -3418,19 +3412,19 @@ def source_words(transcript: dict, source: str | None, info: dict | None = None)
     """A source of the transcript in words, the same in the Transcript row
     and in the titles of the sections (transcript_title(); the user,
     16.12.2026): the language and the kind, "English, by the author",
-    "English, auto-generated, as on YouTube" (ORIGINAL_YOUTUBE),
-    "English, fixed" (ORIGINAL_FIXED, which the data lack), "Polish, by the
-    author" / "Polish, auto-generated" (subtitles of their own), "Polish,
-    auto-translated" / "Polish, own translation". A language the data do not
-    name by its code: language_name()."""
+    "English, auto-generated" (also ORIGINAL_YOUTUBE: the user, 19.12.2026,
+    words without "fixed" are always YouTube's text as it gives it), "English,
+    auto-generated, fixed" (ORIGINAL_FIXED, which the data lack), "Polish, by
+    the author" / "Polish, auto-generated" (subtitles of their own: the
+    speech YouTube recognised, here of the dub), "Polish, auto-translated" /
+    "Polish, own translation". A language the data do not name by its code:
+    language_name()."""
     name = transcript.get("name") or transcript.get("language") or ""
     kind = "auto-generated" if transcript.get("kind") == "auto" else "by the author"
-    if source is None:
+    if source is None or source == ORIGINAL_YOUTUBE:
         return f"{name}, {kind}"
-    if source == ORIGINAL_YOUTUBE:
-        return f"{name}, {kind}, as on YouTube"
     if source == ORIGINAL_FIXED:
-        return f"{name}, fixed"
+        return f"{name}, {kind}, fixed"
     code, its_kind = split_code(source)
     if its_kind in TRACK_KINDS:
         track = (transcript.get("tracks") or {}).get(source) or {}
@@ -3442,9 +3436,9 @@ def source_words(transcript: dict, source: str | None, info: dict | None = None)
 
 
 def transcript_title(transcript: dict, source: str | None, info: dict | None = None) -> str:
-    """The title of a source's section (the grey note beside Transcript):
+    """A source in the words of the page's titles and of the Transcript row:
     its words (source_words()), the original with one's own corrections
-    ", fixed" (the Transcript row has it in brackets, with the date)."""
+    ", fixed" (the user, 19.12.2026: without it, YouTube's text)."""
     words = source_words(transcript, source, info)
     return f"{words}, fixed" if source is None and has_fixes(transcript) else words
 
@@ -3495,6 +3489,20 @@ def column_tokens(versions: list[dict]) -> str:
             return "track"
         return "youtube" if version.get("youtube") else "original"
     return " ".join(token(version) for version in versions)
+
+
+VERSION_WORDS = {"plain": "plain", "timed": "timestamps"}   # the end of a section's title
+
+
+def section_title(transcript: dict, entry: tuple, info: dict | None = None) -> str:
+    """The title of a section (render_transcripts()): its source's words
+    (transcript_title()) and its version, "English, auto-generated, plain",
+    "Polish, own translation, timestamps"; dual "English, auto-generated +
+    Polish, auto-translated" (the + is dual, as in dual:de+pl)."""
+    version, source = entry
+    if version == "dual":
+        return " + ".join(transcript_title(transcript, side, info) for side in source)
+    return f"{transcript_title(transcript, source, info)}, {VERSION_WORDS[version]}"
 
 
 def transcript_heading(titles: list[str], current: int, toc: bool) -> str:
@@ -5105,8 +5113,10 @@ def about_transcript(info: dict, spec: list, folder: Path | None = None) -> str:
     not its sections, which the page shows): the original first, the
     reference of all the others (translations have its lines), with
     "Original:" (uncertain, or set in the command, in brackets), then the
-    others in the order the page first shows them; in brackets `fixed DATE`
-    (the original with one's own corrections), `srt` (its SRT file is next
+    others in the order the page first shows them, each in the words of the
+    titles (transcript_title(): the original with one's own corrections
+    "…, fixed", the user, 19.12.2026); in brackets the date of the
+    corrections, `srt` (its SRT file is next
     to the page: written now with srt, or found in `folder`, whoever made
     it) and the number of sections that show it, `×N` (the original
     `not shown` when none does). At the end a transcript asked for and
@@ -5139,13 +5149,14 @@ def about_transcript(info: dict, spec: list, folder: Path | None = None) -> str:
 
     parts = []
     for source, count in sections.items():
-        extras = ([f"fixed {format_date(fixed['date'])}" if (fixed := transcript.get("fixed") or {})
-                   .get("date") else "fixed"] if source is None and has_fixes(transcript) else [])
+        date = (transcript.get("fixed") or {}).get("date") if source is None else None
+        extras = [format_date(date)] if date and has_fixes(transcript) else []
         extras += ["srt"] if has_srt(source) else []
         extras.append(f"×{count}" if count else "not shown")
         label = ("Original" + (f" ({', '.join(marks)})" if marks else "") + ": "
                  if source is None else "")
-        parts.append(f"{label}{esc(source_words(transcript, source, info))} ({', '.join(extras)})")
+        parts.append(f"{label}{esc(transcript_title(transcript, source, info))} "
+                     f"({', '.join(extras)})")
     for right, left in unpaired(spec, transcript):
         if right not in sections:
             beside = ("the original" if source_starts(transcript, left)
