@@ -4,6 +4,10 @@ All notable changes to this project. Versions before 1.0: the third number for f
 
 ## [Unreleased]
 
+### Changed
+
+- **The folded *About this copy* line names the version of yt2html that built the page:** `About this copy · Snapshot 19.12.2026 · made with yt2html 0.16.4`, so the version shows without opening the block. A page made before gets it at its next rebuild (`--page load`).
+
 ## [0.16.4] - 2026-12-19
 
 ### Changed

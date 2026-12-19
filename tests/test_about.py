@@ -43,9 +43,21 @@ def test_folded_block_replaces_the_footer(info):
     assert '<footer class="footer">' not in html
     block = about(html)
     assert block.startswith('<details class="copy-info"><summary>About this copy'
-                            '<span class="rest"> · Snapshot 05.11.2026 · made with yt2html</span>'
-                            '</summary>')
+                            '<span class="rest"> · Snapshot 05.11.2026 · made with yt2html '
+                            f'{yt2html.__version__}</span></summary>')
     assert ".copy-info[open] summary .rest{display:none}" in html   # open: only the title
+
+
+def test_folded_line_names_the_version_that_built_the_page(info, monkeypatch):
+    # the user's wish 19.12.2026: the version without opening the block, written
+    # as in the Software row (the version that built the page, not the download's)
+    monkeypatch.setattr(yt2html, "__version__", "9.8.7")
+    info["yt2html_download"] = {"yt2html": "0.1.0", "deno": True}
+    block = about(render(info))
+    summary = block[:block.index("</summary>")]
+    assert summary.endswith("· made with yt2html 9.8.7</span>")
+    assert "0.1.0" not in summary
+    assert "yt2html</a> 9.8.7," in block   # the Software row: the same version
 
 
 def test_every_row_is_always_there_in_order(info):

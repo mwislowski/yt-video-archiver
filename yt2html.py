@@ -6672,7 +6672,9 @@ def render_about(info: dict, archived: dt.date, thumbnail: str | None,
                  built: dt.datetime, video_files: list[str] | None = None,
                  video_size: int | None = None, srt_folder: Path | None = None) -> str:
     """"About this copy": how this copy was made, what worked and what did not.
-    Every row is always there, in a fixed order (see docs/DEVELOPMENT.md)."""
+    Every row is always there, in a fixed order (see docs/DEVELOPMENT.md).
+    Folded, one line: the snapshot date and the version that built the page,
+    written as in the Software row (the user's wish 19.12.2026)."""
     rows = [
         ("Downloaded", about_downloaded(info, archived)),
         ("On YouTube", about_on_youtube(info)),
@@ -6691,7 +6693,8 @@ def render_about(info: dict, archived: dt.date, thumbnail: str | None,
     ]
     items = "\n".join(f"<dt>{name}</dt><dd>{value}</dd>" for name, value in rows)
     return ('<details class="copy-info"><summary>About this copy<span class="rest"> · '
-            f'Snapshot {archived.strftime(DATE_FORMAT)} · made with yt2html</span></summary>\n'
+            f'Snapshot {archived.strftime(DATE_FORMAT)} · made with yt2html {__version__}'
+            '</span></summary>\n'
             f'<dl>\n{items}\n</dl></details>')
 
 

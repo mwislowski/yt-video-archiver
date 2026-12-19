@@ -394,7 +394,7 @@ The images are in the page, not in the data (the user, 26.11.2026: their notes s
 
 ## About this copy
 
-The folded `<details class="copy-info">` at the bottom of every page (it replaced the footer). Folded, it shows `About this copy · Snapshot DD.MM.YYYY · made with yt2html`, the same for every copy; opened, only `About this copy` stays (CSS rule for `details[open]`, no script). Built by `render_about()` from one function per row (`about_*()`).
+The folded `<details class="copy-info">` at the bottom of every page (it replaced the footer). Folded, it shows `About this copy · Snapshot DD.MM.YYYY · made with yt2html X.Y.Z`, the version that built the page, written as in the *Software* row (`__version__`; the user's wish 19.12.2026: the version without opening the block; the download's version stays in *Downloaded*); opened, only `About this copy` stays (CSS rule for `details[open]`, no script). Built by `render_about()` from one function per row (`about_*()`).
 
 Rows describe the page as it is, as if it had been made in one go with the Command row's command: a rebuild shows up only in *Page built* (and in Command), never as "downloaded N, shown M". Rules: it describes what makes **this** copy differ from another copy of the same video (settings, moment, failures), and only failures that did not stop the page; **every row is always there**, in a fixed order, one line each, with a short comment when there is nothing to report. Fixed words for states: *left out* (by an option), *none* (the source has none), *could not be read / downloaded* (an error), *may lack* (unknown whether it existed). The Command row is the one deliberate exception to "no option names on the page".
 

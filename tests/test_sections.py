@@ -302,7 +302,7 @@ def test_facts_and_snapshot(info):
     assert '<div class="value">9</div><div class="label">Comments' in html
     hidden = yt2html.render_page(info, None, {}, DAY, show_snapshot=False)
     assert 'class="label">Snapshot' not in hidden
-    assert "Snapshot 05.11.2026 · made with yt2html" in hidden   # the date stays at the bottom
+    assert f"Snapshot 05.11.2026 · made with yt2html {yt2html.__version__}<" in hidden   # the date stays at the bottom
 
 
 def test_themes(info):
