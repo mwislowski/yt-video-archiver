@@ -49,7 +49,7 @@ from yt_dlp.cookies import SUPPORTED_BROWSERS, SUPPORTED_KEYRINGS
 from yt_dlp.utils import ISO639Utils
 
 # The program version; pyproject.toml reads it from here (single source).
-__version__ = "0.16.4"
+__version__ = "0.16.5"
 
 # --------------------------------------------------------------------------
 # Configuration
@@ -8240,7 +8240,7 @@ def archive(source: str, args: argparse.Namespace, playlist: dict | None = None,
         A5; the user, 25.11.2026: no needless requests, no placeholders for
         images once downloaded): the thumbnail and the cover unless --page
         ovr or --json refresh asks for them anew (their address stays when
-        the channel changes the picture), the other images by their address
+        the channel changes the picture; a note says when it did), the other images by their address
         unless --page ovr (fetch_images()). What does not come is taken from
         it too."""
         if images:
@@ -8263,6 +8263,16 @@ def archive(source: str, args: argparse.Namespace, playlist: dict | None = None,
                 cover = kept.get("cover")
                 log("  Cover could not be downloaded" +
                     ("; kept from the existing page." if cover else "."))
+            # another picture under the same address (the user's choice 20.12.2026,
+            # variant 3: say so; the one before is not kept, variant 4 maybe later)
+            changed = [name for name, new in (("thumbnail", thumbnail), ("cover", cover))
+                       if kept.get(name) and new != kept[name]]
+            if changed:
+                both = len(changed) == 2
+                log(f"  {' and '.join(changed).capitalize()} changed on YouTube since the "
+                    f"existing page; the page shows the new {'ones' if both else 'one'} "
+                    f"(the {'ones' if both else 'one'} before {'are' if both else 'is'} "
+                    f"not kept).")
         keyed, reuse = kept.get("keyed"), not args.overwrite
         images.update(
             thumbnail=thumbnail, cover=cover,

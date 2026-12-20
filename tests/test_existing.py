@@ -393,6 +393,72 @@ def test_a_refresh_asks_for_the_thumbnail_and_the_cover_again(capsys, pictured, 
     assert yt2html.resize_avatar_url(AVATAR) not in asked and PHOTO not in asked
 
 
+def test_a_refresh_says_when_the_thumbnail_changed_on_youtube(capsys, pictured, monkeypatch):
+    """The user's choice 20.12.2026 (variant 3): the thumbnail and the cover
+    are downloaded and compared with the page's; the same: nothing to say;
+    another picture under the same address: the page shows it, and a note
+    says so (the one before is not kept)."""
+    import base64
+    import json
+    from test_update import run
+    images_served(monkeypatch)
+    assert load(capsys, pictured)[0] == 0
+    monkeypatch.setattr(yt2html, "fetch_info",
+                        lambda url, args: json.loads(pictured.read_text(encoding="utf-8")))
+
+    def refresh():
+        code, out = run(capsys, "TESTVIDEO01", "-o", str(pictured.parent), "--json", "refresh")
+        assert code == 0, out
+        return out
+
+    out = refresh()                                   # YouTube sends the same pictures
+    assert "Downloading thumbnail and cover..." in out and "changed on YouTube" not in out
+    old = yt2html.images_of_page(next(pictured.parent.glob("*.html")))
+
+    def served(version):
+        """Each address gives its picture with version(address) added: another
+        picture under the same address."""
+        def fetch(url):
+            url += version(url)
+            return f"data:image/jpeg;base64,{base64.b64encode(url.encode()).decode()}"
+        monkeypatch.setattr(yt2html, "fetch_image", fetch)
+
+    # the thumbnail (maxresdefault) and the cover (mqdefault): both
+    served(lambda url: "#new" if url.endswith("default.jpg") else "")
+    out = refresh()
+    assert ("  Thumbnail and cover changed on YouTube since the existing page; the page shows "
+            "the new ones (the ones before are not kept).") in out
+    new = yt2html.images_of_page(next(pictured.parent.glob("*.html")))
+    assert new["thumbnail"] != old["thumbnail"] and new["cover"] != old["cover"]
+    assert new["keyed"] == old["keyed"]               # the other images as they were
+    out = refresh()                                   # the same new ones again: nothing to say
+    assert "changed on YouTube" not in out
+    cover = yt2html.cover_url(json.loads(pictured.read_text(encoding="utf-8")))
+    served(lambda url: "#newer" if url == cover else    # only the cover changes
+           "#new" if url.endswith("default.jpg") else "")
+    out = refresh()
+    assert ("  Cover changed on YouTube since the existing page; the page shows the new one "
+            "(the one before is not kept).") in out
+    # one that does not come is kept from the page, without the note
+    monkeypatch.setattr(yt2html, "fetch_image", lambda url: None)
+    out = refresh()
+    assert "kept from the existing page." in out and "changed on YouTube" not in out
+
+
+def test_a_thumbnail_the_page_did_not_have_is_no_change(capsys, pictured, monkeypatch):
+    import json
+    from test_update import run
+    images_served(monkeypatch, online=False)
+    assert load(capsys, pictured)[0] == 0              # a page without the pictures
+    assert "thumbnail" not in yt2html.images_of_page(next(pictured.parent.glob("*.html")))
+    images_served(monkeypatch)
+    monkeypatch.setattr(yt2html, "fetch_info",
+                        lambda url, args: json.loads(pictured.read_text(encoding="utf-8")))
+    code, out = run(capsys, "TESTVIDEO01", "-o", str(pictured.parent), "--json", "refresh")
+    assert code == 0 and "Downloading thumbnail and cover..." in out
+    assert "changed on YouTube" not in out
+
+
 def test_only_images_of_youtube_s_servers_are_taken_first():
     for url in ("https://i.ytimg.com/vi/X/mqdefault.jpg", AVATAR, PHOTO,
                 "https://yt3.googleusercontent.com/abc=s176"):
