@@ -50,7 +50,13 @@ def test_a_refused_translation_is_added(capsys, saved, youtube):
                                                "into 'it' (available: fr, pl)",
                                      "date": dt.date.today().isoformat(), "again": False}
     record = dict(data[yt2html.UPDATES_KEY][0])
-    assert re.fullmatch(r"\d\d:\d\d", record.pop("time"))
+    assert re.fullmatch(r"\d\d:\d\d", record["time"])
+    # the moment in neutral form too, as yt-dlp's epoch (the user, 20.12.2026: the
+    # date and time are the computer's own, without a time zone)
+    moment = dt.datetime.fromtimestamp(record.pop("timestamp"))
+    assert isinstance(data[yt2html.UPDATES_KEY][0]["timestamp"], int)
+    assert (moment.date().isoformat(), moment.strftime("%H:%M")) == (
+        record["date"], record.pop("time"))
     assert record == {"date": dt.date.today().isoformat(), "yt2html": yt2html.__version__,
                       "added": ["translation pl"]}
     # the rest stays as saved: comments, counts, the copy's date
@@ -501,6 +507,7 @@ def test_refresh(capsys, saved, youtube, refreshed):
     record, = data[yt2html.UPDATES_KEY]
     time = record["time"]
     assert record == {"date": dt.date.today().isoformat(), "time": time,
+                      "timestamp": record["timestamp"],
                       "yt2html": yt2html.__version__,
                       "added": ["translation pl"], "refreshed": True,
                       "comments": {"new": 1, "gone": 1, "back": 0}}

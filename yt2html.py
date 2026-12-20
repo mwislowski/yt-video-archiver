@@ -190,7 +190,9 @@ PLAYLIST_KEY = "yt2html_playlist"
 NOT_SAVED_KEY = "yt2html_not_saved"
 
 # What each run of --json add and --json refresh did to the saved data:
-# [{date, time, yt2html, added: [text] ("translation pl", "subtitles pl
+# [{date, time (the computer's own, without a time zone), timestamp (the same
+# moment in seconds since 1970, UTC, as yt-dlp's epoch; runs from 20.12.2026 on,
+# the user's wish: neutral, for a later use), yt2html, added: [text] ("translation pl", "subtitles pl
 # (translated)"), refreshed: true for --json refresh, comments: {new, gone,
 # back} when the comments were refreshed, unavailable: true for a
 # --json refresh that found the video no longer on YouTube, replaced: the
@@ -7708,7 +7710,7 @@ def note_update(info: dict, record: dict, added: list[str] = (), refreshed: bool
     if not record:
         now = dt.datetime.now()
         record.update(date=now.date().isoformat(), time=now.strftime("%H:%M"),
-                      yt2html=__version__, added=[])
+                      timestamp=int(now.timestamp()), yt2html=__version__, added=[])
         info.setdefault(UPDATES_KEY, []).append(record)
     record["added"] += [item for item in added if item not in record["added"]]
     run_entries[info.get("id")] = record

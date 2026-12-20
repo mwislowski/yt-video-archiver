@@ -139,6 +139,7 @@ def test_refresh_records_it_and_changes_nothing_else(capsys, saved, youtube, mon
     assert data.pop(yt2html.UNAVAILABLE_KEY) == {"status": "ERROR", "reason": TERMINATED}
     record, = data.pop(yt2html.UPDATES_KEY)
     time = record.pop("time")
+    assert isinstance(record.pop("timestamp"), int)
     assert record == {"date": TODAY.isoformat(), "yt2html": yt2html.__version__, "added": [],
                       "unavailable": True}
     assert data == before                     # title, comments, transcript: untouched
