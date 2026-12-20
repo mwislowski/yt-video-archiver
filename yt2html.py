@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+import contextlib
 import datetime as dt
 import glob
 import hashlib
@@ -33,6 +34,7 @@ import random
 import re
 import shutil
 import socket
+import subprocess
 import sys
 import time
 import urllib.parse
@@ -9749,13 +9751,119 @@ def readable_output() -> None:
     the run. On Windows, output sent to a file or a pipe (`> log.txt`,
     `| Tee-Object`) uses the system's code page, which lacks e.g. the
     full-width `｜` and `：` that yt-dlp puts in file names for `|` and `:`."""
-    reconfigure = getattr(sys.stdout, "reconfigure", None)
-    if reconfigure:
-        reconfigure(errors="replace")
+    for stream in (sys.stdout, sys.stderr):   # yt-dlp writes to both
+        reconfigure = getattr(stream, "reconfigure", None)
+        if reconfigure:
+            reconfigure(errors="replace")
+
+
+# Service mode (temporary and hidden, like --reverse; the user, 20.12.2026):
+# with the environment variable YT2HTML_LOG naming a folder, everything a run
+# prints, yt2html's lines and yt-dlp's, is added to yt2html-YYYY-MM.log there
+# (UTF-8, a heading with the time, version, folder and command, and the exit
+# code at the end), for Claude to read on request and find the rare cases
+# (refusals, dead servers, changed thumbnails, yt-dlp's warnings). The console
+# stays as it is; the log never stops a run.
+SERVICE_LOG_ENV = "YT2HTML_LOG"
+ANSI_RE = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
+
+
+class LoggedStream:
+    """A console stream that also writes each finished line to the service
+    log: what is left after the last carriage return (a progress line the
+    console writes over shows only as it ended), without colours. It has no
+    `buffer`, so yt-dlp's write_string() writes text through it too."""
+
+    def __init__(self, stream, log_file):
+        self._stream, self._log, self._line = stream, log_file, ""
+
+    def write(self, text: str) -> int:
+        written = self._stream.write(text)
+        self._line += text
+        *done, self._line = self._line.split("\n")
+        for line in done:
+            self._keep(line)
+        return written
+
+    def _keep(self, line: str) -> None:
+        try:
+            self._log.write(ANSI_RE.sub("", line.rstrip("\r").rsplit("\r", 1)[-1]) + "\n")
+            self._log.flush()
+        except (OSError, ValueError):
+            pass
+
+    def finish(self) -> None:
+        if self._line.strip("\r"):
+            self._keep(self._line)
+        self._line = ""
+
+    def flush(self) -> None:
+        self._stream.flush()
+
+    def __getattr__(self, name):
+        if name == "buffer":
+            raise AttributeError(name)
+        return getattr(self._stream, name)
+
+
+@contextlib.contextmanager
+def service_log(argv):
+    """The service mode round one run (see SERVICE_LOG_ENV); the run sets
+    record["code"]. Nothing when the variable is not set."""
+    record = {}
+    folder = os.environ.get(SERVICE_LOG_ENV, "").strip()
+    if not folder:
+        yield record
+        return
+    now = dt.datetime.now().astimezone()
+    try:
+        Path(folder).mkdir(parents=True, exist_ok=True)
+        log_file = open(Path(folder) / f"yt2html-{now:%Y-%m}.log", "a", encoding="utf-8",
+                        errors="replace", newline="")
+    except OSError as error:
+        log(f"Note: {SERVICE_LOG_ENV}: no log can be written in {folder} "
+            f"({error_line(error)}); this run is not logged.")
+        yield record
+        return
+    command = subprocess.list2cmdline(["yt2html", *(sys.argv[1:] if argv is None else argv)])
+    with log_file:
+        try:
+            log_file.write(f"===== {now.isoformat(timespec='seconds')} · yt2html {__version__} "
+                           f"· {os.getcwd()}\n$ {command}\n")
+        except OSError:
+            pass
+        streams = sys.stdout, sys.stderr
+        sys.stdout, sys.stderr = (LoggedStream(stream, log_file) for stream in streams)
+        try:
+            yield record
+        except SystemExit as stop:
+            record["code"] = stop.code if isinstance(stop.code, int) else 1
+            raise
+        except KeyboardInterrupt:
+            record["code"] = "stopped (Ctrl+C)"
+            raise
+        except BaseException as error:
+            record["code"] = f"error: {error_line(error)}"
+            raise
+        finally:
+            for stream in (sys.stdout, sys.stderr):
+                stream.finish()
+            sys.stdout, sys.stderr = streams
+            try:
+                log_file.write(f"===== exit {record.get('code', '?')}\n\n")
+            except OSError:
+                pass
 
 
 def main(argv=None) -> int:
     readable_output()
+    with service_log(argv) as record:
+        record["code"] = code = run_command(argv)
+        return code
+
+
+def run_command(argv=None) -> int:
+    """One run of the program: what main() does, inside the service log."""
     args = parse_args(argv)
     if getattr(args, "channel_job", None):
         import yt2html_index
