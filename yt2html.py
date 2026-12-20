@@ -1577,12 +1577,17 @@ class NoConnection(Exception):
         self.partly = partly
 
 
+# A name that does not resolve: the connection lost, or one server's name
+# (server_not_found() tells them apart); the server's name when the words have it.
+NOT_RESOLVED = (r"getaddrinfo failed|Failed to resolve|Name or service not known"
+                r"|nodename nor servname|Temporary failure in name resolution"
+                r"|No address associated with hostname|\[Errno 1100[1-4]\]")
+NOT_RESOLVED_RE = re.compile(NOT_RESOLVED, re.IGNORECASE)
+SERVER_NAME_RE = re.compile(r"Failed to resolve '([^']+)'|host='([^']+)'")
 # What a lost connection looks like in an error, unlike a refusal (HTTP 429)
 # or a passing failure: the name does not resolve or there is no network.
 NO_CONNECTION_RE = re.compile(
-    r"getaddrinfo failed|Failed to resolve|Name or service not known|nodename nor servname"
-    r"|Temporary failure in name resolution|No address associated with hostname"
-    r"|Network is unreachable|No route to host|\[Errno 1100[1-4]\]|\[WinError 100(?:51|65)\]",
+    NOT_RESOLVED + r"|Network is unreachable|No route to host|\[WinError 100(?:51|65)\]",
     re.IGNORECASE)
 
 
@@ -1597,6 +1602,29 @@ def no_connection(error: BaseException | None) -> bool:
         inner = info[1] if isinstance(info, tuple) and len(info) > 1 else None
         error = error.__cause__ or error.__context__ or inner
     return False
+
+
+def server_not_found(error: BaseException | None) -> str | None:
+    """The reason when a file server YouTube named does not exist: its name
+    does not resolve while YouTube's does (the user's run of 19.12.2026:
+    rr4---sn-2oh0j5-53.googlevideo.com for about a day, on two networks).
+    That file fails and the run goes on; None for any other failure, and
+    when www.youtube.com does not resolve either (a lost connection)."""
+    seen, server, found = set(), None, False
+    while error is not None and id(error) not in seen:
+        seen.add(id(error))
+        text = str(error)
+        if NOT_RESOLVED_RE.search(text):
+            found = True
+            name = SERVER_NAME_RE.search(text)
+            server = server or (name and (name.group(1) or name.group(2)))
+        info = getattr(error, "exc_info", None)   # yt-dlp's DownloadError
+        inner = info[1] if isinstance(info, tuple) and len(info) > 1 else None
+        error = error.__cause__ or error.__context__ or inner
+    if not found or not connected():
+        return None
+    return ("YouTube's file server" + (f" {server}" if server else "")
+            + " was not found (the name does not resolve; www.youtube.com does)")
 
 
 def connected() -> bool:
@@ -6949,11 +6977,13 @@ def failure_reason(error: Exception) -> str:
     """A short reason, e.g. "Private video. Sign in ...". An error that shows
     only the tuple of a library's ("('Connection aborted.',
     ConnectionResetError(10054, '…', …))") gives the system's own words
-    instead (the user's run of 14.12.2026)."""
-    text = str(error).strip()
+    instead (the user's run of 14.12.2026). yt-dlp's colours and its "\r"
+    after "ERROR:" are left out (they gave "ERROR: " alone, 19.12.2026)."""
+    text = re.sub(r"\x1b\[[0-9;]*m", "", str(error)).strip()   # yt-dlp's colours
     if text.startswith("("):
         text = system_words(error) or text
-    text = re.sub(r"^ERROR:\s*", "", text)
+    text = re.sub(r"^ERROR:\s*", "", text)   # also a "\r" after it (the user's console 19.12.2026)
+    text = re.sub(r"^\[download\]\s*Got error:\s*", "", text)
     text = re.sub(r"^\[[^\]]+\]\s*[\w-]+:\s*", "", text)  # "[youtube] VIDEO_ID: "
     return (text.splitlines() or ["unknown error"])[0][:300]
 
@@ -8656,11 +8686,12 @@ def download_video(source: str, args: argparse.Namespace, page: Path,
                                        target.stem))
             into_name(target)
         except Exception as error:
-            if no_connection(error):
+            missing = server_not_found(error)   # one server, not the connection
+            if missing is None and no_connection(error):
                 raise   # nothing new yet: the video and the files after it as they were
             # the video file did not come: noted, the extra tracks go on
-            image_failure = failure_reason(error) if isinstance(
-                error, yt_dlp.utils.DownloadError) else error_line(error)
+            image_failure = missing or (failure_reason(error) if isinstance(
+                error, yt_dlp.utils.DownloadError) else error_line(error))
             log(f"Video FAILED: {image_failure}. "
                 + ("The extra audio tracks go on; run" if spec["audio"] else
                    "The page is saved; run") + " the same command again to retry.")
@@ -8705,8 +8736,9 @@ def download_video(source: str, args: argparse.Namespace, page: Path,
             yt_download(fresh, options(fmt["format_id"], name.stem))
             into_name(name)
         except Exception as error:
-            reason = failure_reason(error)
-            if no_connection(error):
+            missing = server_not_found(error)   # one server, not the connection
+            reason = missing or failure_reason(error)
+            if missing is None and no_connection(error):
                 for left in wanted[number:]:   # this one and those after it
                     note_gap(gaps, asked[left], "no connection", again=True)
                 if extra:

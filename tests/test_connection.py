@@ -285,3 +285,51 @@ def test_whether_youtube_resolves(monkeypatch):
     monkeypatch.setattr(socket, "getaddrinfo",
                         lambda *a: (_ for _ in ()).throw(socket.gaierror(11001, "failed")))
     assert not REAL_CONNECTED()
+
+
+# --------------------------------------------------------------------------
+# A file server YouTube names that does not exist (the user's run of
+# 19.12.2026): that file fails, not the connection
+# --------------------------------------------------------------------------
+
+SERVER = "rr4---sn-2oh0j5-53.googlevideo.com"
+COLOURED = yt_dlp.utils.DownloadError(
+    f"\x1b[0;31mERROR:\x1b[0m \r[download] Got error: HTTPSConnection(host='{SERVER}', "
+    f"port=443): Failed to resolve '{SERVER}' ([Errno 11001] getaddrinfo failed)")
+
+
+def test_the_reason_of_a_coloured_error_after_a_carriage_return():
+    # the user's console 19.12.2026 showed "(ERROR: )": the colours kept
+    # "ERROR:" from being cut, and the "\r" ended the first line
+    assert yt2html.failure_reason(COLOURED) == (
+        f"HTTPSConnection(host='{SERVER}', port=443): Failed to resolve '{SERVER}' "
+        "([Errno 11001] getaddrinfo failed)")
+
+
+def test_a_server_not_found_only_while_youtube_resolves(monkeypatch):
+    calls = []
+    monkeypatch.setattr(yt2html, "connected", lambda: calls.append(1) or True)
+    assert yt2html.server_not_found(COLOURED) == (
+        f"YouTube's file server {SERVER} was not found (the name does not resolve; "
+        "www.youtube.com does)")
+    # a name that does not resolve, without the server's name in the words
+    assert yt2html.server_not_found(yt_dlp.utils.DownloadError(
+        f"ERROR: Unable to download: {DNS}")) == (
+        "YouTube's file server was not found (the name does not resolve; www.youtube.com does)")
+    # one it came from
+    wrapped = RuntimeError("download failed")
+    wrapped.__cause__ = TransportError(f"Failed to resolve '{SERVER}' ({DNS})")
+    assert SERVER in yt2html.server_not_found(wrapped)
+    # the name in the error, not in the one it came from: kept
+    named = TransportError(f"Failed to resolve '{SERVER}' ({DNS})")
+    named.__cause__ = OSError(11001, "getaddrinfo failed")
+    assert SERVER in yt2html.server_not_found(named)
+    # another failure: not asked whether YouTube resolves
+    calls.clear()
+    assert yt2html.server_not_found(yt_dlp.utils.DownloadError("ERROR: HTTP Error 403")) is None
+    assert yt2html.server_not_found(OSError(101, "Network is unreachable")) is None
+    assert calls == []
+    # YouTube's own name gone too: a lost connection
+    monkeypatch.setattr(yt2html, "connected", lambda: False)
+    assert yt2html.server_not_found(COLOURED) is None
+

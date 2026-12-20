@@ -8,6 +8,11 @@ All notable changes to this project. Versions before 1.0: the third number for f
 
 - **The folded *About this copy* line names the version of yt2html that built the page:** `About this copy · Snapshot 19.12.2026 · made with yt2html 0.16.4`, so the version shows without opening the block. A page made before gets it at its next rebuild (`--page load`).
 
+### Fixed
+
+- **A file server YouTube names that does not exist no longer stops the run as if the computer were offline:** when the name of the server of a video or audio file does not resolve while `www.youtube.com` does, that file fails (`Video FAILED: YouTube's file server … was not found …`, noted like any failed file) and the run goes on with the next files and videos.
+- **The reason of a failed download is no longer empty on a console with colours:** `FAILED: … (ERROR: )` now gives yt-dlp's words.
+
 ## [0.16.4] - 2026-12-19
 
 ### Changed

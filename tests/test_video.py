@@ -66,7 +66,10 @@ def youtube(monkeypatch, info):
         if seen.get("error"):
             raise yt2html.yt_dlp.utils.DownloadError("ERROR: HTTP Error 403: Forbidden")
         if opts["format"] in seen.get("fail", {}):   # one format fails: {format_id: error}
-            raise seen["fail"][opts["format"]]
+            error = seen["fail"][opts["format"]]
+            if error is OFFLINE:   # a lost connection: YouTube's own name is gone too
+                monkeypatch.setattr(yt2html, "connected", lambda: False)
+            raise error
         # the name is a yt-dlp template ("%" must come as "%%"); the extension
         # is the merged mp4, or the single format's own (m4a for audio)
         ext = "mp4" if "+" in opts["format"] else next(
@@ -1085,6 +1088,14 @@ FORBIDDEN = yt2html.yt_dlp.utils.DownloadError("ERROR: HTTP Error 403: Forbidden
 OFFLINE = yt2html.yt_dlp.utils.DownloadError(
     "ERROR: Unable to download: [Errno 11001] getaddrinfo failed")
 TRACKS = ["--video", "audio:pl,audio:de", "--json", "add"]
+# a file server YouTube named that does not exist (the user's run of 19.12.2026),
+# as yt-dlp words it on a console with colours: the reason after a "\r"
+SERVER = "rr4---sn-2oh0j5-53.googlevideo.com"
+DEAD = yt2html.yt_dlp.utils.DownloadError(
+    f"\x1b[0;31mERROR:\x1b[0m \r[download] Got error: HTTPSConnection(host='{SERVER}', "
+    f"port=443): Failed to resolve '{SERVER}' ([Errno 11001] getaddrinfo failed)")
+NOT_FOUND = (f"YouTube's file server {SERVER} was not found (the name does not resolve; "
+             "www.youtube.com does)")
 
 
 def saved_data(folder):
@@ -1145,6 +1156,49 @@ def test_a_lost_connection_before_any_file_leaves_the_video_as_it_was(tmp_path, 
     out = capsys.readouterr().out
     assert "this video and the ones after it are as they were" in out
     assert yt2html.VIDEO_KEY not in saved_data(tmp_path)
+
+
+def test_a_file_server_that_does_not_resolve_fails_its_file_alone(tmp_path, youtube, capsys):
+    """The user's run of 19.12.2026: YouTube named a file server that did not
+    exist for about a day; the run stopped as if the computer were offline
+    ("no connection to YouTube (ERROR: )"), the videos after it untouched."""
+    youtube["fresh"] = DUBS
+    youtube["fail"] = {"399+140": DEAD}
+    second = URL.replace(yt2html.video_id_from_url(URL), "TESTVIDEO02")
+    code = yt2html.main([URL, second, "-o", str(tmp_path), "--video", "audio:pl",
+                         "--json", "add"])
+    out = capsys.readouterr().out
+    assert code == 1
+    assert out.count(f"Video FAILED: {NOT_FOUND}. The extra audio tracks go on; run the same "
+                     "command again to retry.") == 2   # the run goes on to the next video
+    assert "no connection" not in out and "Videos: 0 downloaded, 0 skipped, 2 failed" in out
+    data = saved_data(tmp_path)
+    assert [e["audio"] for e in data[yt2html.VIDEO_KEY]["extra_audio"]] == ["pl"]
+    assert data[yt2html.NOT_SAVED_KEY]["video"] == {
+        "reason": NOT_FOUND, "date": dt.date.today().isoformat(), "again": True}
+
+
+def test_an_audio_server_that_does_not_resolve_fails_its_track_alone(tmp_path, youtube,
+                                                                    capsys):
+    youtube["fresh"] = DUBS
+    youtube["fail"] = {"140-3": DEAD}                      # de-DE, auto-dubbed
+    assert yt2html.main([URL, "-o", str(tmp_path), *TRACKS]) == 1
+    out = capsys.readouterr().out
+    assert (f"Audio FAILED: de-DE (auto-dubbed): {NOT_FOUND}. The other files go on; run the "
+            "same command again to retry.") in out
+    assert "no connection" not in out
+    assert saved_data(tmp_path)[yt2html.NOT_SAVED_KEY]["audio de"]["reason"] == NOT_FOUND
+
+
+def test_a_server_name_that_does_not_resolve_while_offline_stops_the_run(tmp_path, youtube,
+                                                                        monkeypatch, capsys):
+    youtube["fresh"] = DUBS
+    youtube["fail"] = {"399+140": DEAD}
+    monkeypatch.setattr(yt2html, "connected", lambda: False)   # www.youtube.com gone too
+    assert yt2html.main([URL, "-o", str(tmp_path), *TRACKS]) == 1
+    out = capsys.readouterr().out
+    assert "this video and the ones after it are as they were" in out
+    assert f"no connection to YouTube (HTTPSConnection(host='{SERVER}'" in out   # with a reason
 
 
 def test_a_track_not_offered_is_noted_once(tmp_path, youtube, capsys):
