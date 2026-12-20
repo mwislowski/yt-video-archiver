@@ -6,6 +6,7 @@ All notable changes to this project. Versions before 1.0: the third number for f
 
 ### Changed
 
+- **Invisible characters:** in the list file, a line or paragraph separator (U+2028, U+2029) inside a `>` note starts a new paragraph and elsewhere is a space, and a zero-width space (U+200B) is left out; on the video pages, a line or paragraph separator in the description, the comments and the AI summary shows as a new line, as in the index. The saved data keep YouTube's text as it came.
 - **Each run recorded in the saved data (`yt2html_updates`) has its moment in neutral form too:** `timestamp`, seconds since 1970 in UTC like yt-dlp's `epoch`, beside the computer's own `date` and `time`, which have no time zone. Nothing on the page changes; older entries stay as they are.
 - **The folded *About this copy* line names the version of yt2html that built the page:** `About this copy · Snapshot 19.12.2026 · made with yt2html 0.16.4`, so the version shows without opening the block. A page made before gets it at its next rebuild (`--page load`).
 

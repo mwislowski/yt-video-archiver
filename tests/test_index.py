@@ -1671,6 +1671,27 @@ def test_line_numbers_count_only_line_breaks(tmp_path):
     assert [item.ref for item in index.read_list_file(str(path)).items()] == ["TESTVIDEO01"]
 
 
+def test_odd_whitespace_in_the_list_file(tmp_path):
+    # the user's choice 20.12.2026 (B): in his own text, U+2028 and U+2029 end
+    # a note's paragraph like a new ">" line (a heading or title: a space),
+    # U+200B goes, U+00A0 stays (Polish typography); line numbers as before
+    path = tmp_path / "series.txt"
+    path.write_bytes("# Talks\u2028one\n## Part\u2029two\n= Zoom\u200bInfo\u00a0talk\n"
+                     "TESTVIDEO01\n> first\u2028second\u2029 \u2028third\u200b\n"
+                     "nonsense\n".encode("utf-8"))
+    with pytest.raises(index.ListFileError) as error:
+        index.read_list_file(str(path))
+    assert "line 6: not a video" in str(error.value)
+    path.write_bytes(path.read_bytes().replace(b"nonsense\n", b""))
+    listed = index.read_list_file(str(path))
+    assert listed.title == "Talks one"
+    chapter, = listed.children
+    assert chapter.text == "Part two"
+    item, = listed.items()
+    assert item.title == "ZoomInfo\u00a0talk"
+    assert item.notes == ["first", "second", "third"]
+
+
 # !banner: an image above the title, like a channel's (the user, 13.12.2026) -------------
 
 ID1 = "TESTVIDEO01"

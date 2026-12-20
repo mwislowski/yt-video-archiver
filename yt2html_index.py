@@ -230,6 +230,12 @@ def read_list_file(name: str) -> ListFile:
     # (review D8)
     for number, raw in enumerate(text.replace("\r\n", "\n").replace("\r", "\n")
                                  .split("\n"), 1):
+        # odd whitespace in his own text (the user's choice 20.12.2026): U+200B
+        # goes, U+2028 and U+2029 end a note's paragraph (below), elsewhere they
+        # are a space; U+00A0 stays (Polish typography)
+        raw = raw.replace("\u200b", "")
+        if not raw.lstrip().startswith(">"):
+            raw = re.sub(r"\s*[\u2028\u2029]\s*", " ", raw)
         line = raw.strip()
         found = None
         if line and not line.startswith(("//", "!", "#", ">", "=")):
@@ -298,9 +304,9 @@ def read_list_file(name: str) -> ListFile:
             header, owner = False, None
             continue
         if line.startswith(">"):
-            note = line[1:].strip()
-            if note:
-                (owner.notes if owner else open_chapters[-1].children).append(note)
+            for note in core.LINE_SEPARATORS.split(line[1:]):   # like more ">" lines
+                if note.strip():
+                    (owner.notes if owner else open_chapters[-1].children).append(note.strip())
             continue
         if line.startswith("="):
             words = line[1:].strip()

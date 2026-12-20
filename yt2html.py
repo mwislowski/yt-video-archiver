@@ -2634,8 +2634,16 @@ def note_html(note: str | None) -> str:
     return f' <span class="source">{esc(note)}</span>' if note else ""
 
 
+# U+2028 and U+2029: a line and a paragraph end for Unicode, a space for a
+# browser, also with white-space: pre-wrap (Chromium, 20.12.2026).
+LINE_SEPARATORS = re.compile("[\u2028\u2029]")
+
+
 def linkify(text: str, video_id: str | None, duration) -> str:
-    """Escape text and turn URLs, timestamps, #hashtags and @handles into links."""
+    """Escape text and turn URLs, timestamps, #hashtags and @handles into links.
+    U+2028 and U+2029 become a new line, as the index shows them (the user's
+    choice 20.12.2026; the data keep them as YouTube sent them)."""
+    text = LINE_SEPARATORS.sub("\n", text or "")
     out = []
     pos = 0
     for m in TOKEN_RE.finditer(text or ""):

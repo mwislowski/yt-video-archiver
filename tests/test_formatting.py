@@ -1,5 +1,7 @@
 """Numbers, dates, durations, file names and turning text into links."""
 
+import copy
+import datetime as dt
 from pathlib import Path
 
 import pytest
@@ -50,6 +52,14 @@ def test_default_output_folder_is_current_folder():
 class TestLinkify:
     def render(self, text, duration=600):
         return yt2html.linkify(text, "VID", duration)
+
+    def test_line_and_paragraph_separators_end_a_line(self):
+        # the user's choice 20.12.2026 (B): U+2028 and U+2029 from YouTube are
+        # shown as a new line (a browser shows them as a space, also with
+        # pre-wrap), as the index does; U+200B stays (an author may put it in
+        # on purpose, so that an address is no link)
+        assert self.render("one\u2028two\u2029three") == "one\ntwo\nthree"
+        assert self.render("Zoom\u200bInfo") == "Zoom\u200bInfo"
 
     def test_url_ends_at_quotes_and_full_width_marks(self):
         # „…”, «…», 「…」 and the full-width full stop are not part of an address (B14)
@@ -106,3 +116,19 @@ def test_the_letter_on_a_placeholder():
     assert [yt2html.initial_of(n) for n in
             ("@kasia", "(unknown)", "😀 ola", "łukasz", "123 Studio", "!!!", "", None)] == \
         ["K", "U", "O", "Ł", "1", "", "", ""]
+
+
+def test_youtube_texts_break_at_line_separators_and_the_data_stay(info):
+    info["description"] = "first\u2028second"
+    info["comments"][0]["text"] = "one\u2029two"
+    info[yt2html.EXTRAS_KEY] = [{"type": "video_summary", "title": "Summary",
+                                "paragraphs": ["a\u2028b"]}]
+    before = copy.deepcopy(info)
+    html = yt2html.render_page(info, None, {}, dt.date(2026, 11, 5),
+                               built=dt.datetime(2026, 11, 8, 15, 40))
+    assert '<section class="description">first\nsecond' in html
+    assert '<div class="text">one\ntwo</div>' in html
+    assert "<p>a\nb</p>" in html
+    assert "\u2028" not in html and "\u2029" not in html
+    assert info == before   # the data as YouTube sent them
+
