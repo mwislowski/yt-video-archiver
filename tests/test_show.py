@@ -463,8 +463,8 @@ def test_the_full_map_has_the_formats_as_saved(capsys, tmp_path, saved):
     saved.write_text(json.dumps(data), encoding="utf-8")
     code, out = run(capsys, ID, "-o", str(tmp_path), "--json", "show:full")
     assert ("  Formats:    as on YouTube when saved:\n"
-            "              no video or audio formats in the data: YouTube sent none when the "
-            "data was saved") in out
+            "              YouTube sent no video or audio formats without a message. This "
+            "usually passes, so make the page again later.\n") in out
 
 
 @pytest.mark.parametrize("change, row", [

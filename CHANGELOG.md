@@ -4,6 +4,10 @@ All notable changes to this project. Versions before 1.0: the third number for f
 
 ## [Unreleased]
 
+### Changed
+
+- **When YouTube sends no video or audio formats, the page says why in YouTube's own words:** `YouTube sent no video or audio formats on 14.12.2026 with the message: Video unavailable. It was blocked due to the claimed content by SME.`, the same sentence in the *Video formats* section, the *Video file* row of *About this copy* and `--json show`; in the console `Video skipped, YouTube sent no video or audio formats with the message: …`. The reason is kept in the saved data with the day while they have no formats (`yt2html_no_formats`). Without YouTube's words: `… without a message. This usually passes, so make the page again later.` Before, the page guessed that YouTube sends none for a while, even for a video blocked by a rights holder.
+
 ## [0.16.5] - 2026-12-20
 
 ### Changed

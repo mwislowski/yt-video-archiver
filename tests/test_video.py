@@ -58,8 +58,10 @@ def youtube(monkeypatch, info):
     def fetch_formats(source, args):
         seen["fetches"] += 1
         assert yt2html.video_id_from_url(source), f"not a video address: {source}"
-        return {"id": yt2html.video_id_from_url(source), "duration": 600,
-                "formats": json.loads(json.dumps(seen.get("fresh", FORMATS)))}
+        fresh = {"id": yt2html.video_id_from_url(source), "duration": 600,
+                 "formats": json.loads(json.dumps(seen.get("fresh", FORMATS)))}
+        yt2html.note_no_formats(fresh, [seen["said"]] if seen.get("said") else [])
+        return fresh
 
     def yt_download(fresh, opts):
         seen["downloads"].append(opts)
@@ -270,8 +272,8 @@ def test_video_nothing_to_take(tmp_path, youtube, capsys):
             in capsys.readouterr().out)
     youtube["fresh"] = [{"format_id": "sb0", "ext": "mhtml", "vcodec": "none", "acodec": "none"}]
     assert yt2html.main([URL, "-o", str(tmp_path), "--video", "ovr"]) == 0
-    assert ("Video skipped: no video or audio formats in the list (YouTube sometimes sends "
-            "none for a while; try again later)." in capsys.readouterr().out)
+    assert ("Video skipped, YouTube sent no video or audio formats without a message. This "
+            "usually passes, so try again later.\n" in capsys.readouterr().out)
     youtube["fresh"] = [vfmt("399", 1080, "av01.0.08M.08", 300 * MB)]
     yt2html.main([URL, "-o", str(tmp_path), "--video", "ovr"])
     assert "Video skipped: no audio track in the list." in capsys.readouterr().out
@@ -895,12 +897,15 @@ def test_video_file_row_by_day():
     assert yt2html.about_video_file(info, ["01 v.mp4"], 293 * MB) == (
         "downloaded 12.11.2026: 1080p, 30 fps av1 + en aac, mp4, 293 MB; "
         "downloaded 13.11.2026: extra audio m4a: de (auto-dubbed), 70 MB; "
-        "next to the page: extra audio m4a: pl (dubbed), 69 MB; no video or audio formats in the data")
+        "next to the page: extra audio m4a: pl (dubbed), 69 MB; YouTube sent no video or audio "
+        "formats without a message. This usually passes, so make the page again later.")
     # the video only found: from the data when nothing was found when building
     info[yt2html.VIDEO_KEY]["video"] = {"file": "v.mp4", "size": 2 * MB}
     assert yt2html.about_video_file(info).startswith("downloaded 13.11.2026: extra audio m4a: de (auto-dubbed)"
                                                      ", 70 MB; next to the page: video v.mp4, 2 MB; extra")
-    assert yt2html.about_video_file({"id": "x"}) == "not downloaded; no video or audio formats in the data"
+    assert yt2html.about_video_file({"id": "x"}) == (
+        "not downloaded; YouTube sent no video or audio formats without a message. This usually "
+        "passes, so make the page again later.")
 
 
 def test_update_json_records_the_files(tmp_path, youtube, capsys):
@@ -1465,8 +1470,8 @@ def test_video_skipped_notes_what_it_asked_for(tmp_path, youtube, monkeypatch, c
     youtube["fresh"] = [{"format_id": "sb0", "ext": "mhtml", "vcodec": "none", "acodec": "none"}]
     yt2html.main([URL, "-o", str(tmp_path), "--video", "ovr", "--json", "add"])
     assert saved_data(tmp_path)[yt2html.NOT_SAVED_KEY]["video"] == {
-        "reason": "no video or audio formats in the list (YouTube sometimes sends none for a "
-                  "while; try again later)", "date": today, "again": True}
+        "reason": "YouTube sent no video or audio formats without a message", "date": today,
+        "again": True}
 
 
 def test_video_skipped_without_saved_data_notes_nothing(tmp_path, youtube, monkeypatch, capsys):
@@ -1618,3 +1623,39 @@ def test_a_video_skipped_does_not_make_the_page_again(tmp_path, youtube, capsys)
     saved = json.loads(data_path.read_text("utf-8"))
     assert saved[yt2html.VIDEO_KEY]["date"] == "2026-11-20"
     assert saved[yt2html.VIDEO_KEY]["video"] == data[yt2html.VIDEO_KEY]["video"]
+
+
+# YouTube's reason for sending no formats (the user, 20.12.2026) --------------------------
+
+SME = "Video unavailable. It was blocked due to the claimed content by SME."
+STORYBOARD = [{"format_id": "sb0", "ext": "mhtml", "vcodec": "none", "acodec": "none"}]
+
+
+def test_youtube_s_reason_for_no_formats_in_the_console_and_the_note(tmp_path, youtube, capsys):
+    today = dt.date.today().isoformat()
+    yt2html.main([URL, "-o", str(tmp_path), "--json", "add"])
+    youtube["fresh"], youtube["said"] = STORYBOARD, SME
+    capsys.readouterr()
+    yt2html.main([URL, "-o", str(tmp_path), "--video", "--json", "add"])
+    out = capsys.readouterr().out
+    assert (f"Video skipped, YouTube sent no video or audio formats with the message: {SME}\n"
+            in out)
+    data = saved_data(tmp_path)
+    assert data[yt2html.NOT_SAVED_KEY]["video"] == {   # the whole message, as YouTube's
+        "reason": f"YouTube sent no video or audio formats with the message: {SME}",
+        "date": today, "again": True}
+    assert yt2html.NO_FORMATS_KEY not in data   # the saved data keep their formats
+
+
+def test_a_video_run_with_formats_ends_the_reason(tmp_path, youtube):
+    yt2html.main([URL, "-o", str(tmp_path), "--json", "add"])
+    saved = page(tmp_path).with_suffix(".info.json")
+    data = json.loads(saved.read_text("utf-8"))
+    del data["formats"]
+    data[yt2html.NO_FORMATS_KEY] = {"date": "2026-12-14", "message": SME}
+    saved.write_text(json.dumps(data), encoding="utf-8")
+    yt2html.main([URL, "-o", str(tmp_path), "--video", "--json", "add"])
+    data = saved_data(tmp_path)
+    assert data["formats"] and yt2html.NO_FORMATS_KEY not in data
+    assert "YouTube sent no" not in page(tmp_path).read_text("utf-8")
+

@@ -781,10 +781,13 @@ def test_video_formats_section_above_about_and_the_video_file_row(info):
         html = render(info)
         summary, inner = formats_section(html)
         assert summary == "Video formats · none in the data" and "<table" not in inner
-        assert inner == ('\n<div class="none">no video or audio formats in the data: YouTube '
-                         'sometimes sends none for a while; make the page again later</div>')
+        assert inner == ('\n<div class="none">YouTube sent no video or audio formats on '
+                         '05.11.2026 without a message. This usually passes, so make the page '
+                         'again later.</div>')
         assert html.index('class="formats-info"') < html.index('class="copy-info"')
-        assert row(html, "Video file") == "not downloaded; no video or audio formats in the data"
+        assert row(html, "Video file") == (   # the same words (the user, 20.12.2026)
+            "not downloaded; YouTube sent no video or audio formats on 05.11.2026 without a "
+            "message. This usually passes, so make the page again later.")
     assert ".formats-info .none{margin" in html
 
 
@@ -1191,7 +1194,9 @@ def test_video_file_row_with_a_video_next_to_the_page(capsys, tmp_path, info):
                                        "version)")
     del info["formats"]
     assert row(render(info, video_files=["a&b [TESTVIDEO01].webm"]), "Video file") == (
-        "next to the page: video a&amp;b [TESTVIDEO01].webm; no video or audio formats in the data")
+        "next to the page: video a&amp;b [TESTVIDEO01].webm; YouTube sent no video or audio "
+        "formats on 05.11.2026 without a message. This usually passes, so make the page again "
+        "later.")
     # when the page is made, the file is found by the id and measured
     info["formats"] = video_formats_example()
     saved = tmp_path / "x.info.json"
@@ -1282,12 +1287,12 @@ def test_format_list_audio_lines(info):
     assert yt2html.format_list(info)[1] == ("image: nothing a download can take "
                                             "(no av1 or h264 up to 1080p)")
     del info["formats"]
-    assert yt2html.format_list(info)[1:] == [
-        "no video or audio formats in the data: YouTube sometimes sends none for a while; "
-        "try again later"]
-    assert yt2html.format_list(info, saved=True)[1:] == [
-        "no video or audio formats in the data: YouTube sent none when the data was saved; "
-        "make the page again with --page ovr"]
+    assert yt2html.format_list(info)[1:] == [   # --video-formats: now, without the day
+        "YouTube sent no video or audio formats without a message. This usually passes, so "
+        "try again later."]
+    assert yt2html.format_list(info, saved=True)[1:] == [   # --json show:full: the saved data
+        "YouTube sent no video or audio formats on 05.11.2026 without a message. This usually "
+        "passes, so make the page again later."]
 
 
 def test_video_formats_is_for_youtube_only(capsys):
@@ -1550,36 +1555,64 @@ def test_the_bot_check_is_seen_as_yt_dlp_reports_it(capsys):
     assert "WARNING: [youtube] Sign in to confirm you’re not a bot" in capsys.readouterr().err
 
 
-def bot_checking_ydl(info, warning=BOT):
+HINT = "Use --cookies-from-browser or --cookies for the authentication."
+
+
+def bot_checking_ydl(info, reason="Sign in to confirm you're not a bot"):
+    """yt-dlp as it goes when YouTube sends no formats: its YouTube extractor
+    passes YouTube's reason to raise_no_formats(), with its own sign-in hint
+    after one that asks to sign in, and the warning is printed."""
+    class Extractor:
+        _youtube_login_hint = HINT
+
+        def __init__(self, ydl):
+            self.ydl = ydl
+
+        def raise_no_formats(self, message, expected=False, video_id=None):
+            self.ydl.report_warning(f"[youtube] TESTVIDEO01: {message}")
+
     class Fake:
-        def __init__(self, opts): pass
+        def __init__(self, opts):
+            self.extractor = Extractor(self)
         def __enter__(self): return self
         def __exit__(self, *a): return False
         def report_warning(self, message, *a, **k): print(f"WARNING: {message}")
+        def get_info_extractor(self, key): return self.extractor
         def extract_info(self, url, download):
-            self.report_warning(warning)
+            if reason:
+                self.extractor.raise_no_formats(
+                    f"{reason}. {HINT}" if "sign in" in reason.lower() else reason, True)
             return {key: value for key, value in info.items() if key != "formats"}
         def sanitize_info(self, i): return i
     return Fake
 
 
-@pytest.mark.parametrize("extra, said", [
-    ([], "no video or audio formats in the data: YouTube asked to confirm you're not a bot; "
-         "try later or with --cookies BROWSER"),
-    (["--cookies", "firefox"], "no video or audio formats in the data: YouTube asked to "
-                               "confirm you're not a bot even with your browser's cookies; "
+@pytest.mark.parametrize("extra, note", [
+    ([], "YouTube asked to confirm you're not a bot, so some of the video's data may be "
+         "missing; try later or with --cookies BROWSER"),
+    (["--cookies", "firefox"], "YouTube asked to confirm you're not a bot even with your "
+                               "browser's cookies, so some of the video's data may be missing; "
                                "try later"),
 ])
-def test_video_formats_name_the_bot_check(capsys, monkeypatch, info, extra, said):
+def test_video_formats_name_the_bot_check(capsys, monkeypatch, info, extra, note):
     monkeypatch.setattr(yt2html.yt_dlp, "YoutubeDL", bot_checking_ydl(info))
     yt2html.main(["--video-formats", "TESTVIDEO01", *extra])
     out = capsys.readouterr().out
-    assert f"WARNING: {BOT}" in out and said in out and "sometimes sends none" not in out
+    assert f"WARNING: {BOT}" in out and f"  Note: {note}" in out
+    # YouTube's words, without yt-dlp's hint (the user, 20.12.2026)
+    assert ("YouTube sent no video or audio formats with the message: Sign in to confirm "
+            "you're not a bot.\n") in out
     monkeypatch.setattr(yt2html.yt_dlp, "YoutubeDL",
-                        bot_checking_ydl(info, "[youtube] x: Sign in to confirm your age"))
+                        bot_checking_ydl(info, "Sign in to confirm your age"))
     yt2html.main(["--video-formats", "TESTVIDEO01", *extra])
-    assert ("no video or audio formats in the data: YouTube sometimes sends none for a while; "
-            "try again later") in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert "not a bot" not in out
+    assert ("YouTube sent no video or audio formats with the message: Sign in to confirm "
+            "your age.\n") in out
+    monkeypatch.setattr(yt2html.yt_dlp, "YoutubeDL", bot_checking_ydl(info, None))
+    yt2html.main(["--video-formats", "TESTVIDEO01", *extra])
+    assert ("YouTube sent no video or audio formats without a message. This usually passes, "
+            "so try again later.\n") in capsys.readouterr().out
 
 
 def test_a_page_fetch_names_the_bot_check(capsys, monkeypatch, info):
@@ -1596,6 +1629,82 @@ def test_a_page_fetch_names_the_bot_check(capsys, monkeypatch, info):
         "or make the page again later; if YouTube asked you to confirm you're not a bot, try "
         "with --cookies.")
     monkeypatch.setattr(yt2html.yt_dlp, "YoutubeDL",
-                        bot_checking_ydl(info, "[youtube] x: some other warning"))
+                        bot_checking_ydl(info, "some other reason"))
     assert yt2html.BOT_CHECK_KEY not in yt2html.fetch_info("u", yt2html.parse_args(["u"]))
     assert "not a bot" not in capsys.readouterr().out
+
+
+# YouTube's reason for sending no formats (the user, 20.12.2026) --------------------------
+
+SME = "Video unavailable. It was blocked due to the claimed content by SME."
+
+
+def test_youtube_s_words_without_yt_dlp_s_advice():
+    words = yt2html.youtube_words
+    assert words(SME) == SME
+    assert words(f"Sign in to confirm you're not a bot. {HINT}", HINT) == (
+        "Sign in to confirm you're not a bot.")
+    assert words("This content isn't available, try again later. The current session has been "
+                 "rate-limited by YouTube for up to an hour. It is recommended …") == (
+        "This content isn't available, try again later")
+    assert words("This content isn't available, try again later. Your account has been "
+                 "rate-limited by YouTube …") == "This content isn't available, try again later"
+    assert words("Something. YouTube is requiring a captcha challenge before playback") == (
+        "Something")
+    assert words("Video unavailable.\nThe uploader has not made this video available in your "
+                 "country") == ("Video unavailable. The uploader has not made this video "
+                                "available in your country")   # one line
+
+
+def test_the_reason_is_seen_as_yt_dlp_passes_it(capsys):
+    """yt-dlp's own path: its YouTube extractor's raise_no_formats(), with
+    its real sign-in hint; still printed as yt-dlp's warning."""
+    with yt2html.yt_dlp.YoutubeDL({"quiet": True, "ignore_no_formats_error": True}) as ydl:
+        said = yt2html.watch_no_formats(ydl)
+        extractor = ydl.get_info_extractor("Youtube")
+        extractor.raise_no_formats(SME, expected=True)
+        extractor.raise_no_formats(
+            f"Sign in to confirm you’re not a bot. {extractor._youtube_login_hint}", expected=True)
+    assert said == [SME, "Sign in to confirm you’re not a bot."]
+    assert f"WARNING: [youtube] {SME}" in capsys.readouterr().err
+
+
+def test_a_fetch_keeps_youtube_s_reason_while_there_are_no_formats(monkeypatch, info):
+    monkeypatch.setattr(yt2html, "add_watch_page_data", lambda ydl, i, cards=True: None)
+    monkeypatch.setattr(yt2html.yt_dlp, "YoutubeDL", bot_checking_ydl(info, SME))
+    fetched = yt2html.fetch_info("u", yt2html.parse_args(["u"]))
+    today = dt.date.today().isoformat()
+    assert fetched[yt2html.NO_FORMATS_KEY] == {"date": today, "message": SME}
+    assert yt2html.saved_form(fetched)[yt2html.NO_FORMATS_KEY] == {"date": today, "message": SME}
+    monkeypatch.setattr(yt2html.yt_dlp, "YoutubeDL", bot_checking_ydl(info, None))
+    assert yt2html.fetch_info("u", yt2html.parse_args(["u"]))[yt2html.NO_FORMATS_KEY] == {
+        "date": today}                                    # none given: the day only
+    for said, kept in (([""], {}), (["", SME], {"message": SME})):   # only yt-dlp's advice: none
+        fresh = {"id": "x"}
+        yt2html.note_no_formats(fresh, said)
+        assert fresh[yt2html.NO_FORMATS_KEY] == {"date": today, **kept}
+    # formats came (a reason said anyway): no key
+
+    class WithFormats(bot_checking_ydl(info, SME)):
+        def extract_info(self, url, download):
+            self.extractor.raise_no_formats(SME, True)
+            return {**info, "formats": video_formats_example()}
+    monkeypatch.setattr(yt2html.yt_dlp, "YoutubeDL", WithFormats)
+    assert yt2html.NO_FORMATS_KEY not in yt2html.fetch_info("u", yt2html.parse_args(["u"]))
+
+
+def test_the_one_wording_on_the_page_in_about_and_in_show(info):
+    info.pop("formats", None)
+    info[yt2html.NO_FORMATS_KEY] = {"date": "2026-12-14", "message": "A <b> & B."}
+    said = ("YouTube sent no video or audio formats on 14.12.2026 with the message: "
+            "A &lt;b&gt; &amp; B.")
+    html = render(info)
+    summary, inner = formats_section(html)
+    assert summary == "Video formats · none in the data"
+    assert inner == f'\n<div class="none">{said}</div>'
+    assert row(html, "Video file") == f"not downloaded; {said}"
+    assert yt2html.format_list(info, saved=True)[1:] == [
+        "YouTube sent no video or audio formats on 14.12.2026 with the message: A <b> & B."]
+    assert yt2html.format_list(info)[1:] == [   # --video-formats: now, without the day
+        "YouTube sent no video or audio formats with the message: A <b> & B."]
+

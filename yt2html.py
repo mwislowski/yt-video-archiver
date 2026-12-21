@@ -300,6 +300,74 @@ def bot_check(seen: list[str], args: argparse.Namespace) -> tuple[str, str] | No
     return "YouTube asked to confirm you're not a bot", "try later or with --cookies BROWSER"
 
 
+# YouTube's words when it sends no video or audio formats (e.g. "Video
+# unavailable. It was blocked due to the claimed content by SME."), kept with
+# the day while the data have no formats (the user, 20.12.2026): {"date",
+# "message"}; no message when YouTube gave none. Gone when a --video run
+# saves a list with formats; a --json refresh leaves the formats as they are.
+NO_FORMATS_KEY = "yt2html_no_formats"
+# what yt-dlp adds to YouTube's words: its advice (cookies, the rate limit, a
+# captcha), cut off
+YT_DLP_ADVICE = (". YouTube is requiring a captcha", ". Your account has been rate-limited",
+                 ". The current session has been rate-limited")
+
+
+def youtube_words(text: str, advice: str = "") -> str:
+    """YouTube's reason as yt-dlp passes it on, without what yt-dlp adds
+    (`advice`: its sign-in hint), on one line."""
+    for marker in (advice, *YT_DLP_ADVICE):
+        if marker and marker in text:
+            text = text[:text.index(marker)]
+    return " ".join(text.split())
+
+
+def watch_no_formats(ydl) -> list[str]:
+    """YouTube's reasons for sending no formats, as yt-dlp's YouTube
+    extractor passes them to raise_no_formats() (a warning, as the program
+    sets ignore_no_formats_error); yt-dlp prints them as before."""
+    said = []
+    try:
+        extractor = ydl.get_info_extractor("Youtube")
+    except Exception:   # (the tests' stand-ins for yt-dlp)
+        return said
+    passing = getattr(extractor, "raise_no_formats", None)
+    if passing is None:
+        return said
+
+    def watched(message, *more, **named):
+        try:
+            advice = extractor._youtube_login_hint
+        except Exception:
+            advice = ""
+        said.append(youtube_words(str(message), advice))
+        return passing(message, *more, **named)
+    extractor.raise_no_formats = watched
+    return said
+
+
+def note_no_formats(info: dict, said: list[str]) -> None:
+    """Fetched data without video or audio formats: YouTube's reason and the
+    day (NO_FORMATS_KEY)."""
+    if video_choice(info) is None:
+        reason = next((text for text in said if text), None)   # (yt-dlp says one)
+        info[NO_FORMATS_KEY] = {"date": dt.date.today().isoformat(),
+                                **({"message": reason} if reason else {})}
+
+
+def no_formats_text(info: dict, console: bool = False) -> str:
+    """The one wording for data without formats (the user, 20.12.2026), on
+    the page, in "About this copy" and in --json show; in the console
+    (`console`) without the day."""
+    said = info.get(NO_FORMATS_KEY) or {}
+    day = said.get("date") or info.get(ARCHIVED_KEY)
+    text = "YouTube sent no video or audio formats" + (
+        f" on {format_date(day)}" if day and not console else "")
+    if said.get("message"):
+        return f"{text} with the message: {said['message']}"
+    return (f"{text} without a message. This usually passes, so "
+            + ("try again later." if console else "make the page again later."))
+
+
 def note_bot_check(info: dict, seen: list[str], args: argparse.Namespace) -> None:
     """Fetched data for a page: the console says it once, and the data keep it
     for the run (uncertain_warning())."""
@@ -318,11 +386,11 @@ def fetch_formats(url: str, args: argparse.Namespace) -> dict:
     if args.cookies:
         opts["cookiesfrombrowser"] = cookies_spec(args.cookies)
     with yt_dlp.YoutubeDL(opts) as ydl:
-        seen = watch_bot_check(ydl)
+        seen, said = watch_bot_check(ydl), watch_no_formats(ydl)
         info = ydl.sanitize_info(ydl.extract_info(url, download=False))
         download = download_record(ydl, args)
-    if bot_check(seen, args):
-        info[BOT_CHECK_KEY] = bot_check(seen, args)
+    note_bot_check(info, seen, args)
+    note_no_formats(info, said)
     if getattr(args, "olang", None):
         info[OLANG_KEY] = args.olang
     info[DOWNLOAD_KEY] = download
@@ -378,9 +446,11 @@ def fetch_info(url: str, args: argparse.Namespace) -> dict:
         opts["cookiesfrombrowser"] = cookies_spec(args.cookies)
     started = time.monotonic()
     with yt_dlp.YoutubeDL(opts) as ydl:
-        seen = watch_bot_check(ydl)
+        seen, said = watch_bot_check(ydl), watch_no_formats(ydl)
         info = ydl.sanitize_info(ydl.extract_info(url, download=False))
         note_bot_check(info, seen, args)
+        if info.get("_type") not in ("playlist", "multi_video"):
+            note_no_formats(info, said)
         info[ARCHIVED_KEY] = dt.date.today().isoformat()
         stamp_comment_times(info.get("comments"), info[ARCHIVED_KEY])
         if getattr(args, "olang", None):
@@ -5947,13 +6017,6 @@ def formats_table(title: str, head: list[str], rows: list[list], sizes: range = 
 
 
 
-# Without video and audio formats (only the storyboard images for the seek
-# bar's preview, or none at all): YouTube sometimes sends none for a while,
-# e.g. after several requests for the same video.
-NO_FORMATS = "no video or audio formats in the data"
-NO_FORMATS_WHY = "YouTube sometimes sends none for a while"
-
-
 def own_translations_line(own: list[tuple[str, str]]) -> str:
     """"own translations: de, en (added 22.11.2026), fr (added 25.11.2026)":
     the codes yellow (this copy has them), by the day they were added."""
@@ -5973,8 +6036,8 @@ def render_video_formats(info: dict, own: list[tuple[str, str]] = ()) -> str:
     overview = video_overview(info)
     if overview is None:
         return ('<details class="formats-info"><summary>Video formats<span class="rest"> · '
-                f'none in the data</span></summary>\n<div class="none">{NO_FORMATS}: '
-                f'{NO_FORMATS_WHY}; make the page again later</div></details>')
+                f'none in the data</span></summary>\n<div class="none">'
+                f'{esc(no_formats_text(info))}</div></details>')
     image, languages = overview["image"], overview["languages"]
     parts = []
     if image["rows"]:
@@ -6045,7 +6108,7 @@ def about_video_file(info: dict, video_files: list[str] | None = None,
         groups.append(f"next to the page: {found}")
     text = "; ".join(groups) or "not downloaded"
     if overview is None:
-        return f"{text}; {NO_FORMATS}"
+        return f"{text}; {esc(no_formats_text(info))}"
     text += f"; Deno at download: {overview['deno']}"
     if overview["signed_in"]:
         text += "; signed in, so YouTube offered no HLS formats"
@@ -6073,11 +6136,7 @@ def format_list(info: dict, saved: bool = False) -> list[str]:
     lines = [f"{info.get('title') or info.get('id')} [{info.get('id')}]"]
     overview = video_overview(info)
     if overview is None:
-        said = info.get(BOT_CHECK_KEY)
-        return lines + [f"{NO_FORMATS}: " + ("YouTube sent none when the data was saved; make "
-                                             "the page again with --page ovr" if saved
-                                             else f"{said[0]}; {said[1]}" if said
-                                             else f"{NO_FORMATS_WHY}; try again later")]
+        return lines + [no_formats_text(info, console=not saved)]
     variants = overview["variants"]
     if variants:
         audio = overview["image"]["audio"]
@@ -8368,9 +8427,13 @@ class VideoSkipped(Exception):
     NOT_SAVED_KEY when the data are saved; `again`: whether the same command
     may get it later."""
 
-    def __init__(self, message: str, keys: tuple = (), again: bool = True):
+    def __init__(self, message: str, keys: tuple = (), again: bool = True,
+                 note: str | None = None, comma: bool = False):
         super().__init__(message)
         self.keys, self.again = tuple(keys), again
+        # the note's words (else the first sentence), and whether the console
+        # joins it with a comma ("Video skipped, YouTube sent no …: …")
+        self.note, self.comma = note, comma
 
 
 class PartlyDownloaded(Exception):
@@ -8674,9 +8737,9 @@ def download_video(source: str, args: argparse.Namespace, page: Path,
             (choice.original or ("",))[0]) != base_language(data[OLANG_KEY]):
         log(f"  Note: no audio track in '{data[OLANG_KEY]}' (--olang); the video's own audio "
             f"is taken.")
-    if choice is None:
-        raise VideoSkipped("no video or audio formats in the list (YouTube sometimes sends "
-                           "none for a while; try again later).", asked_keys)
+    if choice is None:   # (the saved data keep their formats, and their reason)
+        said = no_formats_text(fresh, console=True)
+        raise VideoSkipped(said, asked_keys, note=said.split(". This usually")[0], comma=True)
     variant = choose_variant(choice, spec)
     audio = choice.main_audio
     if take_image and (not variant or not audio):
@@ -9964,11 +10027,12 @@ def run_command(argv=None) -> int:
             left_for_next_run()
             return
         except VideoSkipped as reason:
-            log(f"Video skipped: {reason}")
+            log(f"Video skipped{', ' if reason.comma else ': '}{reason}")
             videos["skipped"] += 1
             changes = {}
             for key in reason.keys:   # what it asked for, noted (the first sentence)
-                note_gap(changes, key, str(reason).split(". ")[0].rstrip("."), reason.again)
+                note_gap(changes, key, reason.note or str(reason).split(". ")[0].rstrip("."),
+                         reason.again)
             note_skipped(outcome, changes)
             return
         except Exception as error:
@@ -10005,6 +10069,7 @@ def run_command(argv=None) -> int:
                 return
             if formats:
                 info["formats"] = formats   # the list the video was chosen from
+                info.pop(NO_FORMATS_KEY, None)
             info[VIDEO_KEY] = record
             set_gaps(info, gaps)
             if outcome.get("updating"):
