@@ -1232,9 +1232,10 @@ INDEX_CSS = """
   .index .thumb{width:96px}
 }
 /* The player on the left (the page player's look, shown by the script):
-   one row of eight equal buttons that wraps in a narrow panel, the speeds,
-   the title of the file playing; greyed until the first play */
-.player.ix-player .ix-controls button{width:50px}
+   one row of eight equal buttons that wraps in a narrow panel, the speeds
+   lower but as wide, each under a button (the user, 24.12.2026), the title
+   of the file playing; greyed until the first play */
+.player.ix-player .ix-controls button,.player.ix-player .speed button{width:50px}
 .player.ix-player button[data-do=autoplay][aria-pressed=true]{background:var(--accent);
   color:var(--on-accent)}
 .ix-player .seek input:disabled{opacity:.45}

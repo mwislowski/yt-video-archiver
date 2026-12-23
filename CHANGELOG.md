@@ -4,6 +4,12 @@ All notable changes to this project. Versions before 1.0: the third number for f
 
 ## [Unreleased]
 
+## [0.16.7] - 2026-12-24
+
+### Changed
+
+- **The index player's speed buttons are as wide as the buttons above them,** so each speed stands under a button (they stay lower, with the smaller type). The video page's player is unchanged.
+
 ## [0.16.6] - 2026-12-23
 
 ### Added
@@ -662,7 +668,8 @@ First release.
 - Themes with `--theme`: `auto` (follows the device), `dark`, `light`.
 - `--save-json` and `--from-json` to keep the data and rebuild pages without downloading.
 
-[Unreleased]: https://github.com/mwislowski/yt-video-archiver/compare/v0.16.6...HEAD
+[Unreleased]: https://github.com/mwislowski/yt-video-archiver/compare/v0.16.7...HEAD
+[0.16.7]: https://github.com/mwislowski/yt-video-archiver/compare/v0.16.6...v0.16.7
 [0.16.6]: https://github.com/mwislowski/yt-video-archiver/compare/v0.16.5...v0.16.6
 [0.16.5]: https://github.com/mwislowski/yt-video-archiver/compare/v0.16.4...v0.16.5
 [0.16.4]: https://github.com/mwislowski/yt-video-archiver/compare/v0.16.3...v0.16.4

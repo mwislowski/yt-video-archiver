@@ -446,6 +446,22 @@ def test_autoplay_scrolls_only_if_the_row_that_ended_was_in_view(open_index):
                            ".getBoundingClientRect(); return r.bottom <= innerHeight; }")
 
 
+@pytest.mark.parametrize("width", [1700, 1280])
+def test_the_speeds_stand_in_the_columns_of_the_buttons_above(open_index, width):
+    """Every button of both rows equally wide (the user, 24.12.2026); where the
+    panel is wide enough for a row of eight, each speed under a button."""
+    page = open_index("a.webm\n", files=["a.webm"], width=width)
+    boxes = page.evaluate("""() => ['.ix-controls button', '.ix-player .speed button'].map(s =>
+        [...document.querySelectorAll(s)].map(b => {
+            const r = b.getBoundingClientRect(); return [r.left, r.top, r.width]; }))""")
+    controls, speeds = boxes
+    assert len(controls) == len(speeds) == 8
+    assert {w for _, _, w in controls + speeds} == {controls[0][2]}
+    rows = lambda buttons: [[left for left, top, _ in buttons if top == t]
+                            for t in sorted({top for _, top, _ in buttons})]
+    assert rows(controls) == rows(speeds)          # the same columns, also when wrapped
+
+
 def test_in_a_narrow_window_the_row_comes_out_from_under_the_panel(open_index):
     page = open_index(f"a.webm\n{NOTES}b.webm\n", files=["a.webm", "b.webm"],
                       width=600, height=900)
