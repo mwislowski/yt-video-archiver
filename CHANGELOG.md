@@ -4,6 +4,12 @@ All notable changes to this project. Versions before 1.0: the third number for f
 
 ## [Unreleased]
 
+## [0.16.6] - 2026-12-23
+
+### Added
+
+- **Times in a video's note in a list file play the video from there:** `> Loops from 3:15, ((12:40–15:05 discussion))` after a video makes `3:15`, `12:40` and `15:05` links (times as on YouTube, within the video's duration). A click plays the video's file in the index's player from that moment; without a file in the folder the link opens the video on YouTube at that second. A backslash keeps a time as text: `\12:30`. A hyphen between two such times becomes a range's dash: `0:00-37:11` shows as `0:00–37:11`. Notes of chapters, playlists and the list, and subtitles, are unchanged. Make the index again (`--index-only`) for the links.
+
 ### Changed
 
 - **When YouTube sends no video or audio formats, the page says why in YouTube's own words:** `YouTube sent no video or audio formats on 14.12.2026 with the message: Video unavailable. It was blocked due to the claimed content by SME.`, the same sentence in the *Video formats* section, the *Video file* row of *About this copy* and `--json show`; in the console `Video skipped, YouTube sent no video or audio formats with the message: …`. The reason is kept in the saved data with the day while they have no formats (`yt2html_no_formats`). Without YouTube's words: `… without a message. This usually passes, so make the page again later.` Before, the page guessed that YouTube sends none for a while, even for a video blocked by a rights holder.
@@ -656,7 +662,8 @@ First release.
 - Themes with `--theme`: `auto` (follows the device), `dark`, `light`.
 - `--save-json` and `--from-json` to keep the data and rebuild pages without downloading.
 
-[Unreleased]: https://github.com/mwislowski/yt-video-archiver/compare/v0.16.5...HEAD
+[Unreleased]: https://github.com/mwislowski/yt-video-archiver/compare/v0.16.6...HEAD
+[0.16.6]: https://github.com/mwislowski/yt-video-archiver/compare/v0.16.5...v0.16.6
 [0.16.5]: https://github.com/mwislowski/yt-video-archiver/compare/v0.16.4...v0.16.5
 [0.16.4]: https://github.com/mwislowski/yt-video-archiver/compare/v0.16.3...v0.16.4
 [0.16.3]: https://github.com/mwislowski/yt-video-archiver/compare/v0.16.2...v0.16.3

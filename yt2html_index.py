@@ -745,13 +745,49 @@ NOTE_URL_RE = re.compile(r"(?<![^\W_])https?://[^\s<>\"]+")
 # the tags emphasis puts in, which another emphasis must not cross
 TAGS = (('<span class="aside">', "</span>"), ("<strong>", "</strong>"))
 NOTE_LINK_RE = re.compile(r"\[([^\]]*)\]\((https?://[^\s)]+)\)")
+# A time in a video's note (the user, 23.12.2026): a link to that moment, as
+# on the video's page; a backslash right before it keeps it text, and is left
+# out only then (before anything that would not be a link it stays as written)
+NOTE_TIME_RE = re.compile(r"(\\?)(" + core.TIME_PATTERN + ")")
+# A range of two such times written with a hyphen, 0:00-37:11 or 0:00 - 37:11
+# (the same space on both sides), gets the range's dash, as the program
+# writes its own ranges (the user, 23.12.2026)
+NOTE_RANGE_RE = re.compile(r"(\\?)(" + core.TIME_PATTERN + r")( ?)-( ?)(\\?)("
+                           + core.TIME_PATTERN + ")")
 
 
-def note_html(text: str) -> str:
+@dataclass
+class NoteTimes:
+    """What the times in the notes of one row link to: the video on YouTube
+    (None: not a YouTube video, or no longer there) and the file in the
+    folder (its player, or the file itself without JavaScript); `duration`
+    in seconds (None: unknown, every time counts)."""
+    youtube: str | None
+    file: Path | None
+    duration: float | None
+
+    def link(self, token: str) -> str | None:
+        """The link of a time, or None when it is no time of this video or
+        there is nothing to link it to."""
+        seconds = core.time_seconds(token, self.duration)
+        if seconds is None or not (self.youtube or self.file):
+            return None
+        href = (f"{self.youtube}&t={seconds}s" if self.youtube
+                else f"{urllib.parse.quote(self.file.name)}#t={seconds}")
+        # class t: the player plays it, in the colour of the video page's times
+        # that play the copy; without a file a plain link, as "YouTube"
+        played = f' class="t" data-t="{seconds}"' if self.file else ""
+        return (f'<a{played} href="{core.esc(href)}" target="_blank" '
+                f'rel="noopener noreferrer">{core.esc(token)}</a>')
+
+
+def note_html(text: str, times: NoteTimes | None = None) -> str:
     """A paragraph of a note: escaped, [text](https://address) links,
-    **bold**, *italic* / _italic_ and ((grey)) (also round a link). Anything
-    else stays as written, tags and bare addresses included (no emphasis
-    inside an address)."""
+    **bold**, *italic* / _italic_ and ((grey)) (also round a link); with
+    `times` (a video's note), its times as links to that moment, \\1:30 as
+    text, and a hyphen between two of them the range's dash. Anything else
+    stays as written, tags and bare addresses included (no emphasis inside
+    an address; no time inside a link or an address)."""
     links = []
 
     def keep(html: str) -> str:   # a mark the escaping and emphasis leave alone
@@ -776,7 +812,23 @@ def note_html(text: str) -> str:
 
     part = NOTE_LINK_RE.sub(lambda m: keep(core.link(m.group(2), m.group(1) or m.group(2))),
                             text.replace("\0", ""))
-    part = core.esc(NOTE_URL_RE.sub(bare, part))
+    part = NOTE_URL_RE.sub(bare, part)
+    if times:
+        def dash(found: re.Match) -> str:
+            first_mark, first, before, after, second_mark, second = found.groups()
+            if before != after or times.link(first) is None or times.link(second) is None:
+                return found.group(0)
+            return f"{first_mark}{first}{before}\u2013{after}{second_mark}{second}"
+        part = NOTE_RANGE_RE.sub(dash, part)
+
+        def time(found: re.Match) -> str:
+            backslash, token = found.groups()
+            html = times.link(token)
+            if html is None:
+                return found.group(0)             # no link: as written, a backslash too
+            return token if backslash else keep(html)
+        part = NOTE_TIME_RE.sub(time, part)
+    part = core.esc(part)
     part = ASIDE_RE.sub(r'<span class="aside">\1</span>', part)
     part = BOLD_RE.sub(balanced(lambda inner: f"<strong>{inner}</strong>"), part)
     part = ITALIC_RE.sub(balanced(lambda inner: f"<em>{inner}</em>"), part)
@@ -824,10 +876,10 @@ class Builder:
             parts = self.unread_playlist(row)
         else:
             parts = self.video(row)
-        thumb, title, line, missing = parts
+        thumb, title, line, missing, times = parts
         if row.removed:
             line = [*line, '<span class="removed">removed from the playlist</span>']
-        notes = (f'<div class="note">{"".join(f"<p>{note_html(p)}</p>" for p in row.notes)}'
+        notes = (f'<div class="note">{"".join(f"<p>{note_html(p, times)}</p>" for p in row.notes)}'
                  f'</div>' if row.notes else "")
         if row.subtitle:
             # under the title, in its column (not under the number), formatted as a
@@ -921,7 +973,7 @@ class Builder:
         day = day_of(meta)
         return day.strftime(core.DATE_FORMAT) if day else ""
 
-    def video(self, row: Row) -> tuple[str, str, list[str], bool]:
+    def video(self, row: Row) -> tuple[str, str, list[str], bool, NoteTimes]:
         video_id = row.ref
         page, meta = self.page_of(video_id)
         if page and "yt2html:metadata" not in meta:
@@ -947,15 +999,16 @@ class Builder:
             except (KeyError, ValueError):
                 duration = None
             language = row.lang or (meta.get("yt2html:language") or "").lower()
+            times = NoteTimes(None if "yt2html:unavailable" in meta else url, file, duration)
             if file:
                 kind = format_label(file)
                 return (self.thumb(duration, meta.get("yt2html:cover"), kind, file),
                         name, [self.day_in_line(meta, row), self.time_in_line(duration), language,
                                f'<span title="{core.esc(file.name)}">{kind}</span>', youtube],
-                        False)
+                        False, times)
             return (self.thumb(duration, meta.get("yt2html:cover")), name,
                     [self.day_in_line(meta, row), self.time_in_line(duration), language,
-                     '<span class="miss">only the page downloaded</span>', youtube], True)
+                     '<span class="miss">only the page downloaded</span>', youtube], True, times)
         name = f'<span class="name">{shown}</span>'
         if file:
             duration = file_duration(file)
@@ -964,14 +1017,16 @@ class Builder:
                                          f"no page ({file.name})", " (--index makes it)"))
             return (self.thumb(duration, label=kind, file=file), name,
                     [self.day_in_line(meta, row), self.time_in_line(duration), row.lang,
-                     f'<span title="{core.esc(file.name)}">{kind}</span>', youtube], False)
+                     f'<span title="{core.esc(file.name)}">{kind}</span>', youtube], False,
+                    NoteTimes(url, file, duration))
         self.missing.setdefault(row.line, []).append(video_id)
         youtube = f'<a href="{core.esc(url)}" target="_blank" rel="noopener noreferrer">YouTube</a>'
         return (self.thumb(None), name,
                 [self.day_in_line(meta, row), row.lang,
-                 '<span class="miss">not downloaded</span>', youtube], True)
+                 '<span class="miss">not downloaded</span>', youtube], True,
+                NoteTimes(url, None, None))
 
-    def own_file(self, row: Row) -> tuple[str, str, list[str], bool]:
+    def own_file(self, row: Row) -> tuple[str, str, list[str], bool, NoteTimes | None]:
         path = self.output_dir / row.ref
         title = row.title or Path(row.ref).stem
         name = f'<span class="name">{core.esc(title)}</span>'
@@ -980,20 +1035,22 @@ class Builder:
                                          f"for in {self.output_dir}; check the name)", ""))
             return (self.thumb(None), name,
                     [self.day_in_line({}, row), row.lang,
-                     f'<span class="miss" title="{core.esc(row.ref)}">file not found</span>'], True)
+                     f'<span class="miss" title="{core.esc(row.ref)}">file not found</span>'], True,
+                    None)
         duration = file_duration(path)
         kind = format_label(path)
         return (self.thumb(duration, label=kind, file=path), name,
                 [self.day_in_line({}, row), self.time_in_line(duration), row.lang,
-                 f'<span title="{core.esc(path.name)}">{kind}</span>'], False)
+                 f'<span title="{core.esc(path.name)}">{kind}</span>'], False,
+                NoteTimes(None, path, duration))
 
-    def unread_playlist(self, row: Row) -> tuple[str, str, list[str], bool]:
+    def unread_playlist(self, row: Row) -> tuple[str, str, list[str], bool, None]:
         url = f"{core.YOUTUBE}/playlist?list={row.ref}"
         shown = core.esc(row.title) if row.title else f'<span class="id">{core.esc(row.ref)}</span>'
         return (self.thumb(None), f'<span class="name">{shown}</span>',
                 ['<span class="miss">playlist could not be read</span>',
                  f'<a href="{core.esc(url)}" target="_blank" rel="noopener noreferrer">YouTube</a>'],
-                True)
+                True, None)
 
     # -- blocks ----------------------------------------------------------------
 
@@ -1258,6 +1315,9 @@ PLAYER_JS = r"""
   // start of the other file. A file that failed has no state of its own: the
   // one from before it stays. A thumbnail and Autoplay always play.
   var playOn = true;
+  // A time clicked in a note of a file not yet loaded: where to go once the
+  // file says its duration (before that the browser ignores a new position).
+  var startAt = null;
   function clock(s) {
     s = Math.floor(s || 0);
     var h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), sec = String(s % 60);
@@ -1291,6 +1351,7 @@ PLAYER_JS = r"""
   function load(i, play) {
     if (current >= 0) rowOf(current).classList.remove('now');
     playOn = play;
+    startAt = null;
     current = i;
     rowOf(i).classList.add('now');
     playing.textContent = titleOf(i);
@@ -1388,6 +1449,26 @@ PLAYER_JS = r"""
       e.stopPropagation();
       choose();
     });
+  });
+  // A time in a video's note (the user, 23.12.2026) plays its file from that
+  // moment, as its thumbnail would from the start. Ctrl, Shift, the middle
+  // button, a row without a file and a file that could not be played follow
+  // the link: YouTube at that second, or one's own file itself.
+  document.addEventListener('click', function (e) {
+    if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+    var link = e.target.closest('.index .note a.t[data-t]');
+    if (!link) return;
+    var i = items.indexOf(link.closest('.row').querySelector('[data-file]'));
+    if (i < 0 || isFailed(i)) return;
+    e.preventDefault();
+    var t = Number(link.dataset.t);
+    if (i !== current) load(i, true);
+    if (video.readyState >= 1) jump(t); else startAt = t;
+    video.play().catch(function () {});
+  });
+  video.addEventListener('loadedmetadata', function () {
+    if (startAt !== null) jump(startAt);
+    startAt = null;
   });
   seek.addEventListener('input', function () { jump(Number(seek.value)); });
   video.addEventListener('loadedmetadata', function () {

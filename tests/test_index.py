@@ -505,6 +505,121 @@ def test_note_formatting(tmp_path, note, shown):
     assert f'<div class="note d0"><p>{shown}</p></div>' in html(tmp_path, f"> {note}\n")
 
 
+# Times in a video's note (the user, 23.12.2026) ------------------------------------
+
+YT = "https://www.youtube.com/watch?v=TESTVIDEO01&amp;t="
+
+
+def note_of(tmp_path, text: str) -> str:
+    """The note of the only row of the list."""
+    row, = rows(html(tmp_path, text))
+    return re.search(r'<div class="note"><p>(.*?)</p></div>', row).group(1)
+
+
+def played(seconds: int, href: str, text: str) -> str:
+    return (f'<a class="t" data-t="{seconds}" href="{href}" target="_blank" '
+            f'rel="noopener noreferrer">{text}</a>')
+
+
+def youtube_only(seconds: int, text: str) -> str:
+    return f'<a href="{YT}{seconds}s" target="_blank" rel="noopener noreferrer">{text}</a>'
+
+
+def test_times_in_the_note_of_a_video_with_its_file_play_it(tmp_path):
+    page(tmp_path, "TESTVIDEO01", duration="1308")
+    (tmp_path / "Page TESTVIDEO01 [TESTVIDEO01].webm").write_bytes(b"")
+    note = note_of(tmp_path, "TESTVIDEO01\n> From 3:15 to 1:02:03, 21:48 is the end\n")
+    assert note == (f'From {played(195, f"{YT}195s", "3:15")} to 1:02:03, '
+                    f'{played(1308, f"{YT}1308s", "21:48")} is the end')
+
+
+@pytest.mark.parametrize("text, shown", [
+    ("21:49 1:00:00 4:61 1:60:00 99:99", "21:49 1:00:00 4:61 1:60:00 99:99"),   # no time of it
+    ("\\3:15 and \\0:00", "3:15 and 0:00"),        # a backslash keeps a time text
+    ("\\21:49 and \\4:61 and \\x", "\\21:49 and \\4:61 and \\x"),   # else as written
+    ("a3:15 3:15a 1.3:15 3:15:1 12:3:15", "a3:15 3:15a 1.3:15 3:15:1 12:3:15"),   # inside more
+    ("[at 3:15](https://e.org/3:15) https://e.org/?t=3:15",            # in links and addresses
+     '<a href="https://e.org/3:15" target="_blank" rel="noopener noreferrer">at 3:15</a> '
+     "https://e.org/?t=3:15"),
+])
+def test_what_is_no_time_link_in_a_note(tmp_path, text, shown):
+    page(tmp_path, "TESTVIDEO01", duration="1308")
+    assert note_of(tmp_path, f"TESTVIDEO01\n> {text}\n") == shown
+
+
+def test_times_in_emphasis_and_grey_and_a_range(tmp_path):
+    page(tmp_path, "TESTVIDEO01", duration="1308")
+    assert note_of(tmp_path, "TESTVIDEO01\n> **0:05** ((1:00–2:00 talk))\n") == (
+        f'<strong>{youtube_only(5, "0:05")}</strong> <span class="aside">'
+        f'{youtube_only(60, "1:00")}–{youtube_only(120, "2:00")} talk</span>')
+
+
+@pytest.mark.parametrize("text, shown", [
+    ("0:00-0:05", f'{youtube_only(0, "0:00")}–{youtube_only(5, "0:05")}'),
+    ("(0:00 - 0:05)", f'({youtube_only(0, "0:00")} – {youtube_only(5, "0:05")})'),
+    ("\\0:00-\\0:05", "0:00–0:05"),            # still two times of the video
+    ("0:00 -0:05", f'{youtube_only(0, "0:00")} -{youtube_only(5, "0:05")}'),   # unlike spaces
+    ("0:00  -  0:05", f'{youtube_only(0, "0:00")}  -  {youtube_only(5, "0:05")}'),
+    ("0:00-30:00", f'{youtube_only(0, "0:00")}-30:00'),    # past the end: no range of it
+    ("4:61-5:00", f'4:61-{youtube_only(300, "5:00")}'),
+    ("https://e.org/?t=0:00-0:05", "https://e.org/?t=0:00-0:05"),
+    # the user's example (23.12.2026): links of Markdown stay links, as written
+    ("([0:00](https://www.youtube.com/watch?t=0s)-[37:11](https://www.youtube.com/watch?t=2231s))",
+     '(<a href="https://www.youtube.com/watch?t=0s" target="_blank" rel="noopener noreferrer">'
+     '0:00</a>-<a href="https://www.youtube.com/watch?t=2231s" target="_blank" '
+     'rel="noopener noreferrer">37:11</a>)'),
+])
+def test_a_hyphen_between_two_times_becomes_the_range_dash(tmp_path, text, shown):
+    page(tmp_path, "TESTVIDEO01", duration="1308")
+    assert note_of(tmp_path, f"TESTVIDEO01\n> {text}\n") == shown
+
+
+def test_times_without_a_file_link_to_youtube(tmp_path):
+    page(tmp_path, "TESTVIDEO01", duration="1308")             # only the page
+    assert note_of(tmp_path, "TESTVIDEO01\n> 3:15\n") == youtube_only(195, "3:15")
+    # not downloaded: the duration is unknown, so every time counts
+    assert note_of(tmp_path, "TESTVIDEO02\n> 59:59\n") == (
+        '<a href="https://www.youtube.com/watch?v=TESTVIDEO02&amp;t=3599s" target="_blank" '
+        'rel="noopener noreferrer">59:59</a>')
+
+
+def test_times_of_a_video_gone_from_youtube_and_of_own_files(tmp_path):
+    page(tmp_path, "TESTVIDEO01", duration="1308", unavailable="12.12.2026")
+    (tmp_path / "Page TESTVIDEO01 [TESTVIDEO01].webm").write_bytes(b"")
+    assert note_of(tmp_path, "TESTVIDEO01\n> 3:15\n") == played(
+        195, "Page%20TESTVIDEO01%20%5BTESTVIDEO01%5D.webm#t=195", "3:15")
+    (tmp_path / "Page TESTVIDEO01 [TESTVIDEO01].webm").unlink()    # nothing to link to
+    assert note_of(tmp_path, "TESTVIDEO01\n> \\3:15\n") == "\\3:15"
+    # one's own file: its duration from the file (1.5 s)
+    shutil.copy(DATA / "short.webm", tmp_path / "my clip.webm")
+    assert note_of(tmp_path, "my clip.webm\n> 0:01 0:02\n") == (
+        played(1, "my%20clip.webm#t=1", "0:01") + " 0:02")
+    assert note_of(tmp_path, "gone.webm\n> 0:01\n") == "0:01"     # file not found
+    # a video's file without its page: the duration from the file too
+    shutil.copy(DATA / "short.webm", tmp_path / "Clip [TESTVIDEO03].webm")
+    assert note_of(tmp_path, "TESTVIDEO03\n> 0:01 0:02\n") == (
+        played(1, "https://www.youtube.com/watch?v=TESTVIDEO03&amp;t=1s", "0:01") + " 0:02")
+
+
+def test_times_elsewhere_stay_text(tmp_path):
+    page(tmp_path, "TESTVIDEO01", duration="1308")
+    result = html(tmp_path, "> list 3:15 \\3:15 0:00-1:00\n## Part\n> chapter 3:15-4:00\n"
+                            "= Title\n= sub 3:15-4:00\nTESTVIDEO01\n")
+    assert '<div class="note d0"><p>list 3:15 \\3:15 0:00-1:00</p></div>' in result
+    assert "<p>chapter 3:15-4:00</p>" in result
+    assert ">sub 3:15-4:00</div>" in result
+    assert 'data-t=' not in result and "&amp;t=" not in result
+
+
+def test_time_seconds_is_the_rule_of_the_pages():
+    assert yt2html.time_seconds("3:15", None) == 195
+    assert yt2html.time_seconds("1:02:03", 3723) == 3723
+    assert yt2html.time_seconds("1:02:03", 3722) is None
+    assert yt2html.time_seconds("0:60", None) is None
+    assert yt2html.time_seconds("1:60:00", None) is None
+    assert yt2html.time_seconds("60:00", None) == 3600     # minutes over 59 without hours
+
+
 def test_grey_in_notes_of_rows_and_in_the_style(tmp_path):
     row, = rows(html(tmp_path, "TESTVIDEO01\n> Of the video ((aside))\n"))
     assert '<p>Of the video <span class="aside">aside</span></p>' in row

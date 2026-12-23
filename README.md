@@ -194,7 +194,7 @@ PLeBgIYTbh-CwGJwFnluRTgBkvcM2q6jOO
 | an address or id | a video, or a playlist (its videos, read from YouTube each time) |
 | `Holiday.mp4` | a video file of your own in the output folder |
 | `# Title`, `## Chapter`, `### …` | the index's title, chapters on three levels |
-| `> text` | a note, with `**bold**`, `*italic*`, `((grey))` and `[links](https://example.org)` |
+| `> text` | a note, with `**bold**`, `*italic*`, `((grey))` and `[links](https://example.org)`; in a video's note a time such as `3:15` plays the video from there (`\3:15` keeps it text) |
 | `= Title` | your own title for the next line; a second `=` line a subtitle under it; `= !date: 03.08.2019`, `= !lang: pl` your own date and language |
 | `// text` | a comment, ignored |
 | `!numbers: no`, `!thumbnails: no`, `!dates: no`, `!layout: plain`/`compact`/`cards`, `!theme: dark`, `!banner: Banner.jpg` | settings for the whole list, at the top (`!banner`: an image above the title, from the output folder) |

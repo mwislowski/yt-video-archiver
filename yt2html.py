@@ -49,7 +49,7 @@ from yt_dlp.cookies import SUPPORTED_BROWSERS, SUPPORTED_KEYRINGS
 from yt_dlp.utils import ISO639Utils
 
 # The program version; pyproject.toml reads it from here (single source).
-__version__ = "0.16.5"
+__version__ = "0.16.6"
 
 # --------------------------------------------------------------------------
 # Configuration
@@ -2646,13 +2646,16 @@ def initial_of(name: str) -> str:
 # never stand unencoded in one (review B14): „…”, «…», 「…」, the full-width
 # full stop and comma.
 URL_STOP = "“”„«»‹›「」『』。、，"
+# A timestamp as YouTube links it in texts: M:SS, MM:SS, H:MM:SS, HH:MM:SS,
+# not inside a word, a number or another time (also in the notes of an index)
+TIME_PATTERN = r"(?<![\w:.])(?:\d{1,2}:)?\d{1,2}:\d{2}(?![\w:])"
 TOKEN_RE = re.compile(
     r"""
     (?P<url>\bhttps?://[^\s<>"{STOP}]+|\bwww\.[^\s<>"{STOP}]+\.[^\s<>"{STOP}]+)
-  | (?P<time>(?<![\w:.])(?:\d{1,2}:)?\d{1,2}:\d{2}(?![\w:]))
+  | (?P<time>{TIME})
   | (?P<tag>(?<![\w&#/])\#\w+)
   | (?P<mention>(?<![\w.@/])@\w[\w.\-]{2,29})
-    """.replace("{STOP}", URL_STOP),
+    """.replace("{STOP}", URL_STOP).replace("{TIME}", TIME_PATTERN),
     re.VERBOSE,
 )
 
@@ -2711,6 +2714,18 @@ def note_html(note: str | None) -> str:
 LINE_SEPARATORS = re.compile("[\u2028\u2029]")
 
 
+def time_seconds(token: str, duration) -> int | None:
+    """The second a timestamp such as 1:30 or 1:02:03 points to (minutes and
+    seconds as on YouTube), or None when it is no time within the video:
+    seconds or minutes of 60 or more, or past `duration` (None: unknown,
+    every such time counts). Shared by the pages and the notes of the index."""
+    parts = [int(part) for part in token.split(":")]
+    seconds = sum(part * 60 ** i for i, part in enumerate(reversed(parts)))
+    if parts[-1] >= 60 or (len(parts) == 3 and parts[-2] >= 60):
+        return None
+    return seconds if duration is None or seconds <= duration else None
+
+
 def linkify(text: str, video_id: str | None, duration) -> str:
     """Escape text and turn URLs, timestamps, #hashtags and @handles into links.
     U+2028 and U+2029 become a new line, as the index shows them (the user's
@@ -2728,10 +2743,8 @@ def linkify(text: str, video_id: str | None, duration) -> str:
             href = url if url.startswith("http") else "https://" + url
             out.append(link(href, url) + esc(tail))
         elif kind == "time":
-            parts = [int(p) for p in token.split(":")]
-            seconds = sum(p * 60 ** i for i, p in enumerate(reversed(parts)))
-            valid = parts[-1] < 60 and (len(parts) < 3 or parts[-2] < 60)
-            if video_id and valid and (duration is None or seconds <= duration):
+            seconds = time_seconds(token, duration)
+            if video_id and seconds is not None:
                 out.append(time_link(video_id, seconds, token))
             else:
                 out.append(esc(token))

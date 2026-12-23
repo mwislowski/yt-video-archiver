@@ -313,6 +313,67 @@ def test_a_file_that_cannot_be_played(open_index):
     assert playing_title(page) == "a"
 
 
+# Times in a video's note (the user, 23.12.2026) -----------------------------------------
+
+SEEN = """() => { const v = document.querySelector('video'); window.seen = [];
+    v.addEventListener('timeupdate', () => window.seen.push(v.currentTime)); }"""
+
+
+def note_time(page, n: int):
+    """The first time link in the note of the n-th row (from 1)."""
+    return page.locator(".index .row").nth(n - 1).locator(".note a").first
+
+
+def test_a_time_in_a_note_plays_its_file_from_there(open_index):
+    page = open_index("a.webm\n= Second\nb.webm\n> from 0:01\n", files=["a.webm", "b.webm"])
+    page.evaluate(SEEN)
+    note_time(page, 2).click()
+    wait_title(page, "Second")
+    page.wait_for_function(PLAYING)
+    assert now_row(page) == 2
+    assert min(page.evaluate("window.seen")) >= 1     # never from the start
+
+
+def test_a_time_of_the_file_in_the_player_jumps_there(open_index):
+    page = open_index("a.webm\n> from 0:01\n", files=["a.webm"])
+    thumb(page, 1).click()
+    page.wait_for_function(PLAYING)
+    button(page, "toggle").click()                     # paused near the start
+    button(page, "start").click()
+    page.evaluate("""() => { window.loads = 0; document.querySelector('video')
+        .addEventListener('loadstart', () => window.loads++); }""")
+    note_time(page, 1).click()
+    page.wait_for_function(PLAYING)
+    assert page.evaluate("document.querySelector('video').currentTime") >= 1
+    assert page.evaluate("window.loads") == 0          # not loaded again
+
+
+def test_a_thumbnail_right_after_a_time_plays_from_the_start(open_index):
+    page = open_index("a.webm\nb.webm\n> from 0:01\n", files=["a.webm", "b.webm"])
+    page.evaluate("""() => { const v = document.querySelector('video'); window.seeks = 0;
+        v.addEventListener('seeking', () => window.seeks++); }""")
+    page.evaluate("""() => { document.querySelectorAll('.index .row')[1]
+        .querySelector('.note a').click();
+        document.querySelector('.index .row [data-file]').click(); }""")
+    wait_title(page, "a")
+    page.wait_for_function(PLAYING)
+    assert page.evaluate("window.seeks") == 0        # the time was for the other file
+
+
+def test_ctrl_and_a_failed_file_leave_a_time_to_its_link(open_index):
+    page = open_index("= Broken one\nbroken.webm\n> at 0:00\na.webm\n> at 0:01\n",
+                      files=["a.webm"], broken=["broken.webm"])
+    note_time(page, 2).click(modifiers=["Control"])   # a new tab, as on a video's page
+    page.wait_for_timeout(300)
+    assert now_row(page) == 0 and disabled(page)["toggle"]
+    thumb(page, 1).click()
+    page.wait_for_selector(".ix-failed:not([hidden])")
+    with page.context.expect_page() as opened:        # the link itself: the file
+        note_time(page, 1).click()
+    assert opened.value.url.endswith("broken.webm#t=0")
+    assert playing_title(page) == "Broken one" and page.locator(".ix-failed").is_visible()
+
+
 # Autoplay ---------------------------------------------------------------------------
 
 def test_without_autoplay_the_end_stops(open_index):
