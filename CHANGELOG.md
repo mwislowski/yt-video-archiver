@@ -8,7 +8,7 @@ All notable changes to this project. Versions before 1.0: the third number for f
 
 ### Added
 
-- **Times in a video's note in a list file play the video from there:** `> Loops from 3:15, ((12:40–15:05 discussion))` after a video makes `3:15`, `12:40` and `15:05` links (times as on YouTube, within the video's duration). A click plays the video's file in the index's player from that moment; without a file in the folder the link opens the video on YouTube at that second. A backslash keeps a time as text: `\12:30`. A hyphen between two such times becomes a range's dash: `0:00-37:11` shows as `0:00–37:11`. Notes of chapters, playlists and the list, and subtitles, are unchanged. Make the index again (`--index-only`) for the links.
+- **Times in a video's note in a list file play the video from there:** `> Loops from 3:15, ((12:40–15:05 discussion))` after a video makes `3:15`, `12:40` and `15:05` links (times as on YouTube, within the video's duration). A click plays the video's file in the index's player from that moment; without a file in the folder the link opens the video on YouTube at that second. A backslash keeps a time as text: `\12:30`. A range of two such times is written one way, the program's own: `0:00-37:11`, `0:00 - 37:11` and `0:00 – 37:11` all show as `0:00–37:11`. Notes of chapters, playlists and the list, and subtitles, are unchanged. Make the index again (`--index-only`) for the links.
 
 ### Changed
 

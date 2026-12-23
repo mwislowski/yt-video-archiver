@@ -556,11 +556,17 @@ def test_times_in_emphasis_and_grey_and_a_range(tmp_path):
 
 @pytest.mark.parametrize("text, shown", [
     ("0:00-0:05", f'{youtube_only(0, "0:00")}–{youtube_only(5, "0:05")}'),
-    ("(0:00 - 0:05)", f'({youtube_only(0, "0:00")} – {youtube_only(5, "0:05")})'),
-    ("\\0:00-\\0:05", "0:00–0:05"),            # still two times of the video
-    ("0:00 -0:05", f'{youtube_only(0, "0:00")} -{youtube_only(5, "0:05")}'),   # unlike spaces
-    ("0:00  -  0:05", f'{youtube_only(0, "0:00")}  -  {youtube_only(5, "0:05")}'),
-    ("0:00-30:00", f'{youtube_only(0, "0:00")}-30:00'),    # past the end: no range of it
+    # one way of writing (the user, 23.12.2026): the dash, no spaces
+    ("(0:00 - 0:05)", f'({youtube_only(0, "0:00")}–{youtube_only(5, "0:05")})'),
+    ("0:00 -0:05", f'{youtube_only(0, "0:00")}–{youtube_only(5, "0:05")}'),
+    ("0:00-  0:05", f'{youtube_only(0, "0:00")}–{youtube_only(5, "0:05")}'),
+    ("0:00 – 0:05", f'{youtube_only(0, "0:00")}–{youtube_only(5, "0:05")}'),
+    ("0:00–0:05", f'{youtube_only(0, "0:00")}–{youtube_only(5, "0:05")}'),
+    ("\\0:00 - \\0:05", "0:00–0:05"),          # still two times of the video
+    ("0:00 — 0:05 0:00 -- 0:05", f'{youtube_only(0, "0:00")} — {youtube_only(5, "0:05")} '
+     f'{youtube_only(0, "0:00")} -- {youtube_only(5, "0:05")}'),    # other dashes: as written
+    ("0:00 - 30:00", f'{youtube_only(0, "0:00")} - 30:00'),    # past the end: no range of it
+    ("0:00 – 30:00", f'{youtube_only(0, "0:00")} – 30:00'),
     ("4:61-5:00", f'4:61-{youtube_only(300, "5:00")}'),
     ("https://e.org/?t=0:00-0:05", "https://e.org/?t=0:00-0:05"),
     # the user's example (23.12.2026): links of Markdown stay links, as written
@@ -603,10 +609,10 @@ def test_times_of_a_video_gone_from_youtube_and_of_own_files(tmp_path):
 
 def test_times_elsewhere_stay_text(tmp_path):
     page(tmp_path, "TESTVIDEO01", duration="1308")
-    result = html(tmp_path, "> list 3:15 \\3:15 0:00-1:00\n## Part\n> chapter 3:15-4:00\n"
+    result = html(tmp_path, "> list 3:15 \\3:15 0:00-1:00\n## Part\n> chapter 3:15 – 4:00\n"
                             "= Title\n= sub 3:15-4:00\nTESTVIDEO01\n")
     assert '<div class="note d0"><p>list 3:15 \\3:15 0:00-1:00</p></div>' in result
-    assert "<p>chapter 3:15-4:00</p>" in result
+    assert "<p>chapter 3:15 – 4:00</p>" in result
     assert ">sub 3:15-4:00</div>" in result
     assert 'data-t=' not in result and "&amp;t=" not in result
 

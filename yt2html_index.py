@@ -749,10 +749,11 @@ NOTE_LINK_RE = re.compile(r"\[([^\]]*)\]\((https?://[^\s)]+)\)")
 # on the video's page; a backslash right before it keeps it text, and is left
 # out only then (before anything that would not be a link it stays as written)
 NOTE_TIME_RE = re.compile(r"(\\?)(" + core.TIME_PATTERN + ")")
-# A range of two such times written with a hyphen, 0:00-37:11 or 0:00 - 37:11
-# (the same space on both sides), gets the range's dash, as the program
-# writes its own ranges (the user, 23.12.2026)
-NOTE_RANGE_RE = re.compile(r"(\\?)(" + core.TIME_PATTERN + r")( ?)-( ?)(\\?)("
+# A range of two such times, with a hyphen or the dash and any spaces round
+# it (0:00-37:11, 0:00 - 37:11, 0:00 –37:11), is written one way: the dash
+# without spaces, 0:00–37:11, as the program writes its own ranges (the user,
+# 23.12.2026)
+NOTE_RANGE_RE = re.compile(r"(\\?)(" + core.TIME_PATTERN + r") *[-\u2013] *(\\?)("
                            + core.TIME_PATTERN + ")")
 
 
@@ -815,10 +816,10 @@ def note_html(text: str, times: NoteTimes | None = None) -> str:
     part = NOTE_URL_RE.sub(bare, part)
     if times:
         def dash(found: re.Match) -> str:
-            first_mark, first, before, after, second_mark, second = found.groups()
-            if before != after or times.link(first) is None or times.link(second) is None:
+            first_mark, first, second_mark, second = found.groups()
+            if times.link(first) is None or times.link(second) is None:
                 return found.group(0)
-            return f"{first_mark}{first}{before}\u2013{after}{second_mark}{second}"
+            return f"{first_mark}{first}\u2013{second_mark}{second}"
         part = NOTE_RANGE_RE.sub(dash, part)
 
         def time(found: re.Match) -> str:
