@@ -77,11 +77,9 @@ IMAGE_RETRIES = 3
 # November 2026; since mid-November often for good, for yt-dlp alone too).
 # Original captions are not affected. So a translation is requested once,
 # a random 10-30 s after fetching started (a fixed delay may look automated;
-# 70-100 s until 15.12.2026, 50-70 s until 24.12.2026: of 76 tries in his
-# service log 4 came, after 54-67 s, and refusals came after 50-90 s, so the
-# gap did not decide; the user: a wider random range, watched in the log for
-# a pattern), and not retried: refused, it is left out
-# with a note (subtitle files: the run reports a failure, and the next run
+# 70-100 s until 15.12.2026, 50-70 s until 24.12.2026: a longer wait did not
+# make translations come more often), and not retried: refused, it is left
+# out with a note (subtitle files: the run reports a failure, and the next run
 # with --video tries again).
 TRANSLATION_WAIT = (10, 30)
 TRANSLATION_HINT = (" YouTube refuses auto-translated captions to downloads at times "
@@ -8710,9 +8708,8 @@ def download_video(source: str, args: argparse.Namespace, page: Path,
             result["_gaps"] = {VIDEO_GAP: None}   # the file is there: its note goes
             return result, None, False
         # a page left as it is (not made now; also --json add with nothing
-        # missing in the data: the user's log, 24.12.2026, 58 lists of formats
-        # asked for in a run for nothing) with every track asked for already
-        # here too: nothing to ask YouTube, so the next video need not wait
+        # missing in the data, until 0.16.8 asked for every video's formats)
+        # with every track asked for already here too: nothing to ask YouTube, so the next video need not wait
         # either (a page made now takes the fresh list, which tells which
         # formats the files came from)
         audio_files = files_at_hand(folder, ident, spec) if not page_made else None

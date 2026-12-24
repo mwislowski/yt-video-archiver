@@ -1014,7 +1014,7 @@ def test_files_all_there_ask_youtube_nothing(tmp_path, youtube, monkeypatch, cap
     assert yt2html.main(command + ["--page", "ovr"]) == 0
     assert subtitles["fetches"] == fetches + 3
     # --json add with nothing missing in the data leaves the page as it is: nothing
-    # to ask either (the user's log, 24.12.2026: a list of 58 videos asked for each)
+    # to ask either (until 0.16.8 each video's formats were asked for)
     assert yt2html.main(command + ["--page", "ovr", "--json", "add"]) == 0   # with the data
     fetches = subtitles["fetches"]
     subtitles["sleeps"].clear()

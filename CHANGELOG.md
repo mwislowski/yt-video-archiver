@@ -8,7 +8,7 @@ All notable changes to this project. Versions before 1.0: the third number for f
 
 ### Changed
 
-- **The wait before a machine translation is a random 10 to 30 seconds** (was 50 to 70). Of 76 translations asked for over several days, 4 came, after 54 to 67 seconds, and refusals came after 50 to 90 seconds, so the longer wait did not help.
+- **The wait before a machine translation is a random 10 to 30 seconds** (was 50 to 70).
 
 ### Fixed
 

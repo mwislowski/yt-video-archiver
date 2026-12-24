@@ -74,8 +74,8 @@ REAL_FETCH_IMAGE = yt2html.fetch_image   # (the tests of it: test_sections.py)
 @pytest.fixture(autouse=True)
 def offline(monkeypatch, request):
     """Images are never downloaded and time.sleep does not wait; no run of a
-    test writes to the user's service log (YT2HTML_LOG set on his computer:
-    found in his log 24.12.2026; tests of the log set it themselves)."""
+    test writes to the service log of the computer the tests run on (tests
+    of the log set YT2HTML_LOG themselves)."""
     monkeypatch.delenv(yt2html.SERVICE_LOG_ENV, raising=False)
     monkeypatch.setattr(yt2html, "caption_cache", {})   # each test downloads afresh
     monkeypatch.setattr(yt2html, "last_translation", None)   # no translation asked for yet
