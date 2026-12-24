@@ -229,7 +229,7 @@ class TestFetching:
 
     def test_wait_is_random_within_the_range(self, monkeypatch):
         monkeypatch.setattr(yt2html.random, "uniform", lambda a, b: (a, b))
-        assert yt2html.translation_wait() == (50, 70)
+        assert yt2html.translation_wait() == (10, 30)
 
     @pytest.mark.parametrize("target, kwargs, message", [
         ("fr", {}, "(available: de, pl)"),

@@ -49,7 +49,7 @@ from yt_dlp.cookies import SUPPORTED_BROWSERS, SUPPORTED_KEYRINGS
 from yt_dlp.utils import ISO639Utils
 
 # The program version; pyproject.toml reads it from here (single source).
-__version__ = "0.16.7"
+__version__ = "0.16.8"
 
 # --------------------------------------------------------------------------
 # Configuration
@@ -76,12 +76,14 @@ IMAGE_RETRIES = 3
 # requested soon after the video data was fetched (about a minute in early
 # November 2026; since mid-November often for good, for yt-dlp alone too).
 # Original captions are not affected. So a translation is requested once,
-# a random 50-70 s after fetching started (a fixed delay may look automated;
-# until 15.12.2026 70-100 s: the user, to see whether one comes below the
-# 60 s yt-dlp's maintainer named), and not retried: refused, it is left out
+# a random 10-30 s after fetching started (a fixed delay may look automated;
+# 70-100 s until 15.12.2026, 50-70 s until 24.12.2026: of 76 tries in his
+# service log 4 came, after 54-67 s, and refusals came after 50-90 s, so the
+# gap did not decide; the user: a wider random range, watched in the log for
+# a pattern), and not retried: refused, it is left out
 # with a note (subtitle files: the run reports a failure, and the next run
 # with --video tries again).
-TRANSLATION_WAIT = (50, 70)
+TRANSLATION_WAIT = (10, 30)
 TRANSLATION_HINT = (" YouTube refuses auto-translated captions to downloads at times "
                     "(HTTP 429); try again later.")
 
@@ -8668,7 +8670,8 @@ def described(entry: dict, earlier: list, *same: str) -> dict:
 
 def download_video(source: str, args: argparse.Namespace, page: Path,
                    notes: set, page_info: dict | None = None,
-                   previous: dict | None = None) -> tuple[dict, list | None, bool]:
+                   previous: dict | None = None,
+                   page_made: bool = False) -> tuple[dict, list | None, bool]:
     """--video for one video whose page is `page`: a fresh list of formats
     (the addresses in older data expire), the variant within the limit
     (FormatChoice), checks, then yt-dlp downloads and merges it into an mp4
@@ -8684,7 +8687,9 @@ def download_video(source: str, args: argparse.Namespace, page: Path,
     (review A4: one failure lost the record of all). Raises VideoSkipped
     when the video cannot be taken, PartlyDownloaded when the connection is
     lost after something was downloaded; yt-dlp's other errors pass on.
-    `notes` keeps the notes told once per run."""
+    `notes` keeps the notes told once per run. `page_made`: whether the page
+    is made now (saved data put aside by --json add with nothing missing are
+    `page_info` for a page left as it is)."""
     spec = args.video
     folder = page.parent
     ident = video_id_from_url(source) or source_id(page)
@@ -8704,11 +8709,13 @@ def download_video(source: str, args: argparse.Namespace, page: Path,
         if not spec["audio"]:
             result["_gaps"] = {VIDEO_GAP: None}   # the file is there: its note goes
             return result, None, False
-        # a page left as it is (page_info None: not made now) with every track
-        # asked for already here too: nothing to ask YouTube, so the next video
-        # need not wait either (a page made now takes the fresh list, which
-        # tells which formats the files came from)
-        audio_files = files_at_hand(folder, ident, spec) if page_info is None else None
+        # a page left as it is (not made now; also --json add with nothing
+        # missing in the data: the user's log, 24.12.2026, 58 lists of formats
+        # asked for in a run for nothing) with every track asked for already
+        # here too: nothing to ask YouTube, so the next video need not wait
+        # either (a page made now takes the fresh list, which tells which
+        # formats the files came from)
+        audio_files = files_at_hand(folder, ident, spec) if not page_made else None
         if audio_files is not None:
             for (code, role), path in audio_files:
                 log(f'Audio skipped (file exists): {path}. Add "ovr" to --video to download '
@@ -10026,8 +10033,9 @@ def run_command(argv=None) -> int:
             # page's choices too: --olang, the original track (review B7)
             page_info = (outcome.get("info") if outcome.get("deferred") is None
                          else outcome["deferred"])
-            result, formats, new = download_video(source, args, outcome["target"], notes,
-                                                  page_info, outcome.get("previous"))
+            result, formats, new = download_video(
+                source, args, outcome["target"], notes, page_info, outcome.get("previous"),
+                page_made=page_info is not None and outcome.get("deferred") is None)
         except PartlyDownloaded as part:
             result, formats, new, lost = part.result, part.formats, True, part.cause
             left = [key for key, entry in result["_gaps"].items()

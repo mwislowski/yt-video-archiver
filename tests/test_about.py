@@ -166,15 +166,15 @@ def test_fetch_info_keeps_the_download_settings(monkeypatch, info, capsys):
                                              "timestamp": c["timestamp"]}, "seen": today}
     monkeypatch.setattr(yt2html.shutil, "which", lambda name: name == "deno" and "/bin/deno")
     assert yt2html.fetch_info("u", args)[yt2html.DOWNLOAD_KEY]["deno"] is True
-    # --transcript dual: translations a random 50-70 s after fetching started
+    # --transcript dual: translations a random 10-30 s after fetching started
     asked = []
     monkeypatch.setattr(yt2html, "fetch_transcript",
                         lambda ydl, i, gaps, languages, not_before: asked.append((languages, not_before)))
     monkeypatch.setattr(yt2html.time, "monotonic", lambda: 1000.0)
     monkeypatch.setattr(yt2html.random, "uniform", lambda a, b: a + b)
     fetched = yt2html.fetch_info("u", yt2html.parse_args(["u", "--transcript", "dual:pl"]))
-    assert asked == [(["pl"], 1120.0)] and yt2html.NOT_SAVED_KEY not in fetched
-    assert asked[0][1].gap == 120.0          # the gap kept for the console
+    assert asked == [(["pl"], 1040.0)] and yt2html.NOT_SAVED_KEY not in fetched
+    assert asked[0][1].gap == 40.0          # the gap kept for the console
     # what did not come is in the data
     monkeypatch.setattr(yt2html, "fetch_transcript", lambda ydl, i, gaps, languages, not_before:
                         yt2html.note_gap(gaps, "transcript pl", "refused", again=True))

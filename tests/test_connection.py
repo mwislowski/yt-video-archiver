@@ -230,7 +230,7 @@ def test_a_video_file_without_connection(capsys, tmp_path, two, monkeypatch):
         outcome["target"] = tmp_path / f"Title [{source}].html"
         return "saved"
     calls = two(archive)
-    monkeypatch.setattr(yt2html, "download_video", lambda *a: (_ for _ in ()).throw(
+    monkeypatch.setattr(yt2html, "download_video", lambda *a, **k: (_ for _ in ()).throw(
         yt_dlp.utils.DownloadError(f"ERROR: unable to download video data: {DNS}")))
     monkeypatch.setattr(yt2html, "ffmpeg_available", lambda: True, raising=False)
     code, out = run(capsys, "AAAAAAAAAAA", "BBBBBBBBBBB", "-o", str(tmp_path), "--video")

@@ -1,8 +1,8 @@
 """The service mode (temporary and hidden; the user, 20.12.2026): with
 YT2HTML_LOG naming a folder, a run's output also goes to a monthly log there."""
-
 import datetime as dt
 import io
+import os
 import sys
 
 import pytest
@@ -132,3 +132,9 @@ def test_both_console_streams_take_any_character(monkeypatch):
         stream.flush()
         assert stream.buffer.getvalue() == b"Title ? part ? one\n"
 
+
+
+def test_the_tests_leave_the_user_s_log_alone():
+    """A test that does not set YT2HTML_LOG itself never writes to the log
+    of the computer it runs on (run the tests with the variable set)."""
+    assert yt2html.SERVICE_LOG_ENV not in os.environ

@@ -51,7 +51,7 @@ def test_main_leaves_a_video_file_for_the_next_run(tmp_path, capsys, monkeypatch
     for n in (1, 2):
         (tmp_path / f"Title {n} [TESTVIDEO0{n}].html").write_text("page", encoding="utf-8")
 
-    def download_video(source, args, page, notes, info=None, previous=None):
+    def download_video(source, args, page, notes, info=None, previous=None, page_made=False):
         yt2html.taking(args, yt2html.video_id_from_url(source))
         notes.add("requested")       # the next video would wait a moment first
         return {"video": {"file": "x.mp4"}}, None, False

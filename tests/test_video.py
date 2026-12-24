@@ -1013,6 +1013,18 @@ def test_files_all_there_ask_youtube_nothing(tmp_path, youtube, monkeypatch, cap
     # a page made again takes the fresh list (it tells which formats the files came from)
     assert yt2html.main(command + ["--page", "ovr"]) == 0
     assert subtitles["fetches"] == fetches + 3
+    # --json add with nothing missing in the data leaves the page as it is: nothing
+    # to ask either (the user's log, 24.12.2026: a list of 58 videos asked for each)
+    assert yt2html.main(command + ["--page", "ovr", "--json", "add"]) == 0   # with the data
+    fetches = subtitles["fetches"]
+    subtitles["sleeps"].clear()
+    capsys.readouterr()
+    assert yt2html.main(command + ["--json", "add"]) == 0
+    out = capsys.readouterr().out
+    assert out.count("Nothing missing in the saved data") == 2
+    assert subtitles["fetches"] == fetches and subtitles["sleeps"] == []
+    assert "fetching the current list of formats" not in out
+    assert out.count("Audio skipped (file exists): ") == 2
 
 
 def test_files_at_hand_rules(tmp_path):
