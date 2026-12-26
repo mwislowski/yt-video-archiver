@@ -48,7 +48,7 @@ import yt2html as core
 # from --page theme:).
 SETTINGS = {"numbers": ("yes", "no"), "thumbnails": ("yes", "no"),
             "layout": ("plain", "compact", "cards"), "dates": ("yes", "no"),
-            "theme": ("auto", "light", "dark")}
+            "theme": ("auto", "light", "dark"), "order": ("list", "oldest", "newest")}
 # Settings whose value is the user's own, kept as written: !banner, an image
 # file in the output folder shown above the title (the user, 13.12.2026)
 FREE_SETTINGS = ("banner",)
@@ -507,6 +507,7 @@ class Row:
     lang: str | None = None        # from "= !lang:"
     removed: bool = False          # a video its playlist no longer has, kept in the folder
     subtitle: str | None = None    # from the second "=" line, as written
+    playlist: bool = False         # one of a playlist's videos (kept in its order by !order)
 
 
 @dataclass
@@ -574,8 +575,10 @@ def structure(children: list, level: int, playlists: dict[str, dict | None],
             data = playlists[child.ref]
             gone = removed(child.ref)
             videos = ([PlaylistNotes(child.ref, data, len(gone))]
-                      + [Row("video", video_id, child.line) for video_id in data["entries"]]
-                      + [Row("video", video_id, child.line, removed=True) for video_id in gone])
+                      + [Row("video", video_id, child.line, playlist=True)
+                         for video_id in data["entries"]]
+                      + [Row("video", video_id, child.line, removed=True, playlist=True)
+                         for video_id in gone])
             if child is lone or level >= LEVELS:
                 blocks.extend(videos)
             else:
@@ -862,6 +865,7 @@ class Builder:
         self.thumbnails = settings["thumbnails"] == "yes"
         self.layout = settings["layout"]   # plain: the note under the thumbnail; else beside it
         self.dates = settings["dates"] == "yes"   # publication days in rows and playlists
+        self.order = settings["order"]
         self.notes: list[tuple[int, str, str]] = []   # (line, note, advice) for the console
         self.old_pages: set[str] = set()
         self.missing: dict[int, list[str]] = {}   # line -> videos not downloaded
@@ -1054,6 +1058,38 @@ class Builder:
                 True, None)
 
     # -- blocks ----------------------------------------------------------------
+
+    # -- the order ---------------------------------------------------------------
+
+    def row_day(self, row: Row) -> tuple[int, int, int] | None:
+        """The day a row shows, for !order, also with !dates: no: its "= !date:"
+        (a month or a year alone counts before the days in it), else its
+        page's; None without either (not downloaded, one's own file)."""
+        if row.date:
+            parts = [int(part) for part in reversed(row.date.split("."))]
+            return tuple(parts + [0] * (3 - len(parts)))
+        day = day_of(self.page_of(row.ref)[1])     # one's own file: no page of its name
+        return (day.year, day.month, day.day) if day else None
+
+    def ordered(self, blocks: list) -> list:
+        """!order oldest / newest (the user, 26.12.2026): the rows of each
+        level (the videos before its first chapter are one) sorted by the day
+        they show, in the places rows took; those without a day at the end,
+        rows of the same day as in the list. Notes, chapters and playlists
+        stay where they are, a playlist's videos in its own order."""
+        if self.order == "list":
+            return blocks
+        places = [i for i, block in enumerate(blocks)
+                  if isinstance(block, Row) and block.kind != "playlist" and not block.playlist]
+        rows = [blocks[i] for i in places]
+        dated = [(day, row) for row in rows if (day := self.row_day(row))]
+        dated.sort(key=lambda pair: pair[0], reverse=self.order == "newest")
+        undated = [row for row in rows if not self.row_day(row)]
+        out = list(blocks)
+        for i, row in zip(places, [row for _, row in dated] + undated):
+            out[i] = row
+        return [Heading(b.level, b.text, self.ordered(b.children)) if isinstance(b, Heading)
+                else b for b in out]
 
     def blocks(self, blocks: list, depth: int) -> list[str]:
         out, number = [], 0
@@ -1542,7 +1578,7 @@ def render_index(listing: ListFile, playlists: dict[str, dict | None], output_di
     today = today or dt.date.today()
     builder = Builder(output_dir, listing.settings)
     removed = builder.removed_from(shown_videos(listing.children, playlists))
-    body = builder.blocks(structure(listing.children, 0, playlists, removed), 0)
+    body = builder.blocks(builder.ordered(structure(listing.children, 0, playlists, removed)), 0)
     title = list_title(listing, playlists)
     kept = {pid: data for pid, data in playlists.items() if data}
     # "<" escaped, so the data can never close its <script> element

@@ -197,7 +197,7 @@ PLeBgIYTbh-CwGJwFnluRTgBkvcM2q6jOO
 | `> text` | a note, with `**bold**`, `*italic*`, `((grey))` and `[links](https://example.org)`; in a video's note a time such as `3:15` plays the video from there (`\3:15` keeps it text) |
 | `= Title` | your own title for the next line; a second `=` line a subtitle under it; `= !date: 03.08.2019`, `= !lang: pl` your own date and language |
 | `// text` | a comment, ignored |
-| `!numbers: no`, `!thumbnails: no`, `!dates: no`, `!layout: plain`/`compact`/`cards`, `!theme: dark`, `!banner: Banner.jpg` | settings for the whole list, at the top (`!banner`: an image above the title, from the output folder) |
+| `!numbers: no`, `!thumbnails: no`, `!dates: no`, `!layout: plain`/`compact`/`cards`, `!theme: dark`, `!order: oldest`/`newest`, `!banner: Banner.jpg` | settings for the whole list, at the top (`!order`: the videos of each chapter by publication date; `!banner`: an image above the title, from the output folder) |
 
 `yt2html --index series.txt` downloads what is missing, then makes the index page `series.html` next to the pages; `yt2html --index-only series.txt` only makes the index, from what is in the folder. The index always shows what is in the folder: each video with its thumbnail, title (linking to its page) and date, and in grey what is missing. A click on a thumbnail plays the file in the index's player on the left (previous and next file, *Autoplay*, speeds). The program never changes the list file.
 

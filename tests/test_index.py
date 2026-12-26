@@ -505,6 +505,100 @@ def test_note_formatting(tmp_path, note, shown):
     assert f'<div class="note d0"><p>{shown}</p></div>' in html(tmp_path, f"> {note}\n")
 
 
+# !order (the user, 26.12.2026) ------------------------------------------------------
+
+def sequence(page_html: str) -> list[str]:
+    """The index's blocks in order: chapters by their text, notes by their
+    first words, rows by their video id (or own file's name)."""
+    found = []
+    for line in body(page_html).strip().split("\n"):
+        if re.match(r"<h[2-4] ", line):
+            found.append("# " + re.search(r'<span class="text">(.*?)</span>', line).group(1))
+        elif line.startswith('<div class="note d'):
+            note = re.search(r"<p>(.*?)</p>", line) or re.search(r'class="note[^"]*">(.*?)<', line)
+            found.append(("> " + note.group(1).split("<")[0]).rstrip())
+        elif line.startswith('<div class="row'):
+            ref = (re.search(r"watch\?v=([\w-]{11})", line) or re.search(r"list=([\w-]+)", line)
+                   or re.search(r'title="([^"]+)"', line))
+            found.append(ref.group(1))
+    return found
+
+
+def dated(tmp_path, **days):
+    """Pages published on the given days (id=YYYY-MM-DD)."""
+    for video_id, day in days.items():
+        page(tmp_path, video_id, published=day)
+
+
+def test_order_list_is_the_default_and_keeps_the_file_s_order(tmp_path):
+    dated(tmp_path, TESTVIDEO01="2023-01-01", TESTVIDEO02="2020-01-01")
+    text = "TESTVIDEO01\nTESTVIDEO02\n"
+    assert sequence(html(tmp_path, text)) == ["TESTVIDEO01", "TESTVIDEO02"]
+    assert sequence(html(tmp_path, "!order: list\n" + text)) == ["TESTVIDEO01", "TESTVIDEO02"]
+
+
+def test_order_oldest_and_newest_sort_each_level_and_keep_the_rest_in_place(tmp_path):
+    dated(tmp_path, TESTVIDEO01="2023-01-01", TESTVIDEO02="2020-01-01",
+          TESTVIDEO03="2021-06-01", TESTVIDEO04="2019-01-01", TESTVIDEO05="2024-01-01")
+    text = ("> The list note\nTESTVIDEO01\nTESTVIDEO02\n## Part\n> Its note\n"
+            "TESTVIDEO03\n> goes with 03\nTESTVIDEO04\n### Sub\nTESTVIDEO05\nTESTVIDEO06\n")
+    assert sequence(html(tmp_path, "!order: oldest\n" + text)) == [
+        "> The list note", "TESTVIDEO02", "TESTVIDEO01", "# Part", "> Its note",
+        "TESTVIDEO04", "TESTVIDEO03", "# Sub", "TESTVIDEO05", "TESTVIDEO06"]
+    result = html(tmp_path, "!order: newest\n" + text)
+    assert sequence(result) == [
+        "> The list note", "TESTVIDEO01", "TESTVIDEO02", "# Part", "> Its note",
+        "TESTVIDEO03", "TESTVIDEO04", "# Sub", "TESTVIDEO05", "TESTVIDEO06"]
+    third = rows(html(tmp_path, "!order: oldest\n" + text))[3]     # 03 with its note
+    assert "watch?v=TESTVIDEO03" in third and "goes with 03" in third
+
+
+def test_order_without_a_day_last_and_same_days_as_in_the_list(tmp_path):
+    dated(tmp_path, TESTVIDEO01="2020-01-01", TESTVIDEO02="2020-01-01",
+          TESTVIDEO03="2019-01-01")
+    text = "TESTVIDEO09\nTESTVIDEO01\nTESTVIDEO08\nTESTVIDEO02\nTESTVIDEO03\n"
+    assert sequence(html(tmp_path, "!order: oldest\n" + text)) == [
+        "TESTVIDEO03", "TESTVIDEO01", "TESTVIDEO02", "TESTVIDEO09", "TESTVIDEO08"]
+    assert sequence(html(tmp_path, "!order: newest\n" + text)) == [
+        "TESTVIDEO01", "TESTVIDEO02", "TESTVIDEO03", "TESTVIDEO09", "TESTVIDEO08"]
+
+
+def test_order_by_the_day_a_row_shows_also_a_month_or_a_year_alone(tmp_path):
+    dated(tmp_path, TESTVIDEO01="2019-05-10", TESTVIDEO02="2019-05-01",
+          TESTVIDEO03="2018-01-01")
+    shutil.copy(DATA / "short.webm", tmp_path / "mine.webm")
+    shutil.copy(DATA / "short.webm", tmp_path / "other.webm")
+    # "= !date:" stands above its video: 03 given 2019 (its page says 2018), 02 given
+    # 05.2019, 01 from its page 10.05.2019; one's own file by its own date, or last
+    text = ("!order: oldest\n!dates: no\nTESTVIDEO01\n= !date: 05.2019\nTESTVIDEO02\n"
+            "= !date: 2019\nTESTVIDEO03\nother.webm\n= !date: 01.06.2019\nmine.webm\n")
+    assert sequence(html(tmp_path, text)) == [
+        "TESTVIDEO03", "TESTVIDEO02", "TESTVIDEO01", "mine.webm", "other.webm"]
+
+
+def test_order_leaves_a_playlist_in_its_place_and_order(tmp_path):
+    dated(tmp_path, TESTVIDEO01="2023-01-01", TESTVIDEO02="2020-01-01",
+          TESTVIDEO03="2024-01-01", TESTVIDEO04="2019-01-01")
+    lists = {"PLtest0000000000000001": playlist("TESTVIDEO03", "TESTVIDEO04")}
+    text = "!order: oldest\n## Part\nTESTVIDEO01\nPLtest0000000000000001\nTESTVIDEO02\n"
+    assert sequence(html(tmp_path, text, lists)) == [
+        "# Part", "TESTVIDEO02", "# Test playlist", "> Playlist", "TESTVIDEO03", "TESTVIDEO04",
+        "TESTVIDEO01"]
+    # one that could not be read stays in its place too
+    unread = {"PLtest0000000000000001": None}
+    assert sequence(html(tmp_path, text, unread)) == [
+        "# Part", "TESTVIDEO02", "PLtest0000000000000001", "TESTVIDEO01"]
+    # a playlist alone at its level (its videos in its place) keeps its order too
+    alone = "!order: oldest\n## Part\nPLtest0000000000000001\n"
+    assert sequence(html(tmp_path, alone, lists))[-2:] == ["TESTVIDEO03", "TESTVIDEO04"]
+
+
+def test_order_numbers_follow_it(tmp_path):
+    dated(tmp_path, TESTVIDEO01="2023-01-01", TESTVIDEO02="2020-01-01")
+    found = rows(html(tmp_path, "!order: oldest\nTESTVIDEO01\nTESTVIDEO02\n"))
+    assert ['<span class="num">1</span>' in found[0], "TESTVIDEO02" in found[0]] == [True, True]
+
+
 # Times in a video's note (the user, 23.12.2026) ------------------------------------
 
 YT = "https://www.youtube.com/watch?v=TESTVIDEO01&amp;t="

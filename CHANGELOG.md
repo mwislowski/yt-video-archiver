@@ -4,6 +4,12 @@ All notable changes to this project. Versions before 1.0: the third number for f
 
 ## [Unreleased]
 
+## [0.16.9] - 2026-12-26
+
+### Added
+
+- **`!order: oldest` or `newest` in a list file sorts the videos of each chapter by their publication date** (the date the row shows: its `= !date:` or the page's). Notes go with their video; chapters, their notes and playlists stay where they are, and a playlist keeps its own order. Videos without a date come last in their chapter. The default, `!order: list`, keeps the order of the file.
+
 ## [0.16.8] - 2026-12-24
 
 ### Changed
@@ -678,7 +684,8 @@ First release.
 - Themes with `--theme`: `auto` (follows the device), `dark`, `light`.
 - `--save-json` and `--from-json` to keep the data and rebuild pages without downloading.
 
-[Unreleased]: https://github.com/mwislowski/yt-video-archiver/compare/v0.16.8...HEAD
+[Unreleased]: https://github.com/mwislowski/yt-video-archiver/compare/v0.16.9...HEAD
+[0.16.9]: https://github.com/mwislowski/yt-video-archiver/compare/v0.16.8...v0.16.9
 [0.16.8]: https://github.com/mwislowski/yt-video-archiver/compare/v0.16.7...v0.16.8
 [0.16.7]: https://github.com/mwislowski/yt-video-archiver/compare/v0.16.6...v0.16.7
 [0.16.6]: https://github.com/mwislowski/yt-video-archiver/compare/v0.16.5...v0.16.6
