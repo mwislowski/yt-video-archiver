@@ -4,6 +4,12 @@ All notable changes to this project. Versions before 1.0: the third number for f
 
 ## [Unreleased]
 
+## [0.16.10] - 2026-12-26
+
+### Changed
+
+- **The index numbers chapters among chapters and videos among videos** at each level: a chapter's first subchapter is 1, also after videos (it was numbered after them, e.g. 4 after three videos).
+
 ## [0.16.9] - 2026-12-26
 
 ### Added
@@ -684,7 +690,8 @@ First release.
 - Themes with `--theme`: `auto` (follows the device), `dark`, `light`.
 - `--save-json` and `--from-json` to keep the data and rebuild pages without downloading.
 
-[Unreleased]: https://github.com/mwislowski/yt-video-archiver/compare/v0.16.9...HEAD
+[Unreleased]: https://github.com/mwislowski/yt-video-archiver/compare/v0.16.10...HEAD
+[0.16.10]: https://github.com/mwislowski/yt-video-archiver/compare/v0.16.9...v0.16.10
 [0.16.9]: https://github.com/mwislowski/yt-video-archiver/compare/v0.16.8...v0.16.9
 [0.16.8]: https://github.com/mwislowski/yt-video-archiver/compare/v0.16.7...v0.16.8
 [0.16.7]: https://github.com/mwislowski/yt-video-archiver/compare/v0.16.6...v0.16.7

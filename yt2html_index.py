@@ -1092,7 +1092,10 @@ class Builder:
                 else b for b in out]
 
     def blocks(self, blocks: list, depth: int) -> list[str]:
-        out, number = [], 0
+        # numbers per level, the chapters among chapters and the videos among
+        # videos (the user, 26.12.2026; until 0.16.9 one count of both, so a
+        # chapter after three videos was 4)
+        out, chapters, videos = [], 0, 0
         # notes standing on their own belong to the chapter: at its indent, not at
         # the indent of its videos and chapters (the list's notes at the title's)
         level = max(depth - 1, 0)
@@ -1106,15 +1109,15 @@ class Builder:
                                           self.published(block.data.get("entries") or []),
                                           block.removed))
             elif isinstance(block, Heading):
-                number += 1
+                chapters += 1
                 tag = f"h{block.level + 1}"
                 out.append(f'<{tag} class="chapter d{block.level - 1}">'
-                           + (f'<span class="num">{number}</span>' if self.numbers else "")
+                           + (f'<span class="num">{chapters}</span>' if self.numbers else "")
                            + f'<span class="text">{core.esc(block.text)}</span></{tag}>')
                 out.extend(self.blocks(block.children, block.level))
             else:
-                number += 1
-                out.append(self.row(block, depth, number))
+                videos += 1
+                out.append(self.row(block, depth, videos))
         return out
 
     def console_notes(self, advice: bool) -> list[str]:

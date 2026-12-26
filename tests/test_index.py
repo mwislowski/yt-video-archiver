@@ -149,7 +149,7 @@ def test_two_playlists_become_chapters(tmp_path):
 def test_a_playlist_next_to_a_video_becomes_a_chapter_one_level_lower(tmp_path):
     result = html(tmp_path, f"## Part\nTESTVIDEO03\n{PLAYLIST_ID}\n",
                   {PLAYLIST_ID: playlist("TESTVIDEO01", "TESTVIDEO02")})
-    assert blocks(result) == ["h2 d0 1 Part", "row d1 1", "h3 d1 2 Test playlist", "note d1",
+    assert blocks(result) == ["h2 d0 1 Part", "row d1 1", "h3 d1 1 Test playlist", "note d1",
                               "row d2 1", "row d2 2"]
     assert "<title>Test playlist</title>" in result     # the only playlist of the file
 
@@ -176,19 +176,21 @@ def test_a_title_of_ones_own_over_a_playlist(tmp_path):
     result = html(tmp_path, f"# T\n= My course\n{PLAYLIST_ID}\nTESTVIDEO02\n##\n= Inner\n"
                             f"{PLAYLIST_ID}\n## Heading\n= Loses\n{PLAYLIST_ID}\n", lists)
     assert blocks(result)[0] == "h2 d0 1 My course"                # its chapter
-    assert "h2 d0 3 Inner" in blocks(result)                      # the empty heading
-    assert "h2 d0 4 Heading" in blocks(result)                    # the heading's own text wins
+    assert "h2 d0 2 Inner" in blocks(result)                      # the empty heading
+    assert "h2 d0 3 Heading" in blocks(result)                    # the heading's own text wins
     # the playlist's own note still names it as on YouTube
     assert result.count(f'<a href="{PLAYLIST}" target="_blank" rel="noopener noreferrer">'
                         f'Test playlist</a>') == 3
 
 
 def test_numbers_start_at_one_on_each_level_and_skip_notes(tmp_path):
+    """Chapters numbered among chapters, videos among videos (26.12.2026;
+    until 0.16.9 one count of both)."""
     result = html(tmp_path, "# T\n> Intro\nTESTVIDEO01\n## A\n> About A\nTESTVIDEO02\n"
-                            "### A1\nTESTVIDEO03\nTESTVIDEO04\n## B\n")
+                            "### A1\nTESTVIDEO03\nTESTVIDEO04\n### A2\n## B\n")
     # notes on their own at the indent of their chapter (the list's at the title's)
-    assert blocks(result) == ["note d0", "row d0 1", "h2 d0 2 A", "note d0", "row d1 1",
-                              "h3 d1 2 A1", "row d2 1", "row d2 2", "h2 d0 3 B"]
+    assert blocks(result) == ["note d0", "row d0 1", "h2 d0 1 A", "note d0", "row d1 1",
+                              "h3 d1 1 A1", "row d2 1", "row d2 2", "h3 d1 2 A2", "h2 d0 2 B"]
 
 
 def test_a_skipped_level_is_shown_as_written(tmp_path):
@@ -1240,8 +1242,8 @@ def test_index_downloads_what_is_missing_and_makes_the_index(tmp_path, youtube, 
     assert "  line 4: file not found: My clip.mp4" in out
     result = (out_dir / "series.html").read_text(encoding="utf-8")
     assert ">Original title 1</a>" in result and ">Original title 2</a>" in result
-    assert blocks(result) == ["row d0 1", "h2 d0 2 Test playlist", "note d0", "row d1 1",
-                              "row d1 2", "row d0 3", "row d0 4"]
+    assert blocks(result) == ["row d0 1", "h2 d0 1 Test playlist", "note d0", "row d1 1",
+                              "row d1 2", "row d0 2", "row d0 3"]
 
 
 def test_take_with_an_index_writes_it_after_each_part(tmp_path, youtube, capsys):
