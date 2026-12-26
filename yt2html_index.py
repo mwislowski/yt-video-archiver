@@ -1599,7 +1599,10 @@ def render_index(listing: ListFile, playlists: dict[str, dict | None], output_di
         render_player(),
         f'<main class="page index layout-{builder.layout}">',
         render_banner(listing, builder),
-        f'<h1 class="title">{core.esc(title)}</h1>',
+        # data-text: the "#" line as written, only when the title is it (not a
+        # playlist's title or the file's name), for --reverse (the user, 26.12.2026)
+        (f'<h1 class="title" data-text="{core.esc(listing.title)}">{core.esc(title)}</h1>'
+         if listing.title else f'<h1 class="title">{core.esc(title)}</h1>'),
         *body,
         f'<footer class="footer">Index made with yt2html on {today.strftime(core.DATE_FORMAT)}.'
         f'</footer>',
@@ -1643,7 +1646,8 @@ def write_index(args: argparse.Namespace, playlists: dict[str, dict | None]) -> 
 # described in his notes): the videos of an index page, one line each,
 # written to a list file; with details:title,date,lang (22.11.2026, as
 # --reverse-details until 24.11.2026) each video under "=" lines with what
-# its row shows of them.
+# its row shows of them; with chapters (26.12.2026) also the list's "#" title
+# and its chapters, "##" to "####" (a playlist's chapter too), in their places.
 # --------------------------------------------------------------------------
 
 ROW_LINE = re.compile(r'<div class="line">(.*?)</div>')
@@ -1652,6 +1656,9 @@ ROW_LINE = re.compile(r'<div class="line">(.*?)</div>')
 NAME = re.compile(r'class="name"[^>]*>(.*?)</(?:a|span)>')
 SUBTITLE = re.compile(r'<div class="sub" data-text="([^"]*)">')
 SHOWN_DATE = re.compile(r"\d\d\.\d\d\.\d{4}|\d\d\.\d{4}|\d{4}")
+LIST_TITLE = re.compile(r'<h1 class="title" data-text="([^"]*)">')
+CHAPTER = re.compile(r'<h([2-4]) class="chapter[^"]*">(?:<span class="num">\d+</span>)?'
+                     r'<span class="text">(.*?)</span>')
 
 
 def reverse_rows(page_html: str
@@ -1665,37 +1672,40 @@ def reverse_rows(page_html: str
     subtitle as written in the list (data-text, formatting marks included). Each
     row is one line of the page (Builder), its own line of details first,
     before any notes."""
-    found = []
-    for row in page_html.split("\n"):
-        if not row.startswith('<div class="row '):
-            continue
-        line = ROW_LINE.search(row).group(1)
-        youtube = re.search(r'href="https://www\.youtube\.com/watch\?v=([^"&]+)"', line)
-        page = re.search(r'<a class="name" href="([^"]+)"', row)
-        file = re.search(r' data-file="([^"]+)"', row)
-        lost = re.search(r'<span class="miss" title="([^"]*)">file not found', line)
-        playlist = re.search(r'href="https://www\.youtube\.com/playlist\?list=([^"&]+)"', line)
-        if youtube:
-            ref = youtube.group(1)
-        elif page:
-            ref = core.id_in_name(urllib.parse.unquote(page.group(1)), playlists=False)
-        elif file:
-            ref = urllib.parse.unquote(file.group(1))   # quoted: no "&amp;" in it
-        elif lost:
-            ref = html.unescape(lost.group(1))
-        elif playlist:
-            ref = playlist.group(1)
-        else:
-            continue
-        name = NAME.search(row).group(1)
-        title = None if name.startswith('<span class="id">') else html.unescape(name)
-        sub = SUBTITLE.search(row)
-        subtitle = html.unescape(sub.group(1)) if sub else None
-        parts = line.split(" · ")
-        date = parts[0] if SHOWN_DATE.fullmatch(parts[0]) else None
-        language = next((part for part in parts if LANGUAGE_CODE.fullmatch(part)), None)
-        found.append((ref, title, date, language, subtitle))
-    return found
+    return [found for row in page_html.split("\n") if (found := reverse_row(row))]
+
+
+def reverse_row(row: str) -> tuple[str, str | None, str | None, str | None, str | None] | None:
+    """One line of an index page as reverse_rows() reads it; None for a line
+    that is no video's row."""
+    if not row.startswith('<div class="row '):
+        return None
+    line = ROW_LINE.search(row).group(1)
+    youtube = re.search(r'href="https://www\.youtube\.com/watch\?v=([^"&]+)"', line)
+    page = re.search(r'<a class="name" href="([^"]+)"', row)
+    file = re.search(r' data-file="([^"]+)"', row)
+    lost = re.search(r'<span class="miss" title="([^"]*)">file not found', line)
+    playlist = re.search(r'href="https://www\.youtube\.com/playlist\?list=([^"&]+)"', line)
+    if youtube:
+        ref = youtube.group(1)
+    elif page:
+        ref = core.id_in_name(urllib.parse.unquote(page.group(1)), playlists=False)
+    elif file:
+        ref = urllib.parse.unquote(file.group(1))   # quoted: no "&amp;" in it
+    elif lost:
+        ref = html.unescape(lost.group(1))
+    elif playlist:
+        ref = playlist.group(1)
+    else:
+        return None
+    name = NAME.search(row).group(1)
+    title = None if name.startswith('<span class="id">') else html.unescape(name)
+    sub = SUBTITLE.search(row)
+    subtitle = html.unescape(sub.group(1)) if sub else None
+    parts = line.split(" · ")
+    date = parts[0] if SHOWN_DATE.fullmatch(parts[0]) else None
+    language = next((part for part in parts if LANGUAGE_CODE.fullmatch(part)), None)
+    return ref, title, date, language, subtitle
 
 
 def reverse_lines(page_html: str) -> list[str]:
@@ -1703,41 +1713,61 @@ def reverse_lines(page_html: str) -> list[str]:
     return [ref for ref, *_ in reverse_rows(page_html)]
 
 
-REVERSE_DETAILS = ("title", "date", "lang")
+REVERSE_DETAILS = ("title", "date", "lang", "chapters")
 
 
 def reverse_details_spec(text: str) -> tuple[str, ...]:
-    """--reverse's third value: details:title,date,lang (any of them, each
-    once, any case) or details:no (the default: none); () for no."""
+    """--reverse's third value: details:title,date,lang,chapters (any of
+    them, each once, any case) or details:no (the default: none); () for no."""
     head, _, value = text.partition(":")
     names = [name.strip().lower() for name in value.split(",")]
     if head.strip().lower() != "details" or not all(names):
-        raise ListFileError(f"--reverse: '{text}': the third value is details:title,date,lang "
-                            f"(any of them) or details:no")
+        raise ListFileError(f"--reverse: '{text}': the third value is "
+                            f"details:title,date,lang,chapters (any of them) or details:no")
     if names == ["no"]:
         return ()
     for name in names:
         if name == "no":
             raise ListFileError(f"--reverse: '{text}': no goes alone (no details at all)")
         if name not in REVERSE_DETAILS:
-            raise ListFileError(f"--reverse: '{text}': '{name}' is not a detail (title, date "
-                                f"or lang)")
+            raise ListFileError(f"--reverse: '{text}': '{name}' is not a detail (title, date, "
+                                f"lang or chapters)")
         if names.count(name) > 1:
             raise ListFileError(f"--reverse: '{text}': {name} is given more than once")
     return tuple(names)
 
 
-def reverse_details(page_html: str, details: tuple[str, ...] = REVERSE_DETAILS) -> list[str]:
+def reverse_details(page_html: str, details: tuple[str, ...] = ("title", "date", "lang")
+                    ) -> list[str]:
     """--reverse with details: each video's line under its "= title" line
-    and its "= subtitle" line, if any (with title), and its "= !date: … !lang: …" line, date and lang in the
-    order given (each only when asked for and the row shows something for
-    it), the videos apart by a blank line."""
+    and its "= subtitle" line, if any (with title), and its "= !date: …
+    !lang: …" line, date and lang in the order given (each only when asked
+    for and the row shows something for it); with chapters, the list's "#"
+    title first (when the index has it from a "#" line) and each chapter's
+    "##" to "####" line in its place. Videos and chapters apart by a blank
+    line; with chapters alone, the videos one under another (only a chapter
+    after a blank line)."""
     out = []
-    for ref, title, date, language, subtitle in reverse_rows(page_html):
+    apart = any(key in details for key in ("title", "date", "lang"))
+    if "chapters" in details:
+        title = LIST_TITLE.search(page_html)    # only an index's "#" line has it, never empty
+        if title:
+            out.append(f"# {html.unescape(title.group(1))}")
+    for page_line in page_html.split("\n"):
+        chapter = CHAPTER.match(page_line)
+        if chapter and "chapters" in details:
+            out += [""] if out else []
+            heading = "#" * int(chapter.group(1))
+            text = html.unescape(chapter.group(2))
+            out.append(f"{heading} {text}" if text else heading)
+        found = reverse_row(page_line)
+        if not found:
+            continue
+        ref, title, date, language, subtitle = found
         shown = {"date": date, "lang": language}
         line = " ".join(f"!{key}: {shown[key]}" for key in details
                         if key in shown and shown[key])
-        out += [""] if out else []
+        out += [""] if out and apart else []
         out += [f"= {title}"] if title and "title" in details else []
         out += [f"= {subtitle}"] if title and subtitle and "title" in details else []
         out += [f"= {line}"] if line else []

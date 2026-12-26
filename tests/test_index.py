@@ -1627,11 +1627,12 @@ def test_reverse_details_as_asked(tmp_path, details, lines):
 
 
 @pytest.mark.parametrize("values, message", [
-    (["details:"], "the third value is details:title,date,lang (any of them) or details:no"),
+    (["details:"], "the third value is details:title,date,lang,chapters (any of them) or "
+                   "details:no"),
     (["details:title,"], "the third value is details:"),
     (["title,date"], "the third value is details:"),
     (["details:no,date"], "'details:no,date': no goes alone (no details at all)"),
-    (["details:title,year"], "'year' is not a detail (title, date or lang)"),
+    (["details:title,year"], "'year' is not a detail (title, date, lang or chapters)"),
     (["details:date,Date"], "'details:date,Date': date is given more than once"),
     (["details:date", "more"], "--reverse takes the index page, the list file and, if you "
                                "like, details:title,date,lang"),
@@ -1785,6 +1786,73 @@ def test_a_video_removed_after_its_download(tmp_path, youtube, capsys):
     assert removed_rows(result) == ["TESTVIDEO02"]
 
 
+# --reverse with details:chapters (the user, 26.12.2026) ---------------------------------
+
+REVERSED_CHAPTERS = """\
+# Series
+
+## Part
+TESTVIDEO01
+
+### Test playlist
+TESTVIDEO02
+TESTVIDEO03
+
+### Sub
+Mój klip & co.webm
+Missing & lost.mkv
+TESTVIDEO04
+TESTVIDEO05
+TESTVIDEO01
+PLtest0987654321"""
+
+
+@pytest.mark.parametrize("settings", ["", "!numbers: no\n!layout: cards\n"])
+def test_reverse_chapters_in_their_places(tmp_path, settings):
+    """The "#" title and every chapter, a playlist's too, with the videos one
+    under another; the index made from it has the same chapters."""
+    playlists = reverse_folder(tmp_path)
+    result = html(tmp_path, settings + REVERSE_LIST, playlists)
+    assert index.reverse_details(result, ("chapters",)) == REVERSED_CHAPTERS.splitlines()
+    again = html(tmp_path, settings + REVERSED_CHAPTERS, playlists)
+    assert ([line for line in blocks(again) if line.startswith("h")]
+            == [line for line in blocks(result) if line.startswith("h")])
+    assert index.reverse_lines(again) == REVERSED
+
+
+def test_reverse_chapters_with_the_other_details(tmp_path):
+    page(tmp_path, "TESTVIDEO01", published="2024-05-03")
+    result = html(tmp_path, "# A & B <x>\n## One & two\n= Mine\nTESTVIDEO01\n"
+                            "###\nTESTVIDEO02\n#### Deep\nTESTVIDEO03\n")
+    assert index.reverse_details(result, ("title", "date", "chapters")) == [
+        "# A & B <x>", "", "## One & two", "", "= Mine", "= !date: 03.05.2024", "TESTVIDEO01",
+        "", "###", "", "TESTVIDEO02", "", "#### Deep", "", "TESTVIDEO03"]
+
+
+def test_reverse_chapters_take_the_title_only_from_a_hash_line(tmp_path):
+    lists = {"PLtest0000000000000001": playlist("TESTVIDEO02")}
+    for text, playlists in (("TESTVIDEO01\n", {}),                 # the file's name
+                            ("PLtest0000000000000001\n", lists)):  # the only playlist's
+        result = html(tmp_path, text, playlists)
+        assert '<h1 class="title">' in result
+        assert not any(line.startswith("#") for line in index.reverse_details(result, ("chapters",)))
+    # an index made before 26.12.2026 (no data-text): no title either
+    old = html(tmp_path, "# Old\nTESTVIDEO01\n").replace(' data-text="Old"', "")
+    assert index.reverse_details(old, ("chapters",)) == ["TESTVIDEO01"]
+
+
+def test_reverse_chapters_from_the_command_and_not_with_a_folder(tmp_path, capsys):
+    playlists = reverse_folder(tmp_path)
+    (tmp_path / "series.html").write_text(html(tmp_path, REVERSE_LIST, playlists), "utf-8")
+    target = tmp_path / "back.txt"
+    assert yt2html.main(["--reverse", str(tmp_path / "series.html"), str(target),
+                         "details:Chapters"]) == 0
+    assert target.read_text("utf-8") == REVERSED_CHAPTERS + "\n"
+    with pytest.raises(SystemExit):
+        yt2html.main(["--reverse", str(tmp_path), str(tmp_path / "f.txt"), "details:chapters"])
+    assert "details: goes with an index page" in capsys.readouterr().err
+
+
 # --reverse FOLDER LIST: the video files of a folder, by name ------------------------------
 
 def test_reverse_a_folder(tmp_path, capsys):
@@ -1926,7 +1994,7 @@ def test_a_banner_above_the_title(tmp_path):
     for line in ("!banner: Jak To Robili baner.png", '!banner: "Jak To Robili baner.png"',
                  "!layout: cards !banner: Jak To Robili baner.png"):
         page, builder = build(tmp_path, f"{line}\n# Series\n{ID1}\n")
-        assert f'{embedded}\n<h1 class="title">Series</h1>' in page, line
+        assert f'{embedded}\n<h1 class="title" data-text="Series">Series</h1>' in page, line
         assert not [n for n in builder.console_notes(advice=False) if "banner" in n]
     assert index.read_list_file(write_list(tmp_path, "!banner: x.png\n")).settings[
         "theme"] == "auto"                                      # the others as before
