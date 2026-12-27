@@ -72,7 +72,7 @@ def test_a_refused_translation_is_added(capsys, saved, youtube):
                     "--transcript", "dual:pl,dual:fr")
     assert code == 0 and youtube["extracted"] == 1
     assert ("Nothing missing in the saved data; the page stays as it is: " in out
-            and "(--page load makes it again from the data)" in out)
+            and "(--json use makes it again from the data)" in out)
 
 
 def test_refused_again(capsys, saved, youtube):
@@ -228,7 +228,7 @@ def test_files_outside_the_output_folder_are_an_error(capsys, saved, tmp_path):
     elsewhere = tmp_path / "data"
     elsewhere.mkdir()
     for argv in ([str(elsewhere / "x [TESTVIDEO01].info.json"), "--json", "add"],
-                 [str(elsewhere / "*.info.json"), "--page", "load"],
+                 [str(elsewhere / "*.info.json"), "--json", "use"],
                  [str(elsewhere / "Title [TESTVIDEO01].html")],
                  [str(elsewhere / "Title [TESTVIDEO01].pl.own.srt"), "--json", "merge"]):
         with pytest.raises(SystemExit) as stop:
@@ -237,11 +237,11 @@ def test_files_outside_the_output_folder_are_an_error(capsys, saved, tmp_path):
         assert (f"is not in the output folder ({saved.parent}); the pages, their data and "
                 f'files stay in one folder: add -o "{elsewhere}" or give the name only'
                 in capsys.readouterr().err)
-    args = yt2html.parse_args([saved.name, "-o", str(saved.parent), "--page", "load"])
+    args = yt2html.parse_args([saved.name, "-o", str(saved.parent), "--json", "use"])
     assert args.sources == [str(saved)]
     # the same folder written another way is the same folder
     args = yt2html.parse_args([str(saved.parent / "." / saved.name), "-o",
-                               str(saved.parent / "sub" / ".."), "--page", "load"])
+                               str(saved.parent / "sub" / ".."), "--json", "use"])
     assert args.sources == [str(saved.parent / "." / saved.name)]
 
 
@@ -524,13 +524,13 @@ def test_refresh(capsys, saved, youtube, refreshed):
             '<div class="label">Refreshed</div>') in html
     assert f'<div class="value">{yt2html.format_int(30_000_000)}</div>' in html
     # --no-snapshot: neither tile
-    run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--page", "load,snap:no")
+    run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "use", "--page", "snap:no")
     html = page(saved.parent).read_text("utf-8")
     assert '"label">Snapshot<' not in html and '"label">Refreshed<' not in html
     # refreshed the day of the download: no second tile with the same date
     data[yt2html.ARCHIVED_KEY] = dt.date.today().isoformat()
     saved.write_text(json.dumps(data), encoding="utf-8")
-    run(capsys, "--page", "load", "TESTVIDEO01", "-o", str(saved.parent))
+    run(capsys, "--json", "use", "TESTVIDEO01", "-o", str(saved.parent))
     html = page(saved.parent).read_text("utf-8")
     assert '"label">Snapshot<' in html and '"label">Refreshed<' not in html
 
@@ -922,7 +922,7 @@ def test_an_interrupted_run_leaves_the_data_and_the_page_as_they_were(capsys, sa
     """Ctrl+C while the page's images were downloaded, after a translation
     came: the data were saved without the page, and every later --json add
     found nothing missing, so the page never showed it (review B1)."""
-    assert run(capsys, str(saved), "-o", str(saved.parent), "--page", "load",
+    assert run(capsys, str(saved), "-o", str(saved.parent), "--json", "use",
                "--transcript", "plain")[0] == 0
     data, html = saved.read_bytes(), page(saved.parent).read_bytes()
 
@@ -942,7 +942,7 @@ def test_an_interrupted_run_leaves_the_data_and_the_page_as_they_were(capsys, sa
 
 
 def test_the_page_keeps_the_mark_of_its_data(capsys, saved, youtube):
-    assert run(capsys, str(saved), "-o", str(saved.parent), "--page", "load",
+    assert run(capsys, str(saved), "-o", str(saved.parent), "--json", "use",
                "--transcript", "plain")[0] == 0
     assert mark_of(page(saved.parent)) == yt2html.data_mark(saved.read_bytes())
     code, out = run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "add",
@@ -962,7 +962,7 @@ def test_the_page_keeps_the_mark_of_its_data(capsys, saved, youtube):
                     "--transcript", "dual:pl")
     assert code == 0 and page(saved.parent).read_bytes() == html
     assert ("The page was not made from these saved data (after --json merge, an interrupted "
-            "run or an edit of the file); --page load makes it again from them.") in out
+            "run or an edit of the file); --json use makes it again from them.") in out
     # a page without the mark is not one made from them (the user, 07.12.2026: pages of
     # 0.12.3 and before no longer count as made from them)
     page(saved.parent).write_text(html.decode("utf-8").replace("yt2html:data", "yt2html:x"),

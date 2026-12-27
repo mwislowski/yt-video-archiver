@@ -1380,7 +1380,7 @@ def test_an_index_that_cannot_be_written(tmp_path, youtube, capsys):
 def test_load_json_with_a_list(tmp_path, youtube, capsys, saved):
     folder = saved.parent
     listing = write_list(tmp_path, "TESTVIDEO01\nTESTVIDEO02\n")
-    assert yt2html.main(["--page", "load", "--index", listing, "-o", str(folder)]) == 0
+    assert yt2html.main(["--json", "use", "--index", listing, "-o", str(folder)]) == 0
     out = capsys.readouterr().out
     assert youtube.fetched == [] and f"Reading {saved}" in out
     assert "No saved data for TESTVIDEO02; skipped." in out

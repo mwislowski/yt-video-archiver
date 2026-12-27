@@ -4,6 +4,16 @@ All notable changes to this project. Versions before 1.0: the third number for f
 
 ## [Unreleased]
 
+## [0.17.0] - 2026-12-27
+
+### Changed
+
+- **`--json use` makes the page from the saved data alone**, in place of `--page load`: what one does with the saved data is said by `--json`, and `--page` shapes the page (`--json use --page cards:no --transcript plain`). `--page load` is now an error that lists the parameters `--page` takes; `--page ovr` with `--json use` is an error too. The hints of the program give the new commands.
+
+### Added
+
+- **`--json merge` with `--transcript` also makes the page** from the merged data, as `--json use` makes it, so a translation of your own is merged and shown in one command (`yt2html --json merge "Title [id].pl.own.srt" --transcript plain,dual:pl`). Several files of one video are all merged first, then its page is made once. `--page` shapes that page; without `--transcript` it is an error, and the merge alone makes no page, as before.
+
 ## [0.16.10] - 2026-12-26
 
 ### Changed
@@ -690,7 +700,8 @@ First release.
 - Themes with `--theme`: `auto` (follows the device), `dark`, `light`.
 - `--save-json` and `--from-json` to keep the data and rebuild pages without downloading.
 
-[Unreleased]: https://github.com/mwislowski/yt-video-archiver/compare/v0.16.10...HEAD
+[Unreleased]: https://github.com/mwislowski/yt-video-archiver/compare/v0.17.0...HEAD
+[0.17.0]: https://github.com/mwislowski/yt-video-archiver/compare/v0.16.10...v0.17.0
 [0.16.10]: https://github.com/mwislowski/yt-video-archiver/compare/v0.16.9...v0.16.10
 [0.16.9]: https://github.com/mwislowski/yt-video-archiver/compare/v0.16.8...v0.16.9
 [0.16.8]: https://github.com/mwislowski/yt-video-archiver/compare/v0.16.7...v0.16.8

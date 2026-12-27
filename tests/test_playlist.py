@@ -348,8 +348,8 @@ def test_taking_counts_a_video_once():
     (["--take", "-3"], "'-3': --take is how many"),
     (["--take", "2.5"], "'2.5': --take is how many"),
     (["--take", "2", "--take", "3"], "--take is given more than once"),
-    (["--take", "5", "--page", "load"], "--take counts the videos that need YouTube, and "
-                                        "--page load asks YouTube for nothing; leave --take out"),
+    (["--take", "5", "--json", "use"], "--take counts the videos that need YouTube, and "
+                                        "--json use asks YouTube for nothing; leave --take out"),
     (["--take", "5", "--json", "merge"], "and --json merge asks YouTube for nothing"),
 ])
 def test_take_errors(capsys, argv, message):

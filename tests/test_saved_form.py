@@ -92,7 +92,7 @@ def youtube_data(info) -> dict:
 
 
 def through_file(info) -> dict:
-    """The data as --page load reads them back from the data file."""
+    """The data as --json use reads them back from the data file."""
     return json.loads(yt2html.data_text(info))
 
 

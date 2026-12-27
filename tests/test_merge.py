@@ -78,7 +78,7 @@ def test_merge_adds_the_translation_and_leaves_the_page(capsys, tmp_path, saved)
     assert f"Merging {srt.name} into {saved}" in out
     assert f"Updated metadata: {saved} (own translation into 'de', 3 lines)" in out
     assert (f'The page is unchanged; to show the translation: yt2html "{saved.name}" '
-            f'-o "{tmp_path}" --page load --transcript plain,dual:de') in out
+            f'-o "{tmp_path}" --json use --transcript plain,dual:de') in out
     # --json add then asks YouTube for nothing in that language, unless asked
     # for its translation by name
     args = argparse.Namespace(transcript=[("plain", None), ("dual", "de"), ("plain", "de")])
@@ -88,10 +88,10 @@ def test_merge_adds_the_translation_and_leaves_the_page(capsys, tmp_path, saved)
 
 
 def test_the_page_then_from_the_data(capsys, tmp_path, saved):
-    # --json merge makes no page; --page load shows the translation
+    # --json merge makes no page; --json use shows the translation
     srt = own_srt(tmp_path, "de")
     assert run(capsys, "--json", "merge", str(srt), "-o", str(tmp_path))[0] == 0
-    code, out = run(capsys, saved.name, "-o", str(tmp_path), "--page", "load",
+    code, out = run(capsys, saved.name, "-o", str(tmp_path), "--json", "use",
                     "--transcript", "plain,dual:de")
     assert code == 0 and "Saved page:" in out
     html = page(tmp_path)
@@ -105,10 +105,57 @@ def test_the_page_then_from_the_data(capsys, tmp_path, saved):
     assert command.endswith("--transcript")
     assert "bilingual" not in command
     # a page without dual:de does not show it
-    run(capsys, saved.name, "-o", str(tmp_path), "--page", "load",
+    run(capsys, saved.name, "-o", str(tmp_path), "--json", "use",
         "--transcript", "plain,dual:pl")
     html = page(tmp_path)
     assert "own translation" not in html and "Polish, auto-translated" in html
+
+
+def test_merge_with_transcript_makes_the_page_too(capsys, tmp_path, saved):
+    """--json merge with --transcript: one command for merge, then --json use
+    (the user, 27.12.2026); --page then shapes that page."""
+    srt = own_srt(tmp_path, "de")
+    code, out = run(capsys, "--json", "merge", str(srt), "-o", str(tmp_path),
+                    "--transcript", "plain,dual:de", "--page", "cards:no,theme:dark")
+    assert code == 0
+    assert f"Updated metadata: {saved} (own translation into 'de', 3 lines)" in out
+    assert "The page is unchanged" not in out and "Saved page:" in out
+    html = page(tmp_path)
+    assert "German, own translation" in html and "<span class=\"text\">Zeilen</span>" in html
+    options = yt2html.read_page_options(next(tmp_path.glob("*.html")))
+    assert options["transcript"] == "plain,dual:de" and options["page"] == "cards:no,theme:dark"
+    # the same page as merge, then use
+    first = html
+    (next(tmp_path.glob("*.html"))).unlink()
+    assert run(capsys, saved.name, "-o", str(tmp_path), "--json", "use", "--transcript",
+               "plain,dual:de", "--page", "cards:no,theme:dark")[0] == 0
+    assert re.sub(r"\d\d:\d\d", "", page(tmp_path)) == re.sub(r"\d\d:\d\d", "", first)
+
+
+def test_files_of_one_video_then_one_page(capsys, tmp_path, saved, info):
+    """Several SRT files of a video: all merged, then its page once, with all
+    of them; another video's page after its own file."""
+    own_srt(tmp_path, "de")
+    own_srt(tmp_path, "fr")
+    other = dict(json.loads(saved.read_text(encoding="utf-8")), id="TESTVIDEO02")
+    (tmp_path / "Other [TESTVIDEO02].info.json").write_text(json.dumps(other), encoding="utf-8")
+    second = own_srt(tmp_path, "de", name="Other [TESTVIDEO02]")
+    code, out = run(capsys, "--json", "merge", str(tmp_path / "Title*.own.srt"), str(second),
+                    "-o", str(tmp_path), "--transcript", "plain,dual:de,dual:fr")
+    # (the other video has no French: its page says so, the first one not)
+    assert code == 0 and out.index("no dual:fr") > out.index("Merging Other")
+    assert out.count("no dual:fr") == 1
+    assert out.count("Saved page:") == 2 and "Replaced page" not in out
+    assert out.index("(own translation into 'fr', 3 lines)") < out.index("Saved page:")
+    assert out.index("Saved page:") < out.index("Merging Other")
+
+
+def test_merge_of_corrections_with_transcript_makes_the_page(capsys, tmp_path, saved):
+    srt = own_srt(tmp_path, "en", texts=("Hello", "lines", "[music]"))
+    srt = srt.rename(srt.with_name(srt.name.replace(".en.own.srt", ".en.fixed.srt")))
+    code, out = run(capsys, "--json", "merge", str(srt), "-o", str(tmp_path), "--transcript")
+    assert code == 0 and "The page is unchanged" not in out and "Saved page:" in out
+    assert "fixed" in row(page(tmp_path), "Transcript")
 
 
 def test_an_own_translation_replaces_an_earlier_own_one(capsys, tmp_path, saved):
@@ -293,7 +340,7 @@ def test_own_beside_youtube_s_translation(capsys, tmp_path, saved):
     assert code == 0
     transcript = data(saved)[yt2html.TRANSCRIPT_KEY]
     assert "pl" in transcript["translations"] and "pl" in transcript["own"]
-    run(capsys, saved.name, "-o", str(tmp_path), "--page", "load", "--transcript",
+    run(capsys, saved.name, "-o", str(tmp_path), "--json", "use", "--transcript",
         "dual:pl,dual:pl.translated,plain:pl")
     html = page(tmp_path)
     # without a kind: one's own first; by name: YouTube's
@@ -323,9 +370,9 @@ def test_corrections_of_the_transcript(capsys, tmp_path, saved):
                                    "file": srt.name, "date": TODAY.isoformat()}
     assert data(saved)[yt2html.UPDATES_KEY][-1]["added"] == ["own corrections of the transcript"]
     assert f"Updated metadata: {saved} (own corrections of the transcript, 3 lines)" in out
-    assert (f'to show it: yt2html "{saved.name}" -o "{tmp_path}" --page load --transcript'
+    assert (f'to show it: yt2html "{saved.name}" -o "{tmp_path}" --json use --transcript'
             in out) and not list(tmp_path.glob("*.html"))
-    run(capsys, saved.name, "-o", str(tmp_path), "--page", "load", "--transcript",
+    run(capsys, saved.name, "-o", str(tmp_path), "--json", "use", "--transcript",
         "plain,dual:pl,srt")
     html = page(tmp_path)
     # on the page: the corrected text everywhere the original is, with a note

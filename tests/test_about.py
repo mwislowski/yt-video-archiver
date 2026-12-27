@@ -271,12 +271,12 @@ def test_command_of_a_page_built_from_saved_data(capsys, tmp_path, info):
     saved = tmp_path / "p" / "x.info.json"
     saved.write_text(json.dumps(info), encoding="utf-8")
     yt2html.main([str(saved), "-o", str(tmp_path / "p"), "--transcript",
-                  "timed", "--page", "load,theme:dark,cards:no"])
+                  "timed", "--json", "use", "--page", "theme:dark,cards:no"])
     html = next((tmp_path / "p").glob("*.html")).read_text("utf-8")
     assert command(html) == ("yt2html TESTVIDEO01 --page comments:50,cards:no,theme:dark "
                              "--transcript timed")
     assert row(html, "Page built").endswith(f"from the saved data, with yt2html {yt2html.__version__}")
-    assert "--page load" not in html and str(tmp_path) not in html
+    assert "--json use" not in html and str(tmp_path) not in html
 
 
 @pytest.mark.parametrize("spec, expected", [
@@ -617,11 +617,7 @@ def rebuild(capsys, tmp_path, info, *options):
     saved = out_dir / "x.info.json"   # data and page in one folder
     saved.write_text(json.dumps(info), encoding="utf-8")
     options = list(options)
-    if "--page" in options:   # one --page: load and the parameters given
-        at = options.index("--page")
-        options[at + 1] = "load," + options[at + 1]
-    else:
-        options = ["--page", "load"] + options
+    options = ["--json", "use"] + options
     code = yt2html.main([str(saved), "-o", str(out_dir), *options])
     out = capsys.readouterr().out
     return code, out, next(out_dir.glob("*.html")).read_text("utf-8")
@@ -672,7 +668,7 @@ def test_no_comments_leaves_out_the_saved_ones(capsys, tmp_path, info):
 
 def test_cookies_have_no_effect_when_building(capsys, tmp_path, info):
     _, out, _ = rebuild(capsys, tmp_path, info, "--cookies", "firefox")
-    assert "Note: --cookies has no effect with --page load" in out
+    assert "Note: --cookies has no effect with --json use" in out
 
 
 
@@ -1202,7 +1198,7 @@ def test_video_file_row_with_a_video_next_to_the_page(capsys, tmp_path, info):
     saved = tmp_path / "x.info.json"
     saved.write_text(json.dumps(info), encoding="utf-8")
     (tmp_path / "Renamed [TESTVIDEO01].mp4").write_bytes(b"x" * 2_500_000)
-    assert yt2html.main(["--page", "load", str(saved), "-o", str(tmp_path)]) == 0
+    assert yt2html.main(["--json", "use", str(saved), "-o", str(tmp_path)]) == 0
     html = next(tmp_path.glob("*.html")).read_text("utf-8")
     assert row(html, "Video file").startswith(
         "next to the page: video Renamed [TESTVIDEO01].mp4, 2 MB; Deno at download:")
@@ -1300,8 +1296,8 @@ def test_video_formats_is_for_youtube_only(capsys):
     0.15.2) they are not listed any more (the user, 01.12.2026: an idea for
     --json show)."""
     with pytest.raises(SystemExit):
-        yt2html.parse_args(["x.info.json", "--video-formats", "--page", "load"])
-    assert ("--video-formats makes no page, so it cannot be used with --page"
+        yt2html.parse_args(["x.info.json", "--video-formats", "--json", "use"])
+    assert ("--video-formats makes no page, so it cannot be used with --json use"
             in capsys.readouterr().err)
 
 

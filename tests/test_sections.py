@@ -366,7 +366,7 @@ def test_videos_with_the_id_are_found_when_the_page_is_built(capsys, info, tmp_p
     (out / "Notes [TESTVIDEO01].txt").write_text("x")
     saved = out / "x.info.json"
     saved.write_text(json.dumps(info), encoding="utf-8")
-    yt2html.main(["--page", "load", str(saved), "-o", str(out)])
+    yt2html.main(["--json", "use", str(saved), "-o", str(out)])
     html = next(out.glob("*.html")).read_text("utf-8")
     assert 'data-files="[&quot;042 renamed [TESTVIDEO01].MP4&quot;]"' in html
     # the page tries them first, then its own name and yt-dlp's name with every extension
@@ -627,12 +627,12 @@ def test_channel_avatar_is_downloaded_small_also_with_no_avatars(capsys, info, t
     requested = []
     monkeypatch.setattr(yt2html, "fetch_image",
                         lambda url: requested.append(url) or "data:image/png;base64,AAAA")
-    yt2html.main(["--page", "load", "x.info.json", "-o", str(tmp_path / "a")])
+    yt2html.main(["--json", "use", "x.info.json", "-o", str(tmp_path / "a")])
     assert f"https://yt3.ggpht.test/owner=s{yt2html.AVATAR_SIZE}" in requested
     assert any("@newest" in url for url in requested)
     requested.clear()
     # --no-avatars leaves out the comment authors' avatars, not the channel's
-    yt2html.main(["x.info.json", "-o", str(tmp_path / "b"), "--page", "load,avatars:no"])
+    yt2html.main(["x.info.json", "-o", str(tmp_path / "b"), "--json", "use", "--page", "avatars:no"])
     avatars = [url for url in requested if "yt3.ggpht" in url]   # not the thumbnail
     assert avatars == [f"https://yt3.ggpht.test/owner=s{yt2html.AVATAR_SIZE}",
                        "https://yt3.ggpht.test/owner=s0"]       # and at full size
@@ -716,7 +716,7 @@ def test_the_full_avatar_is_kept_in_the_page_and_taken_from_it(capsys, info, tmp
     requested = []
     monkeypatch.setattr(yt2html, "fetch_image",
                         lambda url: requested.append(url) or "data:image/png;base64,AAAA")
-    yt2html.main(["x.info.json", "-o", str(tmp_path), "--page", "load"])
+    yt2html.main(["x.info.json", "-o", str(tmp_path), "--json", "use"])
     assert "https://yt3.ggpht.com/owner=s0" in requested
     page = next(tmp_path.glob("*.html"))
     html = page.read_text("utf-8")
@@ -729,14 +729,14 @@ def test_the_full_avatar_is_kept_in_the_page_and_taken_from_it(capsys, info, tmp
     assert yt2html.PLAYER_JS + yt2html.AVATAR_JS in html     # one script
     # made again: taken from the page, YouTube not asked
     requested.clear()
-    yt2html.main(["x.info.json", "-o", str(tmp_path), "--page", "load"])
+    yt2html.main(["x.info.json", "-o", str(tmp_path), "--json", "use"])
     assert not [url for url in requested if "owner" in url]
     assert f'data-key="{key}"' in page.read_text("utf-8")
     # not downloaded: the small one only, no click, a note
     page.unlink()
     monkeypatch.setattr(yt2html, "fetch_image",
                         lambda url: None if "=s0" in url else "data:image/png;base64,AAAA")
-    yt2html.main(["x.info.json", "-o", str(tmp_path), "--page", "load"])
+    yt2html.main(["x.info.json", "-o", str(tmp_path), "--json", "use"])
     html = page.read_text("utf-8")
     before_script = html.split("<script>")[0]
     assert "data-full" not in before_script and "full-avatar" not in before_script

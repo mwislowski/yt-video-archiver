@@ -142,8 +142,8 @@ def test_the_options_of_an_uncertain_original_without_a_transcript(info):
 
 
 @pytest.mark.parametrize("value, text", [
-    ("", ""), ("ovr", ""), ("load", ""),
-    ("theme:dark,load,cards:no,comments:50", "comments:50,cards:no,theme:dark"),
+    ("", ""), ("ovr", ""),
+    ("theme:dark,ovr,cards:no,comments:50", "comments:50,cards:no,theme:dark"),
     ("COMMENTS:ALL,snap:no,avatars:yes", "comments:all,snap:no,avatars:yes"),
     ("comments:no", "comments:no"), ("comments:0", "comments:0"),
 ])

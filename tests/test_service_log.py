@@ -20,14 +20,14 @@ def the_log(folder) -> str:
 def test_a_run_is_logged_as_the_console_shows_it(monkeypatch, tmp_path, info_file, capsys):
     folder = tmp_path / "logs"   # made when missing
     monkeypatch.setenv("YT2HTML_LOG", str(folder))
-    argv = ["--page", "load", str(info_file), "-o", str(info_file.parent)]
+    argv = ["--json", "use", str(info_file), "-o", str(info_file.parent)]
     assert yt2html.main(argv) == 0
     out = capsys.readouterr().out
     text = the_log(folder)
     heading, command, *lines, end, blank = text[:-1].split("\n")   # a blank line after a run
     assert heading.startswith(f"===== {dt.date.today().isoformat()}T")
     assert heading.endswith(f" · yt2html {yt2html.__version__} · {tmp_path.cwd()}")
-    assert command.startswith("$ yt2html --page load ") and str(info_file) in command
+    assert command.startswith("$ yt2html --json use ") and str(info_file) in command
     assert "\n".join(lines) + "\n" == out   # every line, as printed
     assert (end, blank) == ("===== exit 0", "")
     # the next run of the month: added after it
@@ -95,7 +95,7 @@ def test_without_the_variable_nothing_is_written(monkeypatch, tmp_path, info_fil
     monkeypatch.delenv("YT2HTML_LOG", raising=False)
     monkeypatch.chdir(tmp_path)
     before = sorted(tmp_path.rglob("*"))
-    assert yt2html.main(["--page", "load", str(info_file), "-o", str(info_file.parent)]) == 0
+    assert yt2html.main(["--json", "use", str(info_file), "-o", str(info_file.parent)]) == 0
     assert not [path for path in sorted(tmp_path.rglob("*")) if path not in before
                 and path.suffix == ".log"]
 
@@ -105,7 +105,7 @@ def test_a_log_that_cannot_be_written_does_not_stop_the_run(monkeypatch, tmp_pat
     blocked = tmp_path / "file"
     blocked.write_text("not a folder", encoding="utf-8")
     monkeypatch.setenv("YT2HTML_LOG", str(blocked))
-    assert yt2html.main(["--page", "load", str(info_file), "-o", str(info_file.parent)]) == 0
+    assert yt2html.main(["--json", "use", str(info_file), "-o", str(info_file.parent)]) == 0
     out = capsys.readouterr().out
     assert out.startswith(f"[yt2html] Note: YT2HTML_LOG: no log can be written in {blocked} (")
     assert out.split("\n")[0].endswith("); this run is not logged.")

@@ -125,7 +125,7 @@ def test_a_plain_block_and_what_is_not_there(capsys, tmp_path, saved, info):
         "              comments            saved: 7 of 9",
         "  Transcript: possible: plain, timed, dual:pl",
         "  Next to it: no page",
-        f'  (to make the page: yt2html "{saved.name}" -o "{tmp_path}" --page load --transcript)']
+        f'  (to make the page: yt2html "{saved.name}" -o "{tmp_path}" --json use --transcript)']
     # a video file the data do not describe; files the data name that are gone
     data = json.loads(saved.read_text(encoding="utf-8"))
     data[yt2html.VIDEO_KEY] = {"parameters": "", "video": {"file": f"Title [{ID}].mp4", "size": 4}}
@@ -307,7 +307,7 @@ def test_the_hints_keep_the_page_as_it_is(capsys, tmp_path, saved, youtube):
     """A page with its options (yt2html:options): the commands that ask again
     make it again with its --transcript and --page, so it keeps its sections
     (the user, 17.12.2026); the refused version is added once."""
-    code, _ = run(capsys, ID, "-o", str(tmp_path), "--page", "load,cards:no",
+    code, _ = run(capsys, ID, "-o", str(tmp_path), "--json", "use", "--page", "cards:no",
                   "--transcript", "plain,dual:pl,toc")
     assert code == 0
     data = json.loads(saved.read_text(encoding="utf-8"))
@@ -325,7 +325,7 @@ def test_the_hints_keep_the_page_as_it_is(capsys, tmp_path, saved, youtube):
     assert f"(to try again: {hint})" in out
     # the data changed since: the page again from them, as it is
     assert (f'(to make the page from these data: yt2html "{saved.name}" {folder} '
-            f"--page load,cards:no --transcript plain,dual:pl,toc)") in out
+            f"--json use --page cards:no --transcript plain,dual:pl,toc)") in out
     # asked again: the page keeps its sections and gets the new one
     code, _ = run(capsys, *shlex.split(hint)[1:])
     assert code == 0
@@ -345,8 +345,8 @@ def test_the_hints_for_a_page_without_a_transcript(tmp_path, info):
     options = {"schema": 1, "transcript": "", "sections": "", "page": "", "original": {}}
     assert yt2html.kept_page(options, "dual:fr") == " --transcript plain,dual:fr"
     assert yt2html.kept_page(options) == ""
-    assert yt2html.kept_page(options, load=True) == " --page load"
-    assert yt2html.kept_page(None, load=True) == " --page load --transcript"   # as before
+    assert yt2html.kept_page(options, load=True) == " --json use"
+    assert yt2html.kept_page(None, load=True) == " --json use --transcript"   # as before
 
 
 def test_a_page_not_made_from_its_data(capsys, tmp_path, saved):
@@ -354,7 +354,7 @@ def test_a_page_not_made_from_its_data(capsys, tmp_path, saved):
         '<meta name="yt2html:data" content="000000000000"><title>x</title>', encoding="utf-8")
     code, out = run(capsys, ID, "-o", str(tmp_path), "--json", "show")
     assert "  Next to it: page (not made from these data)\n" in out
-    assert (f'(to make the page from these data: yt2html "{saved.name}" -o "{tmp_path}" --page load '
+    assert (f'(to make the page from these data: yt2html "{saved.name}" -o "{tmp_path}" --json use '
             f'--transcript)') in out
     mark = yt2html.data_mark(saved.read_bytes())
     (tmp_path / f"Title [{ID}].html").write_text(
@@ -530,8 +530,8 @@ def test_json_that_is_no_saved_data(capsys, tmp_path, text, kind):
     code, out = run(capsys, str(path), "-o", str(tmp_path), "--json", "show")
     assert code == 1 and (f"FAILED: {path}: not saved data of yt2html (a JSON {kind}, not an "
                           f"object): {path}") in out
-    # the same for --page load
-    assert yt2html.main([str(path), "-o", str(tmp_path), "--page", "load"]) == 1
+    # the same for --json use
+    assert yt2html.main([str(path), "-o", str(tmp_path), "--json", "use"]) == 1
 
 
 def test_brief(capsys, tmp_path, saved, info):
@@ -758,7 +758,7 @@ def test_the_hints_in_the_current_folder(capsys, tmp_path, saved, monkeypatch):
     saved.write_text(json.dumps(data), encoding="utf-8")
     code, out = run(capsys, saved.name, "--json", "show")
     assert f"(to try again: yt2html {ID} --json add --video audio:de)" in out
-    assert f'(to make the page: yt2html "{saved.name}" --page load --transcript)' in out
+    assert f'(to make the page: yt2html "{saved.name}" --json use --transcript)' in out
     assert yt2html.show_hints(dict(data, id="-abcdefghij"), tmp_path) == [
         f'to try again: yt2html https://www.youtube.com/watch?v=-abcdefghij -o "{tmp_path}" '
         f'--json add --video audio:de']
