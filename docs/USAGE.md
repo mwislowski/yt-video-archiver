@@ -19,7 +19,7 @@ A **list file** of videos, playlists and video files of your own gets an **index
 - **People mentioned** (photos, names, descriptions) and the video's podcast or course (**Explore the podcast**, or YouTube's **Podcast** card), if YouTube shows them.
 - **Transcript** with `--transcript`, already open, split by chapters: as continuous text, with timestamps, or side by side with a translation; in the original language or in others.
 - **License**, if it is not the standard YouTube one (e.g. Creative Commons).
-- **Comments**, the pinned one first (as on YouTube), then oldest first, every thread fully expanded, with likes, pinned and creator marks; up to 1,000 by default.
+- **Comments**, the pinned one first (as on YouTube), then oldest first, every thread fully expanded, with likes, pinned and creator marks; up to 5,000 by default, with their authors' avatars when there are at most 500.
 - **A player for your downloaded copy of the video**, if it lies next to the page (downloaded with `--video` or separately; see *Watching a downloaded video on the page*).
 - **Video formats**, folded near the bottom: the qualities, codecs and approximate sizes YouTube offers for the video, its audio tracks (original, dubbed, auto-dubbed, audio description) and subtitles.
 - **About this copy**, folded at the bottom: how this copy was made and what it lacks.
@@ -136,20 +136,20 @@ Options combine, e.g. `yt2html --index series.txt -o "D:\Videos" --page comments
 
 ### The page: `--page`
 
-`--page` with comma-separated parameters shapes the page; `--page` alone changes nothing. The parameters are of two kinds. `ovr` says how this run makes the page: a bare word, off by default, never in the *Command* row of *About this copy* (the page from the saved data alone is `--json use`, see *Saved data*). The others say what the page holds: each with a value, in the *Command* row when it differs from the default (`snap:yes`, `cards:yes` and `avatars:yes` are the defaults, so they only write it out).
+`--page` with comma-separated parameters shapes the page; `--page` alone changes nothing. The parameters are of two kinds. `ovr` says how this run makes the page: a bare word, off by default, never in the *Command* row of *About this copy* (the page from the saved data alone is `--json use`, see *Saved data*). The others say what the page holds: each with a value, in the *Command* row when it differs from the default (`snap:yes`, `cards:yes` and `theme:auto` are the defaults, so they only write it out). `comments` and `avatars` are always in the *Command* row, also as defaults, so that a later change of the defaults does not change what the command makes: `comments:500,avatars:yes` for a page made by default with up to 500 comments, `comments:5000,avatars:no` with more; a limit you give with `comments:N` stands there as you gave it.
 
 | Parameter | Meaning |
 |---|---|
 | **How the page is made** | |
 | `ovr` | make the page again although the video already has one in the folder (it keeps its current name): everything is downloaded again from YouTube; with `--json add` the saved data are replaced too (see *Saved data*) |
 | **What the page holds** | |
-| `comments:N` | at most N comments, replies counted (default 1000) |
+| `comments:N` | at most N comments, replies counted (default 5000) |
 | `comments:all` | all comments (YouTube serves about 20 per request, so 10,000 take a few minutes) |
 | `comments:0` | no comments, but the page keeps its *Comments* section with YouTube's count (`0 downloaded (YouTube shows 50)`), and *About this copy* says *limited to 0* |
 | `comments:no` | no comments and no *Comments* section; *About this copy* says *left out* |
 | `snap:no` | without the grey *Snapshot* date tile (the date stays in *About this copy*) |
 | `cards:no` | without info cards |
-| `avatars:no` | letters instead of the avatars of comment authors (a smaller file; the channel's avatar stays, also at full size) |
+| `avatars:yes`, `avatars:no` | the avatars of comment authors, or letters instead (a smaller file; the channel's avatar stays, also at full size). By default the avatars come when the page shows at most 500 comments, replies counted, and letters with more; a page made again by default that comes over 500 (after `--json refresh`, say) loses the avatars it had, with a note in the console: `avatars:yes` keeps them |
 | `theme:dark`, `theme:light` | the page always dark or always light (default `auto`: it follows the device that opens it) |
 
 Neither `comments:0` nor `comments:no` asks YouTube for comments. With saved data (`--json use`, `--json add`, `--json refresh`), `comments:N` and `comments:no` narrow only the page; the data keep all their comments (`--json refresh` with `comments:N` adds the newest N and keeps the rest, and the data keep the wider limit), so a later page without them shows all of them again; the default limit does not narrow saved comments. `cards:no` leaves the saved cards in the data the same way.
@@ -505,7 +505,7 @@ At the bottom of every page, *About this copy* is folded to a single grey line w
 
 ## Good to know
 
-- The number of downloaded comments is usually a bit lower than YouTube's count (deleted or hidden comments); the page shows both. A limited download (1,000 by default) shows as fewer downloaded comments (*About this copy* says whether they were limited or interrupted); `No comments.` appears only when the video really has none. When comments are turned off, the section says so in YouTube's words (`Comments are turned off.`), or `Comments are unavailable.` when YouTube did not say why; a section with nothing to count has no line of numbers.
+- The number of downloaded comments is usually a bit lower than YouTube's count (deleted or hidden comments); the page shows both. A limited download (5,000 by default) shows as fewer downloaded comments (*About this copy* says whether they were limited or interrupted); `No comments.` appears only when the video really has none. When comments are turned off, the section says so in YouTube's words (`Comments are turned off.`), or `Comments are unavailable.` when YouTube did not say why; a section with nothing to count has no line of numbers.
 - Comment times are as YouTube showed them on the download day, or on the day of the last refresh (`3 years ago`); hover over one to see the estimated date, taken from the time the comment came with the first time, the most exact one. A comment that did not come in the last refresh (left out by a limit, or no longer on YouTube) shows the time it first came with and the day that time counts from: `3 days ago (relative to 15.11.2026)`. Subscriber counts are rounded by YouTube (`1.23M`); views and likes are exact. A video nobody has liked yet shows `0` likes; when the author hides the like count (or the video page could not be read), *Likes* shows `—`.
 - The transcript is the one YouTube's *Show transcript* opens: the captions of the video's original language, also for auto-dubbed videos (`--olang` when YouTube gets it wrong). The AI summary is in the language of the video.
 - `dual:CODE` and `plain:CODE.translated` use YouTube's machine translation, so their quality varies. YouTube refuses translations asked for soon after the video's data was fetched, so the program waits 10 to 30 seconds first (shown on screen); a translation refused even then is left out with a note (see *The transcript*).

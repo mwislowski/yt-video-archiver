@@ -1,5 +1,6 @@
 """--page: the page's parameters (ovr, comments, snap, cards, avatars, theme)."""
 import json
+import re
 
 import pytest
 
@@ -15,9 +16,12 @@ def args_of(*argv):
 def test_without_the_option_the_defaults():
     args = args_of()
     assert args.page is None and not args.overwrite
-    assert args.comment_limit == yt2html.DEFAULT_COMMENTS == 1000
+    assert args.comment_limit == yt2html.DEFAULT_COMMENTS == 5000
     assert args.max_comments is None and not args.no_comments   # nothing narrows saved data
-    assert not (args.no_snapshot or args.no_cards or args.no_avatars) and args.theme == "auto"
+    assert not (args.no_snapshot or args.no_cards) and args.theme == "auto"
+    assert args.no_avatars is None and yt2html.AVATARS_UP_TO == 500   # by the page's comments
+    assert args_of("--page", "avatars:yes").no_avatars is False
+    assert args_of("--page", "avatars:no").no_avatars is True
 
 
 def test_the_option_alone_changes_nothing():
@@ -126,16 +130,18 @@ def fetched(monkeypatch):
     return fetch
 
 
-@pytest.mark.parametrize("argv, asked, limit", [
-    ((), "1000", 1000),                                 # the default limit
-    (("--page", "comments:all"), "all", None),
-    (("--page", "comments:200"), "200", 200),
-    (("--page", "comments:0"), "0", 0),
+@pytest.mark.parametrize("argv, asked, limit, given", [
+    ((), "5000", 5000, False),                          # the default limit
+    (("--page", "avatars:yes"), "5000", 5000, False),   # the default all the same
+    (("--page", "comments:all"), "all", None, True),
+    (("--page", "comments:200"), "200", 200, True),
+    (("--page", "comments:0"), "0", 0, True),
 ])
-def test_the_limit_asked_of_youtube_and_saved(fetched, argv, asked, limit):
+def test_the_limit_asked_of_youtube_and_saved(fetched, argv, asked, limit, given):
     opts, info = fetched(*argv)
     assert opts["getcomments"] and opts["extractor_args"]["youtube"]["max_comments"][0] == asked
     assert info[yt2html.LIMIT_KEY] == limit
+    assert info[yt2html.LIMIT_GIVEN_KEY] is given
 
 
 def test_no_comments_asks_for_none(fetched):
@@ -172,18 +178,55 @@ def test_the_default_limit_does_not_narrow_saved_comments(capsys, tmp_path, info
     assert "Comment 999" in html and "Comment 1000" not in html
 
 
+def test_the_command_keeps_a_limit_given_for_the_build(capsys, tmp_path, info):
+    # by default 300 comments: comments:500; given for the build: as given, or
+    # the narrower one the data have
+    info.update(comments=many_comments(300), comment_count=300)
+    info[yt2html.LIMIT_KEY], info[yt2html.LIMIT_GIVEN_KEY] = yt2html.DEFAULT_COMMENTS, False
+    command = lambda html: re.search(r'<code class="command">(.*?)</code>', html).group(1)
+    assert "--page comments:500,cards:no,avatars:yes" in command(build(capsys, tmp_path, info))
+    html = build(capsys, tmp_path, info, "--page", "comments:400")
+    assert "--page comments:400,cards:no,avatars:yes" in command(html) and "Comment 299" in html
+    html = build(capsys, tmp_path, info, "--page", "comments:6000")
+    assert "--page comments:500,cards:no,avatars:yes" in command(html)
+    info[yt2html.LIMIT_KEY] = None   # all of them saved: the one given counts
+    html = build(capsys, tmp_path, info, "--page", "comments:400")
+    assert "--page comments:400,cards:no,avatars:yes" in command(html)
+    info[yt2html.LIMIT_KEY], info[yt2html.LIMIT_GIVEN_KEY] = 200, True
+    info.update(comments=many_comments(200), comment_count=200)
+    html = build(capsys, tmp_path, info, "--page", "comments:1000")
+    assert "--page comments:200,cards:no,avatars:yes" in command(html)
+
+
+def test_a_refresh_keeps_the_mark_of_the_limit_that_stays():
+    def merged(saved, fresh):
+        info = {"comments": [], LIMIT: saved[0], GIVEN: saved[1]} if saved else {"comments": []}
+        new = {"comments": [], "comment_count": 0, LIMIT: fresh[0], GIVEN: fresh[1]}
+        if fresh[1] is None:
+            del new[GIVEN]
+        yt2html.refresh_saved(info, new)
+        return info[LIMIT], info[GIVEN]
+    LIMIT, GIVEN = yt2html.LIMIT_KEY, yt2html.LIMIT_GIVEN_KEY
+    assert merged((5000, False), (None, True)) == (None, True)   # comments:all, given
+    assert merged((200, True), (5000, False)) == (5000, False)   # the default, wider
+    assert merged((5000, True), (5000, False)) == (5000, True)   # equal: given wins
+    assert merged((5000, False), (200, True)) == (5000, False)   # the wider stays
+    assert merged(None, (5000, False)) == (5000, False)          # nothing saved before
+    assert merged((5000, False), (5000, None)) == (5000, True)   # no mark: taken as given
+
+
 def test_refresh_says_when_the_default_limit_cut_the_comments(capsys, tmp_path, info, monkeypatch):
     saved = tmp_path / "Title [TESTVIDEO01].info.json"
     saved.write_text(json.dumps(info), encoding="utf-8")
-    fresh = {**json.loads(json.dumps(info)), "comments": many_comments(1000),
-             "comment_count": 1000, yt2html.LIMIT_KEY: yt2html.DEFAULT_COMMENTS,
-             yt2html.YT_COUNT_KEY: "5000"}
+    fresh = {**json.loads(json.dumps(info)), "comments": many_comments(5000),
+             "comment_count": 5000, yt2html.LIMIT_KEY: yt2html.DEFAULT_COMMENTS,
+             yt2html.YT_COUNT_KEY: "9000"}
     monkeypatch.setattr(yt2html, "fetch_info", lambda source, args: json.loads(json.dumps(fresh)))
-    note = ("Comments refreshed up to the default limit of 1,000; --page comments:all "
+    note = ("Comments refreshed up to the default limit of 5,000; --page comments:all "
             "refreshes all of them.")
     assert yt2html.main(["TESTVIDEO01", "-o", str(tmp_path), "--json", "refresh"]) == 0
     assert note in capsys.readouterr().out
     # a limit given on purpose: no advice
     assert yt2html.main(["TESTVIDEO01", "-o", str(tmp_path), "--json", "refresh",
-                         "--page", "comments:1000"]) == 0
+                         "--page", "comments:5000"]) == 0
     assert note not in capsys.readouterr().out

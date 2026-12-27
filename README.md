@@ -13,7 +13,7 @@ This is the short guide for everyday use. Every option in detail: [docs/USAGE.md
 - **Full description** with clickable links, timestamps, `#hashtags` and `@handles`, and YouTube's **AI-generated summary**, if it offers one.
 - **Chapters** and other timestamp lists such as **Walkthroughs**, **info cards**, **People mentioned**, the video's **podcast** or course.
 - **Transcript** (with `--transcript`), split by chapters: as continuous text, with timestamps, or side by side with a translation.
-- **Comments**, the pinned one first, then oldest first, every thread expanded; up to 1,000 by default.
+- **Comments**, the pinned one first, then oldest first, every thread expanded; up to 5,000 by default, with avatars when there are at most 500.
 - **A player for your downloaded copy of the video**, if it lies next to the page.
 - Folded at the bottom: **Video formats** (what YouTube offered) and **About this copy** (how this copy was made and what it lacks).
 
@@ -109,9 +109,9 @@ Options combine, e.g. `yt2html --index series.txt -o "D:\Videos" --page comments
 | **How the page is made** | |
 | `ovr` | make the page again although the video already has one: everything is downloaded again from YouTube (from the saved data alone: `--json use`) |
 | **What the page holds** | |
-| `comments:N`, `comments:all` | at most N comments, replies counted (default 1000); all of them (10,000 take a few minutes) |
+| `comments:N`, `comments:all` | at most N comments, replies counted (default 5000); all of them (10,000 take a few minutes) |
 | `comments:0`, `comments:no` | no comments, but the section with YouTube's count; no comments section at all |
-| `snap:no`, `cards:no`, `avatars:no` | without the grey date tile; without info cards; letters instead of commenters' avatars (a smaller file) |
+| `snap:no`, `cards:no`, `avatars:no` | without the grey date tile; without info cards; letters instead of commenters' avatars (a smaller file; by default with more than 500 comments, `avatars:yes` keeps them) |
 | `theme:dark`, `theme:light` | the page always dark or always light (default: it follows the device) |
 
 `Ctrl+C` while the comments download stops it and still makes the page from what has come.

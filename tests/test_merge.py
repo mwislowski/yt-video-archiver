@@ -308,7 +308,7 @@ def test_own_translations_under_the_languages_table(info):
         "(×1); DE, own translation (×1)")
     assert html.count(", own translation</span>") == 2 and "Polish, auto-translated" in html
     # only YouTube's translation in the command
-    assert '<code class="command">yt2html TESTVIDEO01 --page comments:all,cards:no --transcript plain,dual:pl</code>' in html
+    assert '<code class="command">yt2html TESTVIDEO01 --page comments:all,cards:no,avatars:yes --transcript plain,dual:pl</code>' in html
     # what the page does not show is not named: neither in the line nor in the command
     html = yt2html.render_page(info, None, {}, dt.date(2026, 11, 5),
                                transcript_spec=[("dual", "pl")])
@@ -323,7 +323,7 @@ def test_only_an_own_translation_shown(info):
                                transcript_spec=[("dual", "de")])
     assert row(html, "Transcript") == "Original: English, auto-generated (×1); DE, own translation (×1)"
     # the command does not claim a version the page does not have
-    assert '<code class="command">yt2html TESTVIDEO01 --page comments:all,cards:no</code>' in html
+    assert '<code class="command">yt2html TESTVIDEO01 --page comments:all,cards:no,avatars:yes</code>' in html
 
 
 def test_no_own_line_without_formats(info):

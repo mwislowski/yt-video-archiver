@@ -190,12 +190,38 @@ def command(html: str) -> str:
     return re.search(r'<code class="command">(.*?)</code>', html).group(1)
 
 
-def test_command_with_defaults_is_the_id_alone(info):
+def test_command_with_defaults_names_comments_and_avatars(info):
+    # comments and avatars always given (the user, 27.12.2026): a change of
+    # the defaults does not change what the command makes
     info[yt2html.CARDS_KEY] = []
     info[yt2html.LIMIT_KEY] = yt2html.DEFAULT_COMMENTS
-    assert command(render(info)) == "yt2html TESTVIDEO01 --transcript"   # alone: plain
+    info[yt2html.LIMIT_GIVEN_KEY] = False   # the default
+    assert command(render(info)) == ("yt2html TESTVIDEO01 --page comments:500,avatars:yes "
+                                     "--transcript")                      # alone: plain
     del info[yt2html.TRANSCRIPT_KEY]                                      # no option: none
-    assert command(render(info)) == "yt2html TESTVIDEO01"
+    assert command(render(info)) == "yt2html TESTVIDEO01 --page comments:500,avatars:yes"
+
+
+def test_command_of_the_default_by_the_number_of_comments(info):
+    info[yt2html.CARDS_KEY] = []
+    del info[yt2html.TRANSCRIPT_KEY]
+    info[yt2html.LIMIT_KEY] = yt2html.DEFAULT_COMMENTS
+    info[yt2html.LIMIT_GIVEN_KEY] = False   # the default
+    info["comments"] = [dict(info["comments"][0], id=f"c{i}") for i in range(500)]
+    assert command(render(info)) == "yt2html TESTVIDEO01 --page comments:500,avatars:yes"
+    info["comments"].append(dict(info["comments"][0], id="c500"))
+    assert command(render(info, no_avatars=True)) == (
+        "yt2html TESTVIDEO01 --page comments:5000,avatars:no")
+    # avatars given on purpose: the limit stays the download's
+    assert command(render(info)) == "yt2html TESTVIDEO01 --page comments:5000,avatars:yes"
+    # a limit given is shown as it was given, whatever the comments
+    info["comments"] = info["comments"][:3]
+    info[yt2html.LIMIT_GIVEN_KEY] = True
+    assert command(render(info)) == "yt2html TESTVIDEO01 --page comments:5000,avatars:yes"
+    # data from before the mark: the number as it is, also the old default
+    del info[yt2html.LIMIT_GIVEN_KEY]
+    info[yt2html.LIMIT_KEY] = 1000
+    assert command(render(info)) == "yt2html TESTVIDEO01 --page comments:1000,avatars:yes"
 
 
 def test_command_names_all_comments_now_that_the_default_is_a_limit(info):
@@ -203,8 +229,8 @@ def test_command_names_all_comments_now_that_the_default_is_a_limit(info):
     info[yt2html.CARDS_KEY] = []
     del info[yt2html.TRANSCRIPT_KEY]
     info[yt2html.LIMIT_KEY] = None
-    assert command(render(info)) == "yt2html TESTVIDEO01 --page comments:all"
-    info[yt2html.LIMIT_KEY] = 0
+    assert command(render(info)) == "yt2html TESTVIDEO01 --page comments:all,avatars:yes"
+    info[yt2html.LIMIT_KEY] = 0   # no avatars where no comments can be
     assert command(render(info)) == "yt2html TESTVIDEO01 --page comments:0"
 
 
@@ -219,22 +245,26 @@ def test_command_has_the_settings_that_shaped_the_page(info):
                              "avatars:no,theme:light --transcript timed,dual:pl")
 
 
+P = "--page comments:500,avatars:yes"   # the defaults, always given
+
+
 def test_command_with_the_video(info):
     # what --video took belongs to the copy: right after the id, without "ovr" (how, not what)
     info[yt2html.CARDS_KEY] = []
     info[yt2html.LIMIT_KEY] = yt2html.DEFAULT_COMMENTS
+    info[yt2html.LIMIT_GIVEN_KEY] = False   # the default
     info[yt2html.VIDEO_KEY] = {"date": "2026-11-13", "parameters": "720p30,ovr,audio:pl"}
-    assert command(render(info)) == "yt2html TESTVIDEO01 --video 720p30,audio:pl --transcript"
+    assert command(render(info)) == "yt2html TESTVIDEO01 --video 720p30,audio:pl " + P + " --transcript"
     info[yt2html.VIDEO_KEY]["parameters"] = "ovr"
-    assert command(render(info)) == "yt2html TESTVIDEO01 --video --transcript"
+    assert command(render(info)) == "yt2html TESTVIDEO01 --video " + P + " --transcript"
     # the default left out, as "--transcript" stands for plain; a frame rate limit is not it
     info[yt2html.VIDEO_KEY]["parameters"] = "1080p,audio:pl"
-    assert command(render(info)) == "yt2html TESTVIDEO01 --video audio:pl --transcript"
+    assert command(render(info)) == "yt2html TESTVIDEO01 --video audio:pl " + P + " --transcript"
     info[yt2html.VIDEO_KEY]["parameters"] = "1080p30"
-    assert command(render(info)) == "yt2html TESTVIDEO01 --video 1080p30 --transcript"
+    assert command(render(info)) == "yt2html TESTVIDEO01 --video 1080p30 " + P + " --transcript"
     info[yt2html.VIDEO_KEY]["parameters"] = ""
     del info[yt2html.TRANSCRIPT_KEY]
-    assert command(render(info)) == "yt2html TESTVIDEO01 --video"
+    assert command(render(info)) == "yt2html TESTVIDEO01 --video " + P
 
 
 def test_command_left_out_comments_and_transcript(info):
@@ -260,8 +290,10 @@ def test_command_with_an_id_starting_with_a_dash_uses_the_address(info):
     info.update(id="-Tk4nW8sYq0")
     info[yt2html.CARDS_KEY] = []
     info[yt2html.LIMIT_KEY] = yt2html.DEFAULT_COMMENTS
+    info[yt2html.LIMIT_GIVEN_KEY] = False   # the default
     del info[yt2html.TRANSCRIPT_KEY]
-    assert command(render(info)) == "yt2html https://www.youtube.com/watch?v=-Tk4nW8sYq0"
+    assert command(render(info)) == ("yt2html https://www.youtube.com/watch?v=-Tk4nW8sYq0 "
+                                     "--page comments:500,avatars:yes")
 
 
 def test_command_of_a_page_built_from_saved_data(capsys, tmp_path, info):
@@ -273,7 +305,7 @@ def test_command_of_a_page_built_from_saved_data(capsys, tmp_path, info):
     yt2html.main([str(saved), "-o", str(tmp_path / "p"), "--transcript",
                   "timed", "--json", "use", "--page", "theme:dark,cards:no"])
     html = next((tmp_path / "p").glob("*.html")).read_text("utf-8")
-    assert command(html) == ("yt2html TESTVIDEO01 --page comments:50,cards:no,theme:dark "
+    assert command(html) == ("yt2html TESTVIDEO01 --page comments:50,cards:no,avatars:yes,theme:dark "
                              "--transcript timed")
     assert row(html, "Page built").endswith(f"from the saved data, with yt2html {yt2html.__version__}")
     assert "--json use" not in html and str(tmp_path) not in html
@@ -628,7 +660,7 @@ def test_max_comments_keeps_the_first_saved_ones(capsys, tmp_path, info):
     code, out, html = rebuild(capsys, tmp_path, info, "--page", "comments:3")
     assert code == 0
     assert row(html, "Comments") == "3 of 9; 3 threads, 0 replies; limited to 3"
-    assert command(html) == "yt2html TESTVIDEO01 --page comments:3"
+    assert command(html) == "yt2html TESTVIDEO01 --page comments:3,avatars:yes"
     # the first three in yt-dlp's order: pinned, newest, middle (without its replies)
     assert "Pinned by the creator" in html and "Middle comment" in html
     assert "Oldest comment" not in html and "@middle first reply" not in html

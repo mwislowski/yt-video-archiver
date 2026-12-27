@@ -4,6 +4,11 @@ All notable changes to this project. Versions before 1.0: the third number for f
 
 ## [Unreleased]
 
+### Changed
+
+- **Up to 5,000 comments by default** (1,000 before), **with their authors' avatars only when the page shows at most 500**, replies counted, and letters with more. `--page avatars:yes` or `avatars:no` decides it on purpose, and `--page comments:N` sets the limit as before. A page made again by default that has more than 500 comments, after a refresh say, loses the avatars it had; the console says so, and `avatars:yes` keeps them.
+- **The *Command* row always names `comments` and `avatars`**, also as defaults (`--page comments:500,avatars:yes` for a page made by default with up to 500 comments, `comments:5000,avatars:no` with more; a limit given with `comments:N` as it was given; `comments:1000,avatars:yes` for data downloaded before), so that a later change of the defaults does not change what the command makes. The saved data note whether the limit was given (`yt2html_max_comments_given`).
+
 ## [0.17.0] - 2026-12-27
 
 ### Changed

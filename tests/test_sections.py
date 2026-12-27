@@ -923,3 +923,67 @@ def test_a_verified_channel_beside_the_owner_has_its_badge(info):
     html = yt2html.render_page(info, None, {}, DAY)
     second = html[html.index('<div class="channels">'):].split('<div class="channel">')[2]
     assert 'Reid Hoffman</a> <span class="badge" title="Verified">✓</span>' in second
+
+
+# Avatars by the number of comments (the user, 27.12.2026) ------------------------------
+
+def by_many(info, n):
+    info["comments"] = [{"id": f"c{i}", "text": "Hi", "author": f"@a{i}", "parent": "root",
+                         "author_thumbnail": f"https://yt3.ggpht.test/a{i}=s88",
+                         "timestamp": 1700000000 - i} for i in range(n)]
+    info["comment_count"] = n
+    info[yt2html.LIMIT_KEY] = yt2html.DEFAULT_COMMENTS
+    info[yt2html.LIMIT_GIVEN_KEY] = False   # the default
+    info[yt2html.CHANNEL_AVATAR_KEY] = "https://yt3.ggpht.test/owner=s176"   # in the page too
+    return info
+
+
+def made(capsys, tmp_path, monkeypatch, info, folder, *page):
+    """The page made from the data in a folder; the comment avatars asked
+    for, the console and the Command row."""
+    (tmp_path / folder).mkdir(exist_ok=True)
+    (tmp_path / folder / "x.info.json").write_text(json.dumps(info), encoding="utf-8")
+    requested = []
+    monkeypatch.setattr(yt2html, "fetch_image",
+                        lambda url: requested.append(url) or "data:image/png;base64,AAAA")
+    assert yt2html.main(["x.info.json", "-o", str(tmp_path / folder), "--json", "use",
+                         *(["--page", *page] if page else [])]) == 0
+    html = next((tmp_path / folder).glob("*.html")).read_text("utf-8")
+    command = re.search(r'<code class="command">(.*?)</code>', html).group(1)
+    return [u for u in requested if "/a" in u and "yt3" in u], capsys.readouterr().out, command
+
+
+def test_avatars_with_up_to_500_comments_by_default(capsys, tmp_path, monkeypatch, info):
+    asked, _, command = made(capsys, tmp_path, monkeypatch, by_many(info, 500), "a")
+    assert len(asked) == 500 and command.endswith("--page comments:500,cards:no,avatars:yes")
+    asked, out, command = made(capsys, tmp_path, monkeypatch, by_many(info, 501), "b")
+    assert asked == [] and command.endswith("--page comments:5000,cards:no,avatars:no")
+    assert "Note:" not in out   # no page had them
+    # given on purpose, either way
+    asked, _, command = made(capsys, tmp_path, monkeypatch, by_many(info, 501), "c",
+                             "avatars:yes")
+    assert len(asked) == 501 and command.endswith("comments:5000,cards:no,avatars:yes")
+    asked, _, _ = made(capsys, tmp_path, monkeypatch, by_many(info, 3), "d", "avatars:no")
+    assert asked == []
+    # the comments the page shows count: narrowed to 500, with avatars
+    asked, _, command = made(capsys, tmp_path, monkeypatch, by_many(info, 501), "e",
+                             "comments:500")
+    assert len(asked) == 500 and command.endswith("comments:500,cards:no,avatars:yes")
+
+
+def test_a_note_when_the_default_leaves_out_avatars_the_page_had(capsys, tmp_path,
+                                                                 monkeypatch, info):
+    made(capsys, tmp_path, monkeypatch, by_many(info, 500), "a")
+    asked, out, _ = made(capsys, tmp_path, monkeypatch, by_many(info, 501), "a")
+    assert asked == []
+    assert ("Note: the page has 501 comments, more than 500, so by default it is made "
+            "without the comment avatars the existing page had; --page avatars:yes "
+            "keeps them.") in out
+    html = next((tmp_path / "a").glob("*.html")).read_text("utf-8")
+    assert "data:image/png;base64,AAAA" not in html[html.index('<section class="comments">'):]
+    # given on purpose: no note; and none when the page had none
+    made(capsys, tmp_path, monkeypatch, by_many(info, 500), "b")
+    _, out, _ = made(capsys, tmp_path, monkeypatch, by_many(info, 501), "b", "avatars:no")
+    assert "Note:" not in out
+    _, out, _ = made(capsys, tmp_path, monkeypatch, by_many(info, 502), "b")
+    assert "Note:" not in out

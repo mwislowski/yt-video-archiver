@@ -120,6 +120,14 @@ COMMENTS_MESSAGE_KEY = "yt2html_comments_message"
 # The comment limit used when fetching (--page comments:N, by default
 # DEFAULT_COMMENTS; None = all).
 LIMIT_KEY = "yt2html_max_comments"
+# Whether that limit was given (--page comments:N) or the default: false
+# for the default; absent in data from before 0.17.1, taken as given (the
+# number is shown as it is). The Command row shows a default limit by the
+# comments on the page (about_command(); the user, 27.12.2026).
+LIMIT_GIVEN_KEY = "yt2html_max_comments_given"
+# On a page's view of saved data only, never saved: the limit given for
+# this build (--page comments:N), for the Command row.
+BUILD_LIMIT_KEY = "_yt2html_build_limit"
 
 # The "License" row of the video details: {title, runs: [{text, url}]}.
 LICENSE_KEY = "yt2html_license"
@@ -458,6 +466,7 @@ def fetch_info(url: str, args: argparse.Namespace) -> dict:
         info[DOWNLOAD_KEY] = download_record(ydl, args)
         if not args.no_comments:
             info[LIMIT_KEY] = args.comment_limit
+            info[LIMIT_GIVEN_KEY] = args.page is not None and args.page["comments"] is not None
         if info.get("_type") not in ("playlist", "multi_video"):
             add_watch_page_data(ydl, info, cards=not args.no_cards)
             if not args.no_comments:
@@ -5125,7 +5134,9 @@ def about_command(info: dict, spec: list, theme: str, show_snapshot: bool,
                   no_avatars: bool) -> str:
     """The command that makes an equivalent copy today: the settings that
     shaped this page, from the download and (for a page built from saved
-    data) from the build; defaults are left out, paths never appear."""
+    data) from the build; defaults are left out, but for comments and avatars,
+    always given (the user, 27.12.2026: a change of the defaults does not
+    change what the command makes); paths never appear."""
     video_id = info.get("id") or ""
     parts = ["yt2html", command_source(video_id) if video_id else f"{YOUTUBE}/watch?v="]
     if VIDEO_KEY in info:   # the files are part of the copy; "ovr" is not (how, not what)
@@ -5133,18 +5144,24 @@ def about_command(info: dict, spec: list, theme: str, show_snapshot: bool,
         parts += ["--video"] + ([kept] if kept else [])
     # --page: what differs from its defaults; ovr is not part of the copy (how, not what)
     page = []
+    limit, given = info.get(LIMIT_KEY), info.get(LIMIT_GIVEN_KEY, True)
+    asked = info.get(BUILD_LIMIT_KEY)   # given for this build: the narrower one counts
+    if asked is not None and (limit is None or asked < limit):
+        limit, given = asked, True
     if "comments" not in info:
         page.append("comments:no")
-    elif info.get(LIMIT_KEY) is None:
+    elif limit is None:
         page.append("comments:all")
-    elif info[LIMIT_KEY] != DEFAULT_COMMENTS:
-        page.append(f"comments:{info[LIMIT_KEY]}")
+    elif not given and len(info["comments"] or []) <= AVATARS_UP_TO:
+        page.append(f"comments:{AVATARS_UP_TO}")   # the default: all, within the avatars' range
+    else:
+        page.append(f"comments:{limit}")   # a limit given is shown as it was given
     if not show_snapshot:
         page.append("snap:no")
     if not cards_asked(info):
         page.append("cards:no")
-    if no_avatars:
-        page.append("avatars:no")
+    if "comments" in info and limit != 0:   # avatars only where comments can be
+        page.append("avatars:" + ("no" if no_avatars else "yes"))
     if theme != "auto":
         page.append(f"theme:{theme}")
     if page:
@@ -7524,6 +7541,7 @@ def narrow_saved_comments(info: dict, args: argparse.Namespace, note: bool = Tru
     limit = args.max_comments
     if limit is None or not isinstance(comments, list):
         return
+    info[BUILD_LIMIT_KEY] = limit   # for the Command row, also when nothing is cut
     if len(comments) > limit:
         info["comments"] = comments[:limit]
         info[LIMIT_KEY] = limit
@@ -7912,7 +7930,12 @@ def refresh_saved(info: dict, fresh: dict) -> dict | None:
     # the wider limit stays: a smaller one adds the newest and keeps the rest,
     # which the page then narrows (narrow_saved_comments(); review B13, the
     # user, 07.12.2026: the data said "limited to 2" with hundreds)
+    limits = [(fresh.get(LIMIT_KEY), fresh.get(LIMIT_GIVEN_KEY, True))]
+    if LIMIT_KEY in info:
+        limits.append((info[LIMIT_KEY], info.get(LIMIT_GIVEN_KEY, True)))
     info[LIMIT_KEY] = wider_limit(info.get(LIMIT_KEY, fresh.get(LIMIT_KEY)), fresh.get(LIMIT_KEY))
+    # given when the limit that stays was given (either of two equal ones)
+    info[LIMIT_GIVEN_KEY] = any(given for limit, given in limits if limit == info[LIMIT_KEY])
     note_comments(info)   # the rest came, or Ctrl+C again
     return stats
 
@@ -8330,6 +8353,9 @@ def archive(source: str, args: argparse.Namespace, playlist: dict | None = None,
 
     images = {}
 
+    def without_avatars() -> bool:
+        return page_without_avatars(shown(), args.no_avatars)
+
     def fetch_page_images() -> None:
         """The images the page embeds, once (not at all for a page left as it
         is). What the existing page has comes from it, without asking (review
@@ -8370,9 +8396,16 @@ def archive(source: str, args: argparse.Namespace, playlist: dict | None = None,
                     f"(the {'ones' if both else 'one'} before {'are' if both else 'is'} "
                     f"not kept).")
         keyed, reuse = kept.get("keyed"), not args.overwrite
+        view = shown(note=True)
+        if args.no_avatars is None and without_avatars() and keyed:
+            had = {image_key(url) for url in comment_avatar_urls(view)} & set(keyed)
+            if had:
+                log(f"  Note: the page has {plural(len(view.get('comments') or []), 'comment')}, "
+                    f"more than {AVATARS_UP_TO}, so by default it is made without the "
+                    f"comment avatars the existing page had; --page avatars:yes keeps them.")
         images.update(
             thumbnail=thumbnail, cover=cover,
-            avatars=fetch_images(avatar_urls(shown(note=True), comments=not args.no_avatars),
+            avatars=fetch_images(avatar_urls(view, comments=not without_avatars()),
                                  "avatar", resize=resize_avatar_url, kept=keyed, reuse=reuse),
             extra=fetch_images(extra_image_urls(shown()), "image (people, podcast, cards)",
                                kept=keyed, reuse=reuse))
@@ -8399,7 +8432,7 @@ def archive(source: str, args: argparse.Namespace, playlist: dict | None = None,
                            theme=args.theme,
                            transcript_spec=args.transcript,
                            extra_images=images["extra"],
-                           no_avatars=args.no_avatars, from_json=bool(data_path),
+                           no_avatars=without_avatars(), from_json=bool(data_path),
                            video_files=video_files, video_size=video_size,
                            audio_files=audio_files, data=mark,
                            image_notes=page_image_notes(found), srt_folder=output_dir,
@@ -9044,8 +9077,11 @@ def standard_code(code: str) -> str:
     return "-".join([language.lower()] + [part.upper() if len(part) == 2 else
                                           part.capitalize() for part in rest])
 # --page: what the page has (defaults: comments up to DEFAULT_COMMENTS,
-# snapshot tile, info cards and comment avatars yes, theme auto) and ovr.
-DEFAULT_COMMENTS = 1000
+# snapshot tile, info cards yes, comment avatars with up to AVATARS_UP_TO
+# comments on the page, theme auto) and ovr. (The user, 27.12.2026: 5000
+# and avatars by the count, in place of 1000 and avatars always.)
+DEFAULT_COMMENTS = 5000
+AVATARS_UP_TO = 500
 PAGE_SWITCHES = ("snap", "cards", "avatars")
 
 
@@ -9215,7 +9251,8 @@ def apply_page_spec(args: argparse.Namespace) -> None:
     the attributes the rest of the program reads: overwrite, no_comments,
     max_comments (an explicit limit, which also narrows saved comments),
     comment_limit (the download's: DEFAULT_COMMENTS when not given, None for
-    all), no_snapshot, no_cards, no_avatars, theme."""
+    all), no_snapshot, no_cards, no_avatars (None when not given: by the
+    number of comments on each page, page_without_avatars()), theme."""
     spec = args.page if args.page is not None else page_spec("")
     comments = spec["comments"]
     args.overwrite = spec["ovr"]
@@ -9224,7 +9261,18 @@ def apply_page_spec(args: argparse.Namespace) -> None:
     args.comment_limit = (DEFAULT_COMMENTS if comments is None else
                           None if comments in ("all", "no") else comments)
     args.no_snapshot, args.no_cards = not spec["snap"], not spec["cards"]
-    args.no_avatars, args.theme = not spec["avatars"], spec["theme"]
+    args.no_avatars = not spec["avatars"] if "avatars" in spec["given"] else None
+    args.theme = spec["theme"]
+
+
+def page_without_avatars(info: dict, no_avatars: bool | None) -> bool:
+    """Whether the page leaves out the comment authors' avatars: as --page
+    avatars: says, else when it shows more than AVATARS_UP_TO comments,
+    replies counted (the user, 27.12.2026: from the page's own comments, so
+    the same data always give the same page)."""
+    if no_avatars is not None:
+        return no_avatars
+    return len(info.get("comments") or []) > AVATARS_UP_TO
 
 
 TRANSCRIPT_VERSIONS = ("plain", "timed", "dual")
@@ -9615,7 +9663,8 @@ def parse_args(argv=None) -> argparse.Namespace:
              "default; the page from the saved data: --json use), comments:no|0|N|all "
              f"(default {DEFAULT_COMMENTS}; with saved data: fewer of the saved ones), "
              "snap:yes|no (the grey 'Snapshot' date tile), cards:yes|no (the author's info "
-             "cards), avatars:yes|no (comment authors' avatars; letters instead), "
+             "cards), avatars:yes|no (comment authors' avatars, letters instead; by "
+             f"default with up to {AVATARS_UP_TO} comments on the page), "
              "theme:auto|light|dark; e.g. --page ovr,comments:200,theme:dark")
     parser.add_argument(
         "--transcript", nargs="?", const="", type=transcript_spec, default=[], action=Once,
