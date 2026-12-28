@@ -260,6 +260,30 @@ class TestFetching:
         assert gaps == {"transcript": {"reason": "the video has no captions",
                                        "date": dt.date.today().isoformat(), "again": False}}
 
+    @pytest.mark.parametrize("signed_in, age, formats, reason, again", [
+        (False, 18, [], yt2html.AGE_GATE_REASON, True),       # kept back: asked again
+        (True, 18, [], "the video has no captions", False),   # signed in: none indeed
+        (False, 18, [{"format_id": "18"}], "the video has no captions", False),  # it came
+        (False, 0, [], "the video has no captions", False),
+    ])
+    def test_captions_kept_back_for_age(self, fake_ydl, capsys, signed_in, age, formats,
+                                        reason, again):
+        # bzamlt6rbPM, 28.12.2026: age-restricted, not to be embedded, no cookies
+        class Ydl(fake_ydl):
+            def get_info_extractor(self, key):
+                return type("Extractor", (), {"is_authenticated": signed_in})()
+        gaps = {}
+        info = {"age_limit": age, "formats": formats}
+        assert yt2html.fetch_transcript(Ydl(), info, gaps, []) is None
+        assert gaps["transcript"]["reason"] == reason and gaps["transcript"]["again"] is again
+        hint = "; try with --cookies BROWSER" in capsys.readouterr().out
+        assert hint is again
+        # a yt-dlp that cannot tell: not signed in
+        if age and not formats:
+            gaps = {}
+            yt2html.fetch_transcript(fake_ydl(), info, gaps, [])
+            assert gaps["transcript"]["reason"] == yt2html.AGE_GATE_REASON
+
     def test_failed_download_stops(self, fake_ydl):
         class Broken(fake_ydl):
             def urlopen(self, url):

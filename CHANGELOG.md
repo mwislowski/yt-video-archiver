@@ -8,6 +8,10 @@ All notable changes to this project. Versions before 1.0: the third number for f
 
 - **Two videos refused in a row because YouTube asks to confirm you're not a bot stop the run**, as a lost connection does, since the next ones would be refused too; the console says so with the advice (`--cookies BROWSER`, or with cookies only to try later). With `--index` the index is still made, the videos not done standing in it as *not downloaded*.
 
+### Fixed
+
+- **An age-restricted video that cannot be embedded, downloaded without sign-in, no longer says it has no captions:** the note reads `YouTube sent no captions for this age-restricted video without sign-in` with the advice `--cookies BROWSER`, and it is asked for again, so `--json add --transcript --cookies firefox` adds the transcript without downloading everything anew.
+
 ## [0.17.1] - 2026-12-28
 
 ### Changed

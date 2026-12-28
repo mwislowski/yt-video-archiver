@@ -2284,6 +2284,24 @@ def read_saved(path: Path) -> dict:
     return info
 
 
+# The note of a transcript YouTube kept back for an age-restricted video,
+# the run not signed in (the user, 28.12.2026, test on bzamlt6rbPM): asked
+# for again, since it comes with --cookies.
+AGE_GATE_REASON = "YouTube sent no captions for this age-restricted video without sign-in"
+
+
+def age_gated(ydl, info: dict) -> bool:
+    """Whether YouTube kept the video's data back for its age: an age limit
+    of 18, no formats, and no sign-in in this run (a video that can be
+    embedded comes through yt-dlp's embedded client, with formats)."""
+    if (info.get("age_limit") or 0) < 18 or info.get("formats"):
+        return False
+    try:
+        return not ydl.get_info_extractor("Youtube").is_authenticated
+    except Exception:   # (an older yt-dlp, a fake)
+        return True
+
+
 def fetch_transcript(ydl: yt_dlp.YoutubeDL, info: dict, gaps: dict,
                      translate_to: list[str] | None = None,
                      not_before: float = 0.0) -> dict | None:
@@ -2303,6 +2321,10 @@ def fetch_transcript(ydl: yt_dlp.YoutubeDL, info: dict, gaps: dict,
         log(f"No transcript: {reason}.")
 
     track = choose_caption_track(info)
+    if not track and age_gated(ydl, info):
+        note_gap(gaps, gap_key(), AGE_GATE_REASON, again=True)
+        log(f"No transcript: {AGE_GATE_REASON}; try with --cookies BROWSER.")
+        return None
     if not track and info.get(OLANG_KEY):
         return unavailable(f"no captions in '{info[OLANG_KEY]}', the original language set "
                            f"with --olang")
