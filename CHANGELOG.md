@@ -10,6 +10,7 @@ All notable changes to this project. Versions before 1.0: the third number for f
 
 ### Fixed
 
+- **The *On YouTube* row says `broadcast live`** for a video broadcast live, without "or a premiere": YouTube gives a premiere as not broadcast live, so it never had these words.
 - **An age-restricted video that cannot be embedded, downloaded without sign-in, no longer says it has no captions:** the note reads `YouTube sent no captions for this age-restricted video without sign-in` with the advice `--cookies BROWSER`, and it is asked for again, so `--json add --transcript --cookies firefox` adds the transcript without downloading everything anew.
 
 ## [0.17.1] - 2026-12-28

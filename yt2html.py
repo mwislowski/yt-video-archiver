@@ -3296,8 +3296,8 @@ LONG_NUMBER_DIGITS = 10
 # Who could watch the video on YouTube (yt-dlp's availability: one value, by
 # priority: private, premium_only, subscriber_only, needs_auth, unlisted,
 # public; with YouTube needs_auth comes from an age limit of 18), its age
-# limit, whether it was broadcast live (yt-dlp's live_status: a premiere is
-# was_live too). The Access tile (only when not plainly public) and the On
+# limit, whether it was broadcast live (yt-dlp's live_status; a premiere is
+# not_live: mzZzzBU6lrM, the user's test of 28.12.2026). The Access tile (only when not plainly public) and the On
 # YouTube row of About this copy.
 ACCESS_VALUES = {"unlisted": "Unlisted", "private": "Private", "subscriber_only": "Members",
                  "premium_only": "Premium", "needs_auth": "Sign-in"}
@@ -3306,8 +3306,8 @@ AVAILABILITY_TEXT = {"public": "public", "unlisted": "unlisted", "private": "pri
                      "subscriber_only": "members only", "premium_only": "YouTube Premium only",
                      "needs_auth": "sign-in required"}
 LIVE_TEXT = {"not_live": "not broadcast live",
-             "was_live": "broadcast live as a stream or a premiere",
-             "post_live": "broadcast live as a stream or a premiere",
+             "was_live": "broadcast live",
+             "post_live": "broadcast live",
              "is_live": "live during the copy",
              "is_upcoming": "scheduled to be broadcast live"}
 

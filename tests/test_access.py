@@ -70,9 +70,9 @@ def test_the_corner_mark_is_kept_clear_of_the_value(info):
     ({"availability": "public", "age_limit": 0, "live_status": "not_live"},
      "public; no age restriction; not broadcast live"),
     ({"availability": "unlisted", "age_limit": 0, "live_status": "was_live"},
-     "unlisted; no age restriction; broadcast live as a stream or a premiere"),
+     "unlisted; no age restriction; broadcast live"),
     ({"availability": "subscriber_only", "age_limit": 0, "live_status": "post_live"},
-     "members only; no age restriction; broadcast live as a stream or a premiere"),
+     "members only; no age restriction; broadcast live"),
     ({"availability": "premium_only", "age_limit": 0, "live_status": "is_upcoming"},
      "YouTube Premium only; no age restriction; scheduled to be broadcast live"),
     ({"availability": "needs_auth", "age_limit": 18, "live_status": "not_live"},
@@ -103,7 +103,7 @@ def test_refresh_keeps_the_earlier_state(info):
     day = today.strftime(yt2html.DATE_FORMAT)
     assert on_youtube(render(info)) == (
         f"unlisted (public until {day}); no age restriction; "
-        f"broadcast live as a stream or a premiere (live during the copy until {day})")
+        f"broadcast live (live during the copy until {day})")
     assert ("Access", "Unlisted", "") in tiles(render(info))     # the tile: the state now
 
 
