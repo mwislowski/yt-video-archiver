@@ -4,6 +4,8 @@ All notable changes to this project. Versions before 1.0: the third number for f
 
 ## [Unreleased]
 
+## [0.17.1] - 2026-12-28
+
 ### Changed
 
 - **Up to 5,000 comments by default** (1,000 before), **with their authors' avatars only when the page shows at most 500**, replies counted, and letters with more. `--page avatars:yes` or `avatars:no` decides it on purpose, and `--page comments:N` sets the limit as before. A page made again by default that has more than 500 comments, after a refresh say, loses the avatars it had; the console says so, and `avatars:yes` keeps them.
@@ -712,7 +714,8 @@ First release.
 - Themes with `--theme`: `auto` (follows the device), `dark`, `light`.
 - `--save-json` and `--from-json` to keep the data and rebuild pages without downloading.
 
-[Unreleased]: https://github.com/mwislowski/yt-video-archiver/compare/v0.17.0...HEAD
+[Unreleased]: https://github.com/mwislowski/yt-video-archiver/compare/v0.17.1...HEAD
+[0.17.1]: https://github.com/mwislowski/yt-video-archiver/compare/v0.17.0...v0.17.1
 [0.17.0]: https://github.com/mwislowski/yt-video-archiver/compare/v0.16.10...v0.17.0
 [0.16.10]: https://github.com/mwislowski/yt-video-archiver/compare/v0.16.9...v0.16.10
 [0.16.9]: https://github.com/mwislowski/yt-video-archiver/compare/v0.16.8...v0.16.9
