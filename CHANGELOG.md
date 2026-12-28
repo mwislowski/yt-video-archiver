@@ -10,6 +10,7 @@ All notable changes to this project. Versions before 1.0: the third number for f
 - **The *Command* row always names `comments` and `avatars`**, also as defaults (`--page comments:500,avatars:yes` for a page made by default with up to 500 comments, `comments:5000,avatars:no` with more; a limit given with `comments:N` as it was given; `comments:1000,avatars:yes` for data downloaded before), so that a later change of the defaults does not change what the command makes. The saved data note whether the limit was given (`yt2html_max_comments_given`).
 - **A list file in UTF-16 is named in the error** (`is UTF-16 text; save it as UTF-8`, or `looks like UTF-16 text without a byte order mark` when it has none), in place of the general `is not UTF-8 text`; such a file is still not read.
 - **Language codes with more parts** (`zh-Hant-TW`) are taken by `--transcript`, `--olang`, `--video audio:` and in the names of SRT files, as list files took them already.
+- **`--video formats` lists the formats**, in place of the option `--video-formats`, which is no longer known: the listing is a parameter of `--video`, as `--json show` is one of `--json`. It goes alone; nothing is downloaded and no page is made, as before.
 
 ### Fixed
 

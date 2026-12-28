@@ -198,7 +198,7 @@ def test_the_videos_of_a_list_file(capsys, tmp_path, saved, info):
 
 def test_options_it_refuses(capsys, tmp_path, saved):
     for extra, named in ((["--transcript"], "--transcript"), (["--page", "ovr"], "--page"),
-                         (["--video"], "--video"), (["--video-formats"], "--video-formats"),
+                         (["--video"], "--video"), (["--video", "formats"], "--video formats"),
                          (["--take", "5"], "--take"), (["--olang", "pl"], "--olang"),
                          (["--transcript", "ovr"], "--transcript")):
         with pytest.raises(SystemExit):

@@ -767,7 +767,7 @@ def summary(info):
 
 
 def planned(info):
-    """The planned default as --video-formats (its "(default)" line) and the
+    """The planned default as --video formats (its "(default)" line) and the
     image caption (the audio the sizes include) tell it: "1080p, 30 fps
     (1080p30) av1 + en aac, mp4, ~293 MB"; None when there is none."""
     lines = [line for line in yt2html.format_list(info) if line.endswith("(default)")]
@@ -1237,7 +1237,7 @@ def test_video_file_row_with_a_video_next_to_the_page(capsys, tmp_path, info):
 
 
 # --------------------------------------------------------------------------
-# --video-formats: the list on the screen, no page
+# --video formats: the list on the screen, no page
 # --------------------------------------------------------------------------
 
 def test_format_choice_is_what_a_download_takes(info):
@@ -1315,7 +1315,7 @@ def test_format_list_audio_lines(info):
     assert yt2html.format_list(info)[1] == ("image: nothing a download can take "
                                             "(no av1 or h264 up to 1080p)")
     del info["formats"]
-    assert yt2html.format_list(info)[1:] == [   # --video-formats: now, without the day
+    assert yt2html.format_list(info)[1:] == [   # --video formats: now, without the day
         "YouTube sent no video or audio formats without a message. This usually passes, so "
         "try again later."]
     assert yt2html.format_list(info, saved=True)[1:] == [   # --json show:full: the saved data
@@ -1328,22 +1328,22 @@ def test_video_formats_is_for_youtube_only(capsys):
     0.15.2) they are not listed any more (the user, 01.12.2026: an idea for
     --json show)."""
     with pytest.raises(SystemExit):
-        yt2html.parse_args(["x.info.json", "--video-formats", "--json", "use"])
-    assert ("--video-formats makes no page, so it cannot be used with --json use"
+        yt2html.parse_args(["x.info.json", "--video", "formats", "--json", "use"])
+    assert ("--video formats makes no page, so it cannot be used with --json use"
             in capsys.readouterr().err)
 
 
 def test_video_formats_option_excludes_page_options(capsys):
     with pytest.raises(SystemExit):
-        yt2html.main(["u", "--video-formats", "--page", "theme:dark,cards:no", "--json", "add"])
-    assert ("--video-formats makes no page, so it cannot be used with --page, --json add"
+        yt2html.main(["u", "--video", "formats", "--page", "theme:dark,cards:no", "--json", "add"])
+    assert ("--video formats makes no page, so it cannot be used with --page, --json add"
             in capsys.readouterr().err)
     for option in (["--page", "ovr"], ["--index", "a.txt"], ["--index-only", "a.txt"], ["--json", "add"],
                    ["--page"], ["--page", "comments:5"], ["--transcript", "timed"]):
         with pytest.raises(SystemExit):
-            yt2html.parse_args(["u", "--video-formats", *option])
+            yt2html.parse_args(["u", "--video", "formats", *option])
         assert f"cannot be used with {option[0]}" in capsys.readouterr().err
-    assert yt2html.parse_args(["u", "--video-formats", "--cookies", "firefox", "-o", "x"])
+    assert yt2html.parse_args(["u", "--video", "formats", "--cookies", "firefox", "-o", "x"])
 
 
 def test_video_formats_option_fetches_only_the_video_data(capsys, monkeypatch, info):
@@ -1362,24 +1362,24 @@ def test_video_formats_option_fetches_only_the_video_data(capsys, monkeypatch, i
 
     monkeypatch.setattr(yt2html.yt_dlp, "YoutubeDL", Fake)
     monkeypatch.setattr(yt2html.shutil, "which", lambda name: None)
-    code = yt2html.main(["--video-formats", "TESTVIDEO02", "TESTVIDEO01",
+    code = yt2html.main(["--video", "formats", "TESTVIDEO02", "TESTVIDEO01",
                          "PLeBgIYTbh-CzUlJnPXenyingrNSXQgFoa", "--cookies", "firefox"])
     out = capsys.readouterr().out
     assert code == 1
     assert "getcomments" not in seen["opts"] and seen["opts"]["cookiesfrombrowser"][0] == "firefox"
     assert "+" not in seen["opts"]["format"]   # one format, no merging: no warning about ffmpeg
     assert "FAILED: TESTVIDEO02" in out and "  dubbed: pl" in out
-    assert "FAILED: PLeBgIYTbh-CzUlJnPXenyingrNSXQgFoa: --video-formats lists single videos" in out
+    assert "FAILED: PLeBgIYTbh-CzUlJnPXenyingrNSXQgFoa: --video formats lists single videos" in out
     assert "Note: no JavaScript runtime (Deno) found" in out
-    assert yt2html.main(["--video-formats", "TESTVIDEO02"]) == 1   # only the failed one
+    assert yt2html.main(["--video", "formats", "TESTVIDEO02"]) == 1   # only the failed one
     capsys.readouterr()
     # a source given twice is listed once; a blank line between videos, a failed one too
-    assert yt2html.main(["--video-formats", "TESTVIDEO01", "TESTVIDEO01", "TESTVIDEO02"]) == 1
+    assert yt2html.main(["--video", "formats", "TESTVIDEO01", "TESTVIDEO01", "TESTVIDEO02"]) == 1
     out = capsys.readouterr().out
     assert out.count("  dubbed: pl") == 1 and "\n\n[yt2html] FAILED: TESTVIDEO02" in out
     # yt-dlp answers with a playlist: not listed either
     monkeypatch.setattr(Fake, "extract_info", lambda self, url, download: {"_type": "playlist"})
-    assert yt2html.main(["--video-formats", "TESTVIDEO01"]) == 1
+    assert yt2html.main(["--video", "formats", "TESTVIDEO01"]) == 1
     assert "lists single videos, not playlists" in capsys.readouterr().out
 
 
@@ -1624,7 +1624,7 @@ def bot_checking_ydl(info, reason="Sign in to confirm you're not a bot"):
 ])
 def test_video_formats_name_the_bot_check(capsys, monkeypatch, info, extra, note):
     monkeypatch.setattr(yt2html.yt_dlp, "YoutubeDL", bot_checking_ydl(info))
-    yt2html.main(["--video-formats", "TESTVIDEO01", *extra])
+    yt2html.main(["--video", "formats", "TESTVIDEO01", *extra])
     out = capsys.readouterr().out
     assert f"WARNING: {BOT}" in out and f"  Note: {note}" in out
     # YouTube's words, without yt-dlp's hint (the user, 20.12.2026)
@@ -1632,13 +1632,13 @@ def test_video_formats_name_the_bot_check(capsys, monkeypatch, info, extra, note
             "you're not a bot.\n") in out
     monkeypatch.setattr(yt2html.yt_dlp, "YoutubeDL",
                         bot_checking_ydl(info, "Sign in to confirm your age"))
-    yt2html.main(["--video-formats", "TESTVIDEO01", *extra])
+    yt2html.main(["--video", "formats", "TESTVIDEO01", *extra])
     out = capsys.readouterr().out
     assert "not a bot" not in out
     assert ("YouTube sent no video or audio formats with the message: Sign in to confirm "
             "your age.\n") in out
     monkeypatch.setattr(yt2html.yt_dlp, "YoutubeDL", bot_checking_ydl(info, None))
-    yt2html.main(["--video-formats", "TESTVIDEO01", *extra])
+    yt2html.main(["--video", "formats", "TESTVIDEO01", *extra])
     assert ("YouTube sent no video or audio formats without a message. This usually passes, "
             "so try again later.\n") in capsys.readouterr().out
 
@@ -1733,6 +1733,6 @@ def test_the_one_wording_on_the_page_in_about_and_in_show(info):
     assert row(html, "Video file") == f"not downloaded; {said}"
     assert yt2html.format_list(info, saved=True)[1:] == [
         "YouTube sent no video or audio formats on 14.12.2026 with the message: A <b> & B."]
-    assert yt2html.format_list(info)[1:] == [   # --video-formats: now, without the day
+    assert yt2html.format_list(info)[1:] == [   # --video formats: now, without the day
         "YouTube sent no video or audio formats with the message: A <b> & B."]
 

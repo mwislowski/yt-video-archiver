@@ -363,7 +363,7 @@ def test_take_with_video_formats(capsys, monkeypatch):
     monkeypatch.setattr(yt2html, "fetch_formats",
                         lambda source, args: asked.append(source) or {"id": "x", yt2html.DOWNLOAD_KEY: {"deno": True}})
     monkeypatch.setattr(yt2html, "format_list", lambda info: ["listed"])
-    args = yt2html.parse_args([url(1), url(2), url(3), "--video-formats", "--take", "2"])
+    args = yt2html.parse_args([url(1), url(2), url(3), "--video", "formats", "--take", "2"])
     assert yt2html.list_formats(args) == 0
     captured = capsys.readouterr()
     assert asked == [url(1), url(2)]

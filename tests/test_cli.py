@@ -319,15 +319,15 @@ def test_load_json_takes_no_playlist_ids(capsys, tmp_path, monkeypatch):
     (["--json", "merge", "--page", "theme:dark"], "--json merge makes a page only with "
      "--transcript (the versions it shows); give --transcript too, or leave --page out"),
     (["--json", "merge", "--index-only", "list.txt"], "so it cannot be used with --index-only"),
-    (["--json", "merge", "--video-formats"], "--video-formats makes no page, so it cannot be "
+    (["--json", "merge", "--video", "formats"], "--video formats makes no page, so it cannot be "
      "used with --json merge"),
     (["--json", "refresh", "--page", "ovr"], "--page ovr downloads everything again from YouTube "
      "and --json refresh uses the saved data; use one of them"),
-    (["--json", "refresh", "--video-formats"], "cannot be used with --json refresh"),
+    (["--json", "refresh", "--video", "formats"], "cannot be used with --json refresh"),
     (["--json", "use", "--page", "ovr"], "--page ovr downloads everything again from YouTube "
      "and --json use makes the page from the saved data; use one of them"),
     (["--json", "keep"], "'keep' is not a parameter (use add, refresh, merge, use or show)"),
-    (["--json", "add", "--video-formats"], "--video-formats makes no page, so it cannot be "
+    (["--json", "add", "--video", "formats"], "--video formats makes no page, so it cannot be "
      "used with --json add"),
     (["--json", "use", "--video"], "--video needs YouTube, so it cannot be used with --json use"),
 ])
@@ -377,10 +377,10 @@ def test_load_takes_an_address_as_add_does(capsys, tmp_path, monkeypatch):
 
 @pytest.mark.parametrize("argv, message", [
     (["--json", "merge"], 'give the SRT files to merge, e.g. "Title [ID].pl.own.srt"'),
-    (["--video-formats"], "give at least one URL or video id"),
+    (["--video", "formats"], "give at least one URL or video id"),
     (["--json", "add"], "give at least one URL, or a list file with --index FILE")])
 def test_nothing_given_says_what_to_give(capsys, argv, message):
-    # review D7: merge and --video-formats do not take --index
+    # review D7: merge and --video formats do not take --index
     with pytest.raises(SystemExit):
         yt2html.parse_args(argv)
     assert f"error: {message}\n" in capsys.readouterr().err

@@ -80,7 +80,7 @@ def test_video_formats_does_not_count_a_playlist(capsys, monkeypatch):
                         {"id": "x", yt2html.DOWNLOAD_KEY: {"deno": True}})
     monkeypatch.setattr(yt2html, "format_list", lambda info: ["listed"])
     args = yt2html.parse_args(["https://www.youtube.com/playlist?list=PLtest1234567890",
-                               "TESTVIDEO01", "--video-formats", "--take", "1"])
+                               "TESTVIDEO01", "--video", "formats", "--take", "1"])
     assert yt2html.list_formats(args) == 1
     out = capsys.readouterr().out
     assert "lists single videos, not playlists" in out and "listed" in out

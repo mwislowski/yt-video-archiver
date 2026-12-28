@@ -90,7 +90,7 @@ Four options say what to make, one for each kind of file next to the page:
 |---|---|
 | Also download the video (an mp4 the page plays; needs ffmpeg) | `yt2html "URL" --video` |
 | The same, at most 720p at 30 frames per second, with the Polish dub as an extra track | `yt2html "URL" --video 720p30,audio:pl` |
-| List the qualities and tracks a download can take, without making a page | `yt2html "URL" --video-formats` |
+| List the qualities and tracks a download can take, without making a page | `yt2html "URL" --video formats` |
 | Also save the data the page is made from | `yt2html "URL" --json add` |
 | Add to saved data what is missing, e.g. a translation YouTube refused before | `yt2html VIDEO_ID --json add --transcript dual:pl` |
 | Refresh counts and comments in the saved data | `yt2html VIDEO_ID --json refresh --transcript` |
@@ -142,8 +142,9 @@ Another language comes from your own translation (see *Saved data*), else YouTub
 | `720p`, `480p`, … / `720p30`, … | a quality as an upper limit / with the frame rate as a limit too |
 | `audio:pl`, `audio:de`, … | an extra audio track in that language as a separate m4a (a dub; repeat for more); `audio:pl.auto-dubbed` exactly that kind |
 | `ovr` | download again the files this command makes that are already there |
+| `formats` | alone: only list the qualities and tracks a download can take, downloading nothing and making no page |
 
-A file already next to the page is kept, also when renamed (it is found by the id in square brackets), so the same command over a playlist downloads only what is missing. An interrupted download resumes when you run the command again. `--video-formats` shows what a download can take.
+A file already next to the page is kept, also when renamed (it is found by the id in square brackets), so the same command over a playlist downloads only what is missing. An interrupted download resumes when you run the command again. `--video formats` shows what a download can take.
 
 ### Saved data: `--json`
 

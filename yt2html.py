@@ -391,7 +391,7 @@ def note_bot_check(info: dict, seen: list[str], args: argparse.Namespace) -> Non
 
 
 def fetch_formats(url: str, args: argparse.Namespace) -> dict:
-    """Only the video's data, for --video-formats: no comments, no watch page.
+    """Only the video's data, for --video formats: no comments, no watch page.
     Notes, like fetch_info(), whether Deno was there and whether signed in."""
     opts = {"skip_download": True, "noplaylist": True, "extract_flat": "in_playlist",
             "ignore_no_formats_error": True, "noprogress": True, "quiet": True,
@@ -6106,7 +6106,7 @@ def about_video_file(info: dict, video_files: list[str] | None = None,
     only found next to the page (a video file found when the page was built
     counts too), else "not downloaded"; then how the list of formats came
     about (Deno, signed in). The planned default shows in the tables (marked)
-    and in --video-formats, not here."""
+    and in --video formats, not here."""
     overview = video_overview(info)
     downloaded = info.get(VIDEO_KEY) or {}
     video = downloaded.get("video")
@@ -6162,7 +6162,7 @@ def formats_day(info: dict) -> str | None:
 
 
 def format_list(info: dict, saved: bool = False) -> list[str]:
-    """The lines --video-formats prints for one video: the qualities a
+    """The lines --video formats prints for one video: the qualities a
     download can choose (one per line: quality, parameter, codec, size with
     the original audio, the default marked), then the audio: the track in
     the video and those a download can add (m4a, aac), by role. `saved`: the
@@ -6194,7 +6194,7 @@ def format_list(info: dict, saved: bool = False) -> list[str]:
 
 
 def audio_lines(overview: dict) -> list[str]:
-    """The audio block of --video-formats: the track in the video and those
+    """The audio block of --video formats: the track in the video and those
     a download can add (with a main audio only)."""
     in_video, extra, sizes = overview["in_video"], overview["extra_audio"], overview["extra_sizes"]
     lines = []
@@ -6223,7 +6223,7 @@ def extra_track_lines(extra: list) -> list[str]:
 
 
 def list_formats(args: argparse.Namespace) -> int:
-    """--video-formats: for each source, the formats a download can take,
+    """--video formats: for each source, the formats a download can take,
     printed; no page is made. Playlists and channels are not listed."""
     failed = left = listed = 0
     for source in args.sources:
@@ -6238,12 +6238,12 @@ def list_formats(args: argparse.Namespace) -> int:
         listed += 1
         try:
             if is_channel_url(source) or playlist_id_from_url(source):
-                raise ValueError("--video-formats lists single videos, not playlists or "
+                raise ValueError("--video formats lists single videos, not playlists or "
                                  "channels")
             else:
                 info = fetch_formats(source, args)
             if info.get("_type") in ("playlist", "multi_video"):
-                raise ValueError("--video-formats lists single videos, not playlists")
+                raise ValueError("--video formats lists single videos, not playlists")
         except yt_dlp.utils.DownloadError:
             log(f"FAILED: {source}")  # yt-dlp has already printed the reason
             failed += 1
@@ -6684,7 +6684,7 @@ def show_block(info: dict, data_path: Path, level: str = "standard") -> tuple[li
                      + kept_page(options, load=True))
     transcript = show_transcript(info)
     # show:full: what --video could take, as YouTube offered it then (the
-    # user, 16.12.2026; --video-formats asks YouTube now)
+    # user, 16.12.2026; --video formats asks YouTube now)
     day = formats_day(info)
     formats = ([f"as on YouTube on {format_date(day)} (saved data):" if day
                 else "as on YouTube when saved:"] + format_list(info, saved=True)[1:]
@@ -9000,7 +9000,7 @@ def resolve_audio(choice: FormatChoice, requests: list) -> tuple[list, list[str]
     return found, messages, keys, absent
 
 
-# The video's own subtitles as --video-formats lists them (what --transcript
+# The video's own subtitles as --video formats lists them (what --transcript
 # CODE.author and CODE.auto-generated take).
 SUB_KIND_TEXT = {"author": "by the author", "auto-generated": "auto-generated"}
 
@@ -9387,14 +9387,19 @@ def video_spec(value: str) -> dict:
     "720p30": up to 720p and 30 fps; at most 1080p), "ovr" (download the
     files that are there again) and extra audio tracks ("audio:pl",
     "audio:pl.auto-dubbed"), one item for each (the code is written the
-    usual way); any case of letters. Subtitles are not here: --transcript
+    usual way); any case of letters; or "formats" alone (list the formats a
+    download can take, download nothing, make no page: --video-formats until
+    0.17.0, the user, 28.12.2026). Subtitles are not here: --transcript
     srt. Raises ArgumentTypeError (before anything is fetched), also for an
     address taken as parameters ("--video URL"), a code that is no language
     code, and a repeated item: the same one twice, or a language both alone
     and with a role: what was meant is not clear."""
-    spec = {"height": None, "fps": None, "ovr": False, "audio": [],
+    spec = {"height": None, "fps": None, "ovr": False, "audio": [], "formats": False,
             "text": value.strip().lower()}
     if not spec["text"]:
+        return spec
+    if spec["text"] == "formats":
+        spec["formats"] = True
         return spec
     for item in (part.strip() for part in value.split(",")):
         if not item:
@@ -9426,11 +9431,14 @@ def video_spec(value: str) -> dict:
             if fps is not None and not 1 <= int(fps) <= 120:
                 raise argparse.ArgumentTypeError(f"'{item}': no such frame rate")
             spec["height"], spec["fps"] = height, int(fps) if fps else None
+        elif item.lower() == "formats":
+            raise argparse.ArgumentTypeError("'formats' lists the formats and downloads "
+                                             "nothing, so it goes alone: --video formats")
         else:
             raise argparse.ArgumentTypeError(
                 f"'{item}' is not a parameter (use a quality such as 720p or 720p30, "
-                f"audio:CODE or ovr; subtitles: --transcript srt); the video's address goes "
-                f"before --video")
+                f"audio:CODE, ovr or formats; subtitles: --transcript srt); the video's "
+                f"address goes before --video")
     return spec
 
 
@@ -9604,7 +9612,7 @@ def collect_sources(args: argparse.Namespace) -> list[str]:
     if len(sources) < len(args.sources):
         log(f"Ignored {plural(len(args.sources) - len(sources), 'duplicate ' + what)} "
             f"given on the command line.")
-    if not sources:   # (merge and --video-formats do not take --index: review D7)
+    if not sources:   # (merge and --video formats do not take --index: review D7)
         raise ValueError('give the SRT files to merge, e.g. "Title [ID].pl.own.srt"'
                          if args.merge_json else "give at least one URL or video id"
                          if args.video_formats else
@@ -9750,7 +9758,10 @@ def parse_args(argv=None) -> argparse.Namespace:
                              "audio:pl: a dub by the author, else YouTube's; audio:pl.auto-dubbed "
                              "for that one; repeat for more) and ovr (download again the "
                              "files that are already there); subtitles as SRT files: "
-                             "--transcript srt. "
+                             "--transcript srt. Alone, formats only lists, for each video, "
+                             "the qualities a download can take (with the parameter that "
+                             "chooses each, the codec and the size) and the audio tracks it "
+                             "can add; nothing is downloaded and no page is made. "
                              "Write the address first: yt2html URL --video 720p30")
     # unofficial (the user's, 20.11.2026): --reverse INDEX LIST [details:...], the
     # videos of an index page written to a list file; not in --help
@@ -9769,11 +9780,11 @@ def parse_args(argv=None) -> argparse.Namespace:
              f"{DEFAULT_TAKE}), or all; only those that need it count: a video whose page "
              f"and files are there is skipped without it. A playlist longer than that is "
              f"done in parts: run the same command again for the next ones")
-    parser.add_argument("--video-formats", action="store_true",
-                        help="only list, for each video, the qualities a download can take "
-                             "(with the parameter that chooses each, the codec and the size) "
-                             "and the audio tracks it can add; no page is made")
     args = parser.parse_args(argv)
+    # --video formats: a listing, not a download (the user, 28.12.2026)
+    args.video_formats = bool(args.video and args.video["formats"])
+    if args.video_formats:
+        args.video = None
     vars(args).pop(ONCE_GIVEN, None)
     args.take_limit = (DEFAULT_TAKE if args.take is None else
                        None if args.take == "all" else args.take)
@@ -9820,7 +9831,7 @@ def parse_args(argv=None) -> argparse.Namespace:
         used = [name for name, on in (("--page", args.page is not None),
                                       ("--transcript", bool(args.transcript) or args.transcript_ovr),
                                       ("--video", args.video is not None),
-                                      ("--video-formats", args.video_formats),
+                                      ("--video formats", args.video_formats),
                                       ("--olang", bool(args.olang)),
                                       ("--take", args.take is not None)) if on]
         if used:
@@ -9858,10 +9869,9 @@ def parse_args(argv=None) -> argparse.Namespace:
             ("--page", args.page is not None), ("--index", args.index is not None),
             ("--index-only", args.index_only is not None),
             (f"--json {args.json}", args.json is not None),
-            ("--transcript", bool(args.transcript)),
-            ("--video", args.video is not None)) if on]
+            ("--transcript", bool(args.transcript))) if on]
         if used:
-            parser.error(f"--video-formats makes no page, so it cannot be used with "
+            parser.error(f"--video formats makes no page, so it cannot be used with "
                          f"{', '.join(used)}")
     if args.merge_json:
         # with --transcript the page is made from the merged data, as --json use

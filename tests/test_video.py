@@ -107,8 +107,11 @@ def test_video_parameters(value, expected):
 
 
 @pytest.mark.parametrize("value, message", [
-    (URL, "is not a parameter (use a quality such as 720p or 720p30, audio:CODE or ovr; "
-          "subtitles: --transcript srt); the video's address goes before --video"),
+    (URL, "is not a parameter (use a quality such as 720p or 720p30, audio:CODE, ovr or "
+          "formats; subtitles: --transcript srt); the video's address goes before --video"),
+    ("720p,formats", "'formats' lists the formats and downloads nothing, so it goes alone: "
+                     "--video formats"),
+    ("FORMATS,", "'formats' lists the formats"),
     ("sub:pl", "'sub:pl' is not a parameter"),           # subtitles: --transcript srt
     ("again", "'again' is not a parameter"),              # now ovr
     ("audio:pl!", "'audio:pl!': write audio:CODE or audio:CODE.ROLE"),
@@ -146,12 +149,21 @@ def test_video_option_order(capsys):
     (["--json", "use"], "--video needs YouTube, so it cannot be used with --json use"),
     (["--index-only", "list.txt"], "--index-only downloads nothing and only makes the index, "
                                    "so it cannot be used with --video"),
-    (["--video-formats"], "--video-formats makes no page, so it cannot be used with --video"),
+    (["--video", "formats"], "--video is given more than once"),   # one --video: download or list
 ])
 def test_video_refuses_options(capsys, options, message):
     with pytest.raises(SystemExit):
         yt2html.parse_args([URL, "--video", *options])
     assert message in capsys.readouterr().err
+
+
+def test_formats_is_a_listing_not_a_download():
+    # --video formats (--video-formats until 0.17.0; the user, 28.12.2026)
+    args = yt2html.parse_args([URL, "--video", "Formats"])
+    assert args.video_formats and args.video is None
+    args = yt2html.parse_args([URL, "--video", "720p"])
+    assert not args.video_formats and args.video["height"] == 720
+    assert not yt2html.parse_args([URL]).video_formats
 
 
 # The download ----------------------------------------------------------------
