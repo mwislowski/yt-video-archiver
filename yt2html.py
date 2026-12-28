@@ -239,6 +239,10 @@ FIRST_SEEN_KEY = "yt2html_first_seen"
 # (the user, 15.12.2026). Saved without it (before 0.15.8): its time as it is,
 # counted from the day of the comments (comment_time()).
 TIME_KEY = "yt2html_time"
+# On a top-level comment: the day YouTube sent its replies empty, also when
+# yt-dlp asked again (watch_empty_replies(); the user, 29.12.2026). From the
+# last download of the comments: a refresh sets it again or drops it.
+REPLIES_MISSING_KEY = "yt2html_replies_missing"
 
 # --json refresh: the times the comments were turned off on YouTube (or no
 # longer shown) after they had been saved: [{from, until?, turned_off}]; the
@@ -300,6 +304,69 @@ def watch_bot_check(ydl) -> list[str]:
         return report(message, *more, **named)
     ydl.report_warning = watched
     return seen
+
+
+# yt-dlp's warning when YouTube sends a request for comments back without any
+# (it asks again extractor_retries times, then goes on without them), and its
+# note before it asks for the replies of a thread: "reply thread K (N/~T)", N
+# the comments it has so far, the thread's comment the N-th (depth first;
+# checked on real data, 28.12.2026).
+EMPTY_REPLIES_WORDS = ("incomplete data received", "giving up")
+REPLY_THREAD_NOTE = re.compile(r"Downloading comment API JSON reply thread \d+ \((\d+)/")
+
+
+def watch_empty_replies(ydl) -> list[int]:
+    """The reply threads YouTube sent empty while `ydl` runs, each as the
+    number of its comment in yt-dlp's list (REPLY_THREAD_NOTE); yt-dlp
+    prints its notes and warnings as before. Only threads its notes name:
+    another request that comes back empty is not a thread's."""
+    empty, thread = [], [None]
+    screen = getattr(ydl, "to_screen", None)
+    report = getattr(ydl, "report_warning", None)
+    if screen is None or report is None:   # (the tests' stand-ins for yt-dlp)
+        return empty
+
+    def screened(message, *more, **named):
+        if "API JSON" in str(message):
+            found = REPLY_THREAD_NOTE.search(str(message))
+            thread[0] = int(found.group(1)) if found else None
+        return screen(message, *more, **named)
+
+    def watched(message, *more, **named):
+        text = str(message).lower()
+        if thread[0] is not None and all(words in text for words in EMPTY_REPLIES_WORDS):
+            empty.append(thread[0])
+        return report(message, *more, **named)
+    ydl.to_screen, ydl.report_warning = screened, watched
+    return empty
+
+
+def thread_of(comment: dict, by_id: dict) -> dict:
+    """The top-level comment of `comment`'s thread (itself at the top)."""
+    seen = set()
+    while comment.get("parent") not in (None, "root") and comment.get("parent") in by_id \
+            and id(comment) not in seen:
+        seen.add(id(comment))
+        comment = by_id[comment.get("parent")]
+    return comment
+
+
+def mark_empty_replies(info: dict, numbers: list[int], day: str) -> None:
+    """REPLIES_MISSING_KEY on the comments whose replies came empty
+    (watch_empty_replies()), with the console's note."""
+    comments = info.get("comments")
+    if not numbers or not isinstance(comments, list):
+        return
+    by_id = {c.get("id"): c for c in comments}
+    marked = {}
+    for number in numbers:
+        if 1 <= number <= len(comments):
+            comment = thread_of(comments[number - 1], by_id)   # (a reply came with it)
+            comment[REPLIES_MISSING_KEY] = day
+            marked[comment.get("id")] = comment
+    if marked:
+        log(f"  Note: YouTube sent the replies of {plural(len(marked), 'comment thread')} "
+            "empty (also after 3 retries); the page says where.")
 
 
 # Videos refused in a row with "not a bot" that stop a run (the user,
@@ -476,11 +543,13 @@ def fetch_info(url: str, args: argparse.Namespace) -> dict:
     started = time.monotonic()
     with yt_dlp.YoutubeDL(opts) as ydl:
         seen, said = watch_bot_check(ydl), watch_no_formats(ydl)
+        empty = watch_empty_replies(ydl)
         info = ydl.sanitize_info(ydl.extract_info(url, download=False))
         note_bot_check(info, seen, args)
         if info.get("_type") not in ("playlist", "multi_video"):
             note_no_formats(info, said)
         info[ARCHIVED_KEY] = dt.date.today().isoformat()
+        mark_empty_replies(info, empty, info[ARCHIVED_KEY])
         stamp_comment_times(info.get("comments"), info[ARCHIVED_KEY])
         if getattr(args, "olang", None):
             info[OLANG_KEY] = args.olang
@@ -3258,6 +3327,8 @@ def render_comment(c: dict, children: dict, avatars: AvatarStyles,
     replies = children.get(c.get("id"), [])
     if replies:
         foot.append(f'{len(replies)} {"reply" if len(replies) == 1 else "replies"}')
+    if c.get(REPLIES_MISSING_KEY):   # no more words (the user, 29.12.2026)
+        foot.append("replies not received")
     if foot:
         parts.append(f'<div class="foot">{" · ".join(foot)}</div>')
     parts.append("</div></article>")
@@ -5440,8 +5511,11 @@ def about_comments(info: dict) -> str:
     state = {"complete": "complete", "interrupted": "interrupted (Ctrl+C)",
              "limited": f"limited to {format_int(info.get(LIMIT_KEY) or 0)}"}[status]
     gone = gone_comments(comments)
+    empty = empty_threads(comments)
     return (f"{amount}; {format_int(len(roots))} thread{'' if len(roots) == 1 else 's'}, "
             f"{format_int(replies)} repl{'y' if replies == 1 else 'ies'}; {state}"
+            + (f"; replies of {format_int(empty)} thread{'' if empty == 1 else 's'} not received"
+               if empty else "")
             + (f"; {format_int(gone)} no longer on YouTube" if gone else "")
             + (f"; {'turned off' if closed['turned_off'] else 'no longer shown'} on YouTube "
                f"as of {esc(format_date(closed['from']))}"
@@ -5461,6 +5535,11 @@ def closed_note(closed: dict) -> str:
                 "the ones below can no longer be seen there.")
     return (f"As of {when}, YouTube no longer shows comments on this video; "
             "the ones below can no longer be seen there.")
+
+
+def empty_threads(comments: list[dict]) -> int:
+    """How many comments' replies YouTube sent empty (REPLIES_MISSING_KEY)."""
+    return sum(1 for c in comments if c.get(REPLIES_MISSING_KEY))
 
 
 def gone_comments(comments: list[dict]) -> int:
@@ -6469,6 +6548,8 @@ def contents_comments(info: dict, gaps: dict, page=None) -> list[tuple]:
     text = f"{len(saved)}" + (f" of {count_text}" if count_text else "")
     text += {"complete": "", "interrupted": ", interrupted (Ctrl+C)",
              "limited": f", limited to {info.get(LIMIT_KEY)}"}[status]
+    if empty := empty_threads(saved):
+        text += f", replies of {plural(empty, 'thread')} not received"
     gone = sum(1 for c in saved if c.get(MISSING_SINCE_KEY))
     if gone:
         text += f", {gone} not on YouTube"
@@ -7877,11 +7958,12 @@ def merge_comments(saved: list[dict], fresh: list[dict], complete: bool,
     """--json refresh: the saved comments with the fresh ones, by id. A fresh
     comment replaces its saved self (the old text kept in EDITS_KEY when it
     changed; one missing before comes back, noted in MISSING_HISTORY_KEY),
-    keeping the time it came with the first time (TIME_KEY, seen today), a
+    keeping the time it came with the first time (TIME_KEY, seen today; its
+    REPLIES_MISSING_KEY from the fresh download, set or not), a
     new one is added with today's, and a saved one YouTube did not send
     stays, marked with the day (MISSING_SINCE_KEY), but only when the fresh
     download is complete (with a limit or after Ctrl+C a missing comment
-    proves nothing). `saved_day` is the day of the saved comments, for those
+    proves nothing, nor a reply of a thread YouTube sent empty). `saved_day` is the day of the saved comments, for those
     saved without TIME_KEY (comment_time()).
     The saved ones keep their place after their neighbours, in yt-dlp's
     order, which breaks ties of the coarse times; with none in common (a
@@ -7889,6 +7971,8 @@ def merge_comments(saved: list[dict], fresh: list[dict], complete: bool,
     (comment_sort=new). Returns the comments and {new, gone, back}."""
     saved_day = saved_day or today
     fresh_ids = {c.get("id") for c in fresh}
+    # replies YouTube sent empty this time prove nothing (REPLIES_MISSING_KEY)
+    empty = {c.get("id") for c in fresh if c.get(REPLIES_MISSING_KEY)}
     saved = [{**{k: v for k, v in old.items() if k != FIRST_SEEN_KEY},
               TIME_KEY: comment_time(old, saved_day)} for old in saved]
     saved_by_id = {c.get("id"): c for c in saved}
@@ -7899,7 +7983,8 @@ def merge_comments(saved: list[dict], fresh: list[dict], complete: bool,
         if old.get("id") in fresh_ids:
             anchor = old.get("id")
             continue
-        if complete and not old.get(MISSING_SINCE_KEY):
+        if (complete and not old.get(MISSING_SINCE_KEY)
+                and thread_of(old, saved_by_id).get("id") not in empty):
             old = {**old, MISSING_SINCE_KEY: today}
             stats["gone"] += 1
         after[anchor].append(old)

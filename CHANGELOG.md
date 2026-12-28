@@ -7,6 +7,7 @@ All notable changes to this project. Versions before 1.0: the third number for f
 ### Added
 
 - **`--json use:kept` makes pages again as they were**, each with the `--page` and `--transcript` it was made with, which the page keeps: `yt2html "*.html" --json use:kept` makes a folder again with a new version of yt2html, every page with its own sections. `srt` is left out (the SRT files are not written again), a page made with the defaults gets the defaults of this version, a video without a page fails, and `--page` or `--transcript` cannot go with it. `--json use` is `use:given`, the options of the command, as before. The hints that make a page again as it is (`--json show` for a page older than its data, `--json merge` of corrections) give `--json use:kept`.
+- **Replies YouTube does not send are marked:** when YouTube answers the request for a thread's replies with none, also when asked again, the comment says `replies not received` below it, the *Comments* row of *About this copy* and `--json show` count such threads, and the console says so at the download. The mark is the last download's.
 
 ### Changed
 
@@ -14,6 +15,7 @@ All notable changes to this project. Versions before 1.0: the third number for f
 
 ### Fixed
 
+- **`--json refresh` no longer marks replies as no longer on YouTube** when YouTube sent their thread empty: their absence proves nothing.
 - **The *On YouTube* row says `broadcast live`** for a video broadcast live, without "or a premiere": YouTube gives a premiere as not broadcast live, so it never had these words.
 - **An age-restricted video that cannot be embedded, downloaded without sign-in, no longer says it has no captions:** the note reads `YouTube sent no captions for this age-restricted video without sign-in` with the advice `--cookies BROWSER`, and it is asked for again, so `--json add --transcript --cookies firefox` adds the transcript without downloading everything anew.
 
