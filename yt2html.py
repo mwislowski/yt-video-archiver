@@ -6576,8 +6576,9 @@ def kept_page(options: dict | None, version: str | None = None, load: bool = Fal
     options (or none): as before, `version` beside the original, or the
     transcript with load."""
     if options is None:
-        return (" --json use --transcript" if load else
-                f" --transcript plain,{version}" if version else "")
+        return ((" --json use" if load else "")
+                + (f" --transcript plain,{version}" if version else
+                   " --transcript" if load else ""))
     versions = [item for item in (options.get("transcript") or "").split(",") if item]
     if version and version not in versions:
         versions = (versions or ["plain"]) + [version]
@@ -8079,8 +8080,9 @@ def merge_fixed(path: Path, info: dict, data_path: Path, transcript: dict, langu
         f"{plural(len(cues), 'line')})")
     if not page_next:
         folder = folder_option(data_path.parent)
-        log(f"  The page is unchanged; to show it: yt2html \"{data_path.name}\"{folder} "
-            f"--json use --transcript")
+        options = read_page_options(existing_page(data_path.parent, info.get("id")))
+        log(f"  The page is unchanged; to show it: yt2html \"{data_path.name}\"{folder}"
+            f"{kept_page(options, load=True)}")
     return data_path
 
 
@@ -8143,9 +8145,12 @@ def merge_own_translation(source: str, args: argparse.Namespace,
     log(f"Updated metadata: {data_path} (own translation into '{language}', "
         f"{plural(len(cues), 'line')})")
     if not args.transcript:
+        # the page as it is, with the translation (the user, 27.12.2026: a hint
+        # does not take the page's sections away, as those of --json show)
         folder = "" if args.output_dir == DEFAULT_OUTPUT_DIR else f' -o "{args.output_dir}"'
+        options = read_page_options(existing_page(data_path.parent, info.get("id")))
         log(f"  The page is unchanged; to show the translation: yt2html \"{data_path.name}\""
-            f"{folder} --json use --transcript plain,dual:{language}")
+            f"{folder}{kept_page(options, f'dual:{language}', load=True)}")
     return data_path
 
 

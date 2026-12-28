@@ -87,6 +87,31 @@ def test_merge_adds_the_translation_and_leaves_the_page(capsys, tmp_path, saved)
     assert yt2html.missing_for_update(after, args) == (False, ["de"])
 
 
+def test_the_hints_keep_the_page_as_it_is(capsys, tmp_path, saved):
+    """After a merge without --transcript, the command that shows it keeps the
+    page's --page and versions, as the hints of --json show (the user,
+    27.12.2026); the new translation added once."""
+    assert run(capsys, saved.name, "-o", str(tmp_path), "--json", "use", "--page",
+               "theme:dark,cards:no", "--transcript", "plain,timed,toc")[0] == 0
+    code, out = run(capsys, "--json", "merge", str(own_srt(tmp_path, "de")), "-o", str(tmp_path))
+    assert code == 0
+    assert (f'to show the translation: yt2html "{saved.name}" -o "{tmp_path}" --json use '
+            f'--page cards:no,theme:dark --transcript plain,timed,toc,dual:de') in out
+    # a version the page has already: not twice
+    assert run(capsys, saved.name, "-o", str(tmp_path), "--json", "use",
+               "--transcript", "plain,dual:de")[0] == 0
+    code, out = run(capsys, "--json", "merge", str(own_srt(tmp_path, "de", texts=("A", "B", "C"))),
+                    "-o", str(tmp_path))
+    assert out.rstrip().endswith("--json use --transcript plain,dual:de")
+    # corrections: the page's versions as they are
+    fixed_srt(tmp_path)
+    code, out = run(capsys, "--json", "merge", str(next(tmp_path.glob("*.fixed.srt"))),
+                    "-o", str(tmp_path))
+    assert code == 0
+    assert (f'to show it: yt2html "{saved.name}" -o "{tmp_path}" --json use '
+            f'--transcript plain,dual:de') in out
+
+
 def test_the_page_then_from_the_data(capsys, tmp_path, saved):
     # --json merge makes no page; --json use shows the translation
     srt = own_srt(tmp_path, "de")
