@@ -1,6 +1,7 @@
 """The list file of --index FILE / --index-only FILE: its format and checks."""
 
 import datetime as dt
+import re
 from pathlib import Path
 
 import pytest
@@ -68,6 +69,34 @@ def test_list_file_that_is_not_utf8(tmp_path):
     path.write_bytes("// zażółć\n".encode("cp1250"))
     with pytest.raises(index.ListFileError, match="is not UTF-8 text"):
         index.read_list_file(str(path))
+
+
+@pytest.mark.parametrize("encoding, message", [
+    ("utf-16", "is UTF-16 text; save it as UTF-8"),          # with the mark, as PowerShell 5
+    ("utf-16-be", "looks like UTF-16 text without a byte order mark; save it as UTF-8"),
+    ("utf-16-le", "looks like UTF-16 text without a byte order mark; save it as UTF-8"),
+])
+def test_a_utf16_list_file_is_named(tmp_path, encoding, message):
+    # named, not read (the user, 28.12.2026)
+    path = tmp_path / "list.txt"
+    path.write_bytes("# Seria\nTESTVIDEO01\n".encode(encoding))
+    # the path escaped: on Windows its backslashes are no pattern
+    with pytest.raises(index.ListFileError, match=f"^list file '{re.escape(str(path))}' "
+                                                  f"{re.escape(message)}$"):
+        index.read_list_file(str(path))
+
+
+def test_a_mark_of_utf16_big_endian_is_named_too(tmp_path):
+    path = tmp_path / "list.txt"
+    path.write_bytes(b"\xfe\xff" + "TESTVIDEO01\n".encode("utf-16-be"))
+    with pytest.raises(index.ListFileError, match="is UTF-16 text; save it as UTF-8"):
+        index.read_list_file(str(path))
+
+
+def test_utf8_with_its_mark_is_read(tmp_path):
+    path = tmp_path / "list.txt"
+    path.write_bytes("\ufeff# Seria\nTESTVIDEO01\n".encode("utf-8"))
+    assert index.read_list_file(str(path)).title == "Seria"
 
 
 @pytest.mark.parametrize("name", ["seria.html", "Seria.HTM"])

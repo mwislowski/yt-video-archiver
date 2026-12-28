@@ -446,6 +446,14 @@ def test_an_unreadable_playlist_keeps_its_place(tmp_path):
 
 # Notes ----------------------------------------------------------------------------
 
+
+def test_text_like_the_inner_mark_is_no_link():
+    # a list file cannot hold a zero byte (it is refused as UTF-16), but
+    # note_html() still takes no text for its own marks
+    assert index.note_html("[a](https://a.org) \x000\x00") == (
+        '<a href="https://a.org" target="_blank" rel="noopener noreferrer">a</a> 0')
+
+
 @pytest.mark.parametrize("note, shown", [
     ("**Bold** and *italic* and _too_", "<strong>Bold</strong> and <em>italic</em> and <em>too</em>"),
     ("snake_case_name and 2*3*4", "snake_case_name and 2*3*4"),
@@ -484,8 +492,6 @@ def test_an_unreadable_playlist_keeps_its_place(tmp_path):
     ("two [a](https://a.org) and [b](https://b.org)",
      'two <a href="https://a.org" target="_blank" rel="noopener noreferrer">a</a> and '
      '<a href="https://b.org" target="_blank" rel="noopener noreferrer">b</a>'),
-    ("[a](https://a.org) \x000\x00",          # text like the inner mark is no link
-     '<a href="https://a.org" target="_blank" rel="noopener noreferrer">a</a> 0'),
     # ((grey)): the colour of what the program adds (the user, 22.11.2026)
     ("Three parts ((the last one from 2024))",
      'Three parts <span class="aside">the last one from 2024</span>'),

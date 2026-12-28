@@ -205,12 +205,22 @@ def read_list_file(name: str) -> ListFile:
         raise ListFileError(f"{name} is a page; give the list file the index is made from "
                             f"(e.g. {path.stem}.txt)")
     try:
-        text = path.read_bytes().decode("utf-8-sig")
-    except UnicodeDecodeError:
-        raise ListFileError(f"list file '{name}' is not UTF-8 text") from None
+        data = path.read_bytes()
     except OSError as error:
         raise ListFileError(f"cannot read list file '{name}': "
                             f"{error.strerror or error}") from None
+    # UTF-16 (PowerShell 5's > and Out-File, Notepad's "UTF-16 LE") is named,
+    # not read (the user, 28.12.2026): by its byte order mark, or without one
+    # by zero bytes, which UTF-8 text never has
+    if data.startswith((b"\xff\xfe", b"\xfe\xff")):
+        raise ListFileError(f"list file '{name}' is UTF-16 text; save it as UTF-8")
+    if b"\x00" in data:
+        raise ListFileError(f"list file '{name}' looks like UTF-16 text without a byte "
+                            f"order mark; save it as UTF-8")
+    try:
+        text = data.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        raise ListFileError(f"list file '{name}' is not UTF-8 text") from None
 
     def fail(number: int, message: str):
         raise ListFileError(f"{name}, line {number}: {message}")
