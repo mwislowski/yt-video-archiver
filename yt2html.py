@@ -3953,8 +3953,8 @@ def page_options(info: dict, spec: list | None, page: str = "") -> dict:
 
 
 def read_page_options(path: Path | None) -> dict | None:
-    """The page's OPTIONS_TAG (page_options()), None for a page without it
-    (made before 0.16.2) or none."""
+    """The page's OPTIONS_TAG (page_options()), None for no page or none in
+    it."""
     try:
         options = json.loads(read_page_metadata(path).get(OPTIONS_TAG) or "null") if path else None
     except ValueError:
@@ -6629,6 +6629,13 @@ def kept_page(options: dict | None, version: str | None = None, load: bool = Fal
             + (f" --page {options['page']}" if options.get("page") else "")
             + (f" --transcript {','.join(versions)}" if versions else ""))
 
+def again_as_it_is(page: Path | None) -> str:
+    """The --json use that makes a page from its data again as it is: with
+    the page's own options (use:kept; the user, 28.12.2026), else (no page)
+    with the transcript."""
+    return " --json use:kept" if page else kept_page(None, load=True)
+
+
 def show_hints(info: dict, folder: Path = Path(DEFAULT_OUTPUT_DIR),
                page: Path | None = None) -> list[str]:
     """The commands that ask again for what is noted with `again`, for data
@@ -6716,10 +6723,9 @@ def show_block(info: dict, data_path: Path, level: str = "standard") -> tuple[li
         rows = [row for row in rows if row[1] != NOT_ASKED]
     hints = show_hints(info, data_path.parent, pages[0] if pages else None)
     if not found["page"] or found["behind"]:   # a page there: again as it is
-        options = read_page_options(pages[0]) if pages else None
         hints.append(f'to make the page{" from these data" if found["page"] else ""}: '
                      f'yt2html "{data_path.name}"{folder_option(data_path.parent)}'
-                     + kept_page(options, load=True))
+                     + again_as_it_is(pages[0] if pages else None))
     transcript = show_transcript(info)
     # show:full: what --video could take, as YouTube offered it then (the
     # user, 16.12.2026; --video formats asks YouTube now)
@@ -8123,9 +8129,9 @@ def merge_fixed(path: Path, info: dict, data_path: Path, transcript: dict, langu
         f"{plural(len(cues), 'line')})")
     if not page_next:
         folder = folder_option(data_path.parent)
-        options = read_page_options(existing_page(data_path.parent, info.get("id")))
+        page = existing_page(data_path.parent, info.get("id"))
         log(f"  The page is unchanged; to show it: yt2html \"{data_path.name}\"{folder}"
-            f"{kept_page(options, load=True)}")
+            f"{again_as_it_is(page)}")
     return data_path
 
 
@@ -8213,6 +8219,26 @@ def data_page_args(args: argparse.Namespace) -> argparse.Namespace:
     return use
 
 
+KEPT_MISSING = "no existing page to take --page and --transcript from"
+
+
+def kept_args(args: argparse.Namespace, page: Path | None) -> argparse.Namespace:
+    """--json use:kept: the options of the run, with the --page and
+    --transcript the existing `page` was made with (its OPTIONS_TAG), so the
+    page is made again as it was; without srt (files next to the page, not
+    part of it; the user, 28.12.2026). An empty --page there: the defaults of
+    this version. ValueError without the page or its options."""
+    options = read_page_options(page)
+    if options is None:
+        raise ValueError(KEPT_MISSING)
+    kept = argparse.Namespace(**vars(args))
+    kept.page = page_spec(options["page"]) if options.get("page") else None
+    apply_page_spec(kept)
+    spec = transcript_spec(options["transcript"]) if options.get("transcript") else []
+    kept.transcript = [entry for entry in spec if entry not in (("srt", None), ("ovr", None))]
+    return kept
+
+
 PLAYLIST_ERROR = "this URL leads to a playlist or channel, not a single video"
 CHANNEL_ERROR = ("this is a channel URL; only videos and playlists are supported "
                  "(open the channel's playlist and use its URL)")
@@ -8264,6 +8290,8 @@ def archive(source: str, args: argparse.Namespace, playlist: dict | None = None,
         log(f"Reading {data_path}")
         info = read_saved(data_path)
         read_mark = data_mark(data_path.read_bytes())
+        if getattr(args, "use_kept", False):
+            args = kept_args(args, existing_page(output_dir, info.get("id")))
     else:
         if adding:
             found = existing_page(output_dir, video_id_from_url(source))
@@ -9197,6 +9225,9 @@ class Once(argparse.Action):
 
 
 JSON_PARAMETERS = ("add", "refresh", "merge", "use", "show")
+# --json use:SOURCE, where the page's --page and --transcript come from: the
+# command (given, the default) or the existing page (kept; the user, 28.12.2026)
+USE_SOURCES = ("given", "kept")
 
 DEFAULT_TAKE = 100   # videos that ask YouTube, at most, in one run (--take)
 
@@ -9256,7 +9287,8 @@ def take_note(args: argparse.Namespace, left: int) -> str:
 
 def json_parameter(value: str) -> str:
     """--json: one of JSON_PARAMETERS, any case; show with a level after a
-    colon (show:brief, show:standard, show:full; SHOW_LEVELS)."""
+    colon (show:brief, show:standard, show:full; SHOW_LEVELS), use with where
+    --page and --transcript come from (use:given, use:kept; USE_SOURCES)."""
     text = value.strip().lower()
     name, colon, level = text.partition(":")
     if colon and name == "show":
@@ -9264,6 +9296,11 @@ def json_parameter(value: str) -> str:
             raise argparse.ArgumentTypeError(
                 f"'{value}': show takes brief, standard (the default) or full after the colon")
         return f"show:{level.strip()}"
+    if colon and name == "use":
+        if level.strip() not in USE_SOURCES:
+            raise argparse.ArgumentTypeError(
+                f"'{value}': use takes given (the default) or kept after the colon")
+        return f"use:{level.strip()}"
     if text not in JSON_PARAMETERS:
         raise argparse.ArgumentTypeError(
             f"'{value}' is not a parameter (use add, refresh, merge, use or show); the "
@@ -9280,10 +9317,12 @@ def apply_json_parameter(args: argparse.Namespace) -> None:
     ovr a download that replaces them. use makes the page only from them, as
     they are, asking YouTube nothing (load_page; the user, 27.12.2026: back
     among the parameters of the data, as --json keep was until 0.15.2; --page
-    load until 0.16.10)."""
+    load until 0.16.10); use:kept with the --page and --transcript of the page
+    it replaces (kept_args())."""
     mode, _, level = (args.json or "").partition(":")
     args.json = mode or None
-    args.show_level = level or "standard"
+    args.show_level = (level or "standard") if mode == "show" else "standard"
+    args.use_kept = mode == "use" and level == "kept"
     args.add_json = mode == "add"
     args.update_json = mode == "add" and not args.overwrite
     args.refresh_json, args.merge_json, args.show_json = (
@@ -9759,7 +9798,8 @@ def parse_args(argv=None) -> argparse.Namespace:
              "with the same id; with --transcript also the page from them, as use makes it), "
              "use (make the page only from them, as they are, without YouTube: .info.json "
              "files, also as patterns with * or ?, or video ids and page names looked up in "
-             "-o; with --page for what it holds, not ovr) or show (list what "
+             "-o; with --page for what it holds, not ovr; use:kept makes the page again with "
+             "the --page and --transcript it was made with, without srt) or show (list what "
              "the saved data hold and what they lack, without YouTube: each part of the copy "
              "with its state, the versions --json use can show, the files next to them; "
              "sources as for use, or --index FILE; show:brief a line for each video with only "
@@ -9875,6 +9915,9 @@ def parse_args(argv=None) -> argparse.Namespace:
         if used:
             parser.error(f"--json show only shows what the saved data hold, so it cannot be "
                          f"used with {', '.join(used)}")
+    if args.use_kept and (args.page is not None or args.transcript or args.transcript_ovr):
+        parser.error("--json use:kept takes --page and --transcript from the existing page; "
+                     "leave them out")
     if args.load_page and args.overwrite:
         parser.error("--page ovr downloads everything again from YouTube and --json use "
                      "makes the page from the saved data; use one of them")

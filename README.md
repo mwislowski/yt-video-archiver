@@ -95,6 +95,7 @@ Four options say what to make, one for each kind of file next to the page:
 | Add to saved data what is missing, e.g. a translation YouTube refused before | `yt2html VIDEO_ID --json add --transcript dual:pl` |
 | Refresh counts and comments in the saved data | `yt2html VIDEO_ID --json refresh --transcript` |
 | Make a page again from saved data only, offline | `yt2html VIDEO_ID --json use --transcript` |
+| Make pages again as they were, e.g. with a new version of yt2html | `yt2html "*.html" --json use:kept` |
 | Merge a translation of your own into the saved data | `yt2html --json merge "Title [id].pl.own.srt"` |
 | See what the saved data hold and what they lack, offline | `yt2html "*.info.json" --json show` |
 | When YouTube asks to sign in or to confirm you are not a bot | `yt2html "URL" --cookies firefox` |

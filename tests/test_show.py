@@ -323,9 +323,9 @@ def test_the_hints_keep_the_page_as_it_is(capsys, tmp_path, saved, youtube):
     hint = (f"yt2html {ID} {folder} --json add --page cards:no "
             f"--transcript plain,dual:pl,toc,dual:fr")
     assert f"(to try again: {hint})" in out
-    # the data changed since: the page again from them, as it is
+    # the data changed since: the page again from them, as it is (use:kept, 28.12.2026)
     assert (f'(to make the page from these data: yt2html "{saved.name}" {folder} '
-            f"--json use --page cards:no --transcript plain,dual:pl,toc)") in out
+            f"--json use:kept)") in out
     # asked again: the page keeps its sections and gets the new one
     code, _ = run(capsys, *shlex.split(hint)[1:])
     assert code == 0
@@ -354,13 +354,20 @@ def test_a_page_not_made_from_its_data(capsys, tmp_path, saved):
         '<meta name="yt2html:data" content="000000000000"><title>x</title>', encoding="utf-8")
     code, out = run(capsys, ID, "-o", str(tmp_path), "--json", "show")
     assert "  Next to it: page (not made from these data)\n" in out
-    assert (f'(to make the page from these data: yt2html "{saved.name}" -o "{tmp_path}" --json use '
-            f'--transcript)') in out
+    assert (f'(to make the page from these data: yt2html "{saved.name}" -o "{tmp_path}" '
+            f'--json use:kept)') in out
     mark = yt2html.data_mark(saved.read_bytes())
     (tmp_path / f"Title [{ID}].html").write_text(
         f'<meta name="yt2html:data" content="{mark}"><title>x</title>', encoding="utf-8")
     code, out = run(capsys, ID, "-o", str(tmp_path), "--json", "show")
     assert "  Next to it: page\n" in out and "to make the page" not in out
+    # no page: the page with the transcript
+    (tmp_path / f"Title [{ID}].html").unlink()
+    code, out = run(capsys, ID, "-o", str(tmp_path), "--json", "show")
+    assert (f'(to make the page: yt2html "{saved.name}" -o "{tmp_path}" --json use '
+            f'--transcript)') in out
+    (tmp_path / f"Title [{ID}].html").write_text(
+        f'<meta name="yt2html:data" content="{mark}"><title>x</title>', encoding="utf-8")
     # in the summary
     (tmp_path / f"Title [{ID}].html").write_text(
         '<meta name="yt2html:data" content="000000000000"><title>x</title>', encoding="utf-8")

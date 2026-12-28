@@ -4,6 +4,10 @@ All notable changes to this project. Versions before 1.0: the third number for f
 
 ## [Unreleased]
 
+### Added
+
+- **`--json use:kept` makes pages again as they were**, each with the `--page` and `--transcript` it was made with, which the page keeps: `yt2html "*.html" --json use:kept` makes a folder again with a new version of yt2html, every page with its own sections. `srt` is left out (the SRT files are not written again), a page made with the defaults gets the defaults of this version, a video without a page fails, and `--page` or `--transcript` cannot go with it. `--json use` is `use:given`, the options of the command, as before. The hints that make a page again as it is (`--json show` for a page older than its data, `--json merge` of corrections) give `--json use:kept`.
+
 ### Changed
 
 - **Two videos refused in a row because YouTube asks to confirm you're not a bot stop the run**, as a lost connection does, since the next ones would be refused too; the console says so with the advice (`--cookies BROWSER`, or with cookies only to try later). With `--index` the index is still made, the videos not done standing in it as *not downloaded*.

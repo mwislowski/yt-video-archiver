@@ -103,13 +103,13 @@ def test_the_hints_keep_the_page_as_it_is(capsys, tmp_path, saved):
     code, out = run(capsys, "--json", "merge", str(own_srt(tmp_path, "de", texts=("A", "B", "C"))),
                     "-o", str(tmp_path))
     assert out.rstrip().endswith("--json use --transcript plain,dual:de")
-    # corrections: the page's versions as they are
+    # corrections: the page again with its own options (use:kept, 28.12.2026)
     fixed_srt(tmp_path)
     code, out = run(capsys, "--json", "merge", str(next(tmp_path.glob("*.fixed.srt"))),
                     "-o", str(tmp_path))
     assert code == 0
-    assert (f'to show it: yt2html "{saved.name}" -o "{tmp_path}" --json use '
-            f'--transcript plain,dual:de') in out
+    assert out.rstrip().endswith(f'to show it: yt2html "{saved.name}" -o "{tmp_path}" '
+                                 f'--json use:kept')
 
 
 def test_the_page_then_from_the_data(capsys, tmp_path, saved):
