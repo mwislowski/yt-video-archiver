@@ -59,7 +59,7 @@ LEVELS = 3   # chapters: "##" (1) to "####" (3)
 DETAILS = ("date", "lang")
 DETAILS_LINE = re.compile(r"!\s*(?:" + "|".join(DETAILS) + r")\s*:", re.I)
 DATE_FORMS = re.compile(r"(\d{1,2})\.(\d{1,2})\.(\d{4}|\d{2})|(\d{1,2})\.(\d{4})|(\d{4})", re.A)
-LANGUAGE_CODE = re.compile(r"[a-z]{2,3}(?:-[a-z0-9]{2,8})*", re.I | re.A)
+LANGUAGE_CODE = core.LANGUAGE_CODE   # one pattern for the program
 HEADING = re.compile(r"(#+)(?:\s+(.*))?")
 YOUTUBE_HOSTS = core.YOUTUBE_HOSTS
 

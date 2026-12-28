@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 
+import yt2html
 import yt2html_index as index
 from yt2html_index import Chapter, Item
 
@@ -381,9 +382,10 @@ def test_a_two_digit_year_follows_the_current_year():
 
 @pytest.mark.parametrize("value, shown", [
     ("pl", "pl"), ("PL", "pl"), ("en-US", "en-us"), ("zh-Hans", "zh-hans"), ("es-419", "es-419"),
-    ("fil", "fil"),
+    ("fil", "fil"), ("zh-Hant-TW", "zh-hant-tw"),
 ])
 def test_forced_languages(value, shown):
+    assert index.LANGUAGE_CODE is yt2html.LANGUAGE_CODE   # one pattern for the program
     assert index.forced_language(value) == shown
 
 

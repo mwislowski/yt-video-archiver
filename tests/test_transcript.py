@@ -280,6 +280,8 @@ class TestSpec:
         ("Plain,TIMED,Dual:PL,dual:pt-br,dual:ZH-HANS,dual:es-419",
          [("plain", None), ("timed", None), ("dual", "pl"), ("dual", "pt-BR"),
           ("dual", "zh-Hans"), ("dual", "es-419")]),
+        # any number of parts after "-", as in list files (the user, 28.12.2026)
+        ("plain,dual:zh-hant-tw", [("plain", None), ("dual", "zh-Hant-TW")]),
         (" ", [("plain", None)]),
         # a language on every version; without one, the original, also later in the list
         ("plain:pl,timed,timed:DE,plain", [("plain", "pl"), ("timed", None), ("timed", "de"),
@@ -298,10 +300,19 @@ class TestSpec:
         assert [yt2html.standard_code(c) for c in ("PL", "PT-br", "ZH-HANS", "es-419", "fil")] == [
             "pl", "pt-BR", "zh-Hans", "es-419", "fil"]
 
+    def test_codes_with_more_parts_everywhere(self):
+        # one pattern (the user, 28.12.2026): --olang, the names of SRT files too
+        assert yt2html.olang_code("zh-hant-tw") == "zh-Hant-TW"
+        found = yt2html.OWN_SRT.search("Title [TESTVIDEO01].zh-Hant-TW.own.srt")
+        assert found.groups() == ("zh-Hant-TW", "own")
+        found = yt2html.SRT_KIND.search("Title [TESTVIDEO01].zh-Hant-TW.translated.srt")
+        assert found.group(1) == "zh-Hant-TW"
+        assert not yt2html.LANGUAGE_CODE.fullmatch("zh-Hant-T")
+
     @pytest.mark.parametrize("value", [
         "plain,", "plain,plain", "none,plain", "dual", "dual:", "plain:",
         "dual:polish!", "block", "dual:pl,dual:pl", "dual:pl,dual:PL", "timed:pl,timed:PL",
-        "dual:jp", "timestamps", "bilingual:pl", "ovr,ovr", "ovr:yes", "toc,toc", "toc:pl",
+        "dual:jp", "dual:pl-", "dual:pl-a", "dual:pl_PL", "timestamps", "bilingual:pl", "ovr,ovr", "ovr:yes", "toc,toc", "toc:pl",
     ])
     def test_invalid(self, value):
         with pytest.raises(argparse.ArgumentTypeError):

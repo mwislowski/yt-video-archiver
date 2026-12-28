@@ -93,6 +93,11 @@ USER_AGENT = (
 YOUTUBE = "https://www.youtube.com"
 # the starts of a YouTube address copied without "https://"
 YOUTUBE_HOSTS = ("www.youtube.", "youtube.", "m.youtube.", "music.youtube.", "youtu.be/")
+# A language code, as options, file names and list files write it: two or
+# three letters, then any number of parts after "-" ("pl", "pt-BR",
+# "zh-Hant-TW"); one pattern for all of them (the user, 28.12.2026).
+LANGUAGE_CODE_PATTERN = r"[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*"
+LANGUAGE_CODE = re.compile(LANGUAGE_CODE_PATTERN)
 
 # --------------------------------------------------------------------------
 # Keys of yt2html's own data in the info dict (and in --json add files),
@@ -6259,7 +6264,7 @@ def list_formats(args: argparse.Namespace) -> int:
 # --json show (the user's decisions, 25.11.2026): what the saved data hold,
 # by the four options, with the files next to them; read only, without YouTube.
 
-SRT_KIND = re.compile(r"\.([A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})?)\."
+SRT_KIND = re.compile(rf"\.({LANGUAGE_CODE_PATTERN})\."
                       r"(author|auto-generated|translated|own|fixed)\.srt$", re.IGNORECASE)
 SHOW_INDENT = 14   # "  Next to it: " and the lines under it
 
@@ -8015,7 +8020,7 @@ def video_added(result: dict, previous: dict) -> list[str]:
 # the transcript with one's own corrections (the user, 25.11.2026): the words set
 # them apart from the kinds of YouTube's subtitles in file names (author,
 # auto-generated, translated)
-OWN_SRT = re.compile(r"\.([A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})?)\.(own|fixed)\.srt$", re.IGNORECASE)
+OWN_SRT = re.compile(rf"\.({LANGUAGE_CODE_PATTERN})\.(own|fixed)\.srt$", re.IGNORECASE)
 SRT_TIMING = re.compile(r"^\s*(\d+):(\d{2}):(\d{2})[,.](\d{3})\s*-->")
 
 
@@ -9069,9 +9074,6 @@ def source_id(page: Path) -> str | None:
     """The video id in a page's name ("Title [ID].html")."""
     found = re.search(r"\[([A-Za-z0-9_-]{11})\]", page.name)
     return found.group(1) if found else None
-
-
-LANGUAGE_CODE = re.compile(r"[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})?")
 
 
 def standard_code(code: str) -> str:
