@@ -333,3 +333,69 @@ def test_a_server_not_found_only_while_youtube_resolves(monkeypatch):
     monkeypatch.setattr(yt2html, "connected", lambda: False)
     assert yt2html.server_not_found(COLOURED) is None
 
+
+
+# Two videos in a row refused with "not a bot" stop the run (the user, 28.12.2026) ------
+
+BOT = "Sign in to confirm you’re not a bot. This helps protect our community"
+IDS = ["AAAAAAAAAAA", "BBBBBBBBBBB", "CCCCCCCCCCC", "DDDDDDDDDDD", "EEEEEEEEEEE"]
+
+
+def outcomes(*results):
+    """archive() that gives, video by video, a refusal ("bot"), another
+    failure ("other"), a page there ("skipped") or a page made ("saved")."""
+    queue = list(results)
+
+    def archive(source, args, outcome):
+        result = queue.pop(0)
+        if result == "bot":
+            raise yt2html.VideoUnavailable("LOGIN_REQUIRED", BOT)
+        if result == "other":
+            raise yt2html.VideoUnavailable("ERROR", "Video unavailable")
+        if result == "words":   # the words, but not a refusal of the video's data
+            raise yt2html.TranscriptError(f"could not download the transcript ({BOT})")
+        return result
+    return archive
+
+
+def test_two_refusals_in_a_row_stop_the_run(capsys, tmp_path, two):
+    calls = two(outcomes("bot", "bot"))
+    code, out = run(capsys, *IDS, "-o", str(tmp_path))
+    assert code == 1 and calls == IDS[:2]
+    assert ("FAILED: YouTube asked to confirm you're not a bot, for 2 videos in a row. The run "
+            "stops here: the videos after them are as they were. Run the same command again "
+            "later or with --cookies BROWSER.") in out
+    assert "Done: 0 saved, 0 skipped (page exists), 2 failed, stopped: not a bot." in out
+    # with the browser's cookies: only time helps
+    calls = two(outcomes("bot", "bot"))
+    code, out = run(capsys, *IDS, "-o", str(tmp_path), "--cookies", "firefox")
+    assert calls == IDS[:2] and ("FAILED: YouTube asked to confirm you're not a bot even with "
+                                 "your browser's cookies, for 2 videos in a row.") in out
+    assert out.rstrip().count("Run the same command again later.") == 1
+
+
+@pytest.mark.parametrize("results, tried", [
+    (("bot", "saved", "bot", "saved", "bot"), 5),   # a page made between them: not in a row
+    (("bot", "other", "bot", "saved", "saved"), 5),  # another failure between them too
+    (("bot", "skipped", "bot"), 3),                  # a page there asks YouTube nothing
+    (("bot", "words", "saved", "saved", "saved"), 5),  # only a refused video counts
+    (("saved", "bot", "bot"), 3),
+])
+def test_only_refusals_in_a_row_count(capsys, tmp_path, two, results, tried):
+    calls = two(outcomes(*results))
+    code, out = run(capsys, *IDS, "-o", str(tmp_path))
+    assert calls == IDS[:tried]
+    assert ("stopped: not a bot" in out) is (results[-2:] == ("bot", "bot")
+                                              or results == ("bot", "skipped", "bot"))
+
+
+def test_the_index_is_made_after_the_stop(capsys, tmp_path, two):
+    # as after a lost connection: the rows not done stand as not downloaded
+    (tmp_path / "list.txt").write_text("# Series\n" + "\n".join(IDS[:3]) + "\n",
+                                       encoding="utf-8")
+    calls = two(outcomes("bot", "bot"))
+    code, out = run(capsys, "--index", str(tmp_path / "list.txt"), "-o", str(tmp_path))
+    assert code == 1 and [c[-11:] for c in calls] == IDS[:2] and "stopped: not a bot" in out
+    html = (tmp_path / "list.html").read_text(encoding="utf-8")
+    assert html.count("not downloaded") == 3
+    assert all(f"line {n}: {v} not downloaded" in out for n, v in zip((2, 3, 4), IDS))

@@ -302,6 +302,22 @@ def watch_bot_check(ydl) -> list[str]:
     return seen
 
 
+# Videos refused in a row with "not a bot" that stop a run (the user,
+# 28.12.2026): the next ones would be refused too.
+BOT_STOP_AFTER = 2
+
+
+class BotStop(Exception):
+    """BOT_STOP_AFTER videos in a row refused because YouTube asked to
+    confirm one is not a bot: the run stops, as at a lost connection."""
+
+
+def bot_refusal(error: Exception) -> bool:
+    """Whether a video failed because YouTube asked to confirm one is not a
+    bot (its player data refused, playability_refusal())."""
+    return isinstance(error, VideoUnavailable) and BOT_CHECK_WORDS in str(error).lower()
+
+
 def bot_check(seen: list[str], args: argparse.Namespace) -> tuple[str, str] | None:
     """What to say when YouTube asked to confirm one is not a bot, and what
     may help: --cookies, or, when given, only time (the user, 06.12.2026)."""
@@ -10083,7 +10099,14 @@ def run_command(argv=None) -> int:
                 counts["failed"] += 1
                 raise NoConnection(failure_reason(error)) from error
             log(f"FAILED: {source}: {error}")
+            if bot_refusal(error):
+                counts["failed"] += 1
+                refused[0] += 1
+                if refused[0] >= BOT_STOP_AFTER:
+                    raise BotStop() from error
+                return None
         counts["failed"] += 1
+        refused[0] = 0   # a failure of another kind: no longer in a row
         return None
 
     def left_for_next_run():
@@ -10092,6 +10115,8 @@ def run_command(argv=None) -> int:
             log(f"--take {args.take_limit} reached: the other videos that need YouTube are "
                 f"left for the next run (those that do not are still done).")
         counts["left"] += 1
+
+    refused = [0]   # videos refused with "not a bot" in a row, in this run only
 
     def archive_video(source: str, playlist: dict | None = None):
         if args.video is not None and "requested" in notes and not take_exhausted(args):
@@ -10109,6 +10134,8 @@ def run_command(argv=None) -> int:
             raise
         if result:
             counts["skipped" if result == "skipped" else "saved"] += 1
+        if result and result != "skipped":   # (a page there: YouTube was not asked)
+            refused[0] = 0
         if args.video is not None and result and outcome.get("target"):
             take_video(source, outcome)
 
@@ -10237,7 +10264,7 @@ def run_command(argv=None) -> int:
         counts["failed"] += unread
     seen = set()  # video ids handled in this run
     playlists = 0
-    interrupted = offline = False
+    interrupted = offline = blocked = False
     try:
         if listing:
             archive_list(index.videos_to_download(args.list, run))
@@ -10268,13 +10295,20 @@ def run_command(argv=None) -> int:
             + ("this video is saved as far as it got, the ones after it are as they were"
                if error.partly else "this video and the ones after it are as they were")
             + ". Run the same command again when the connection is back.")
+    except BotStop:
+        blocked = True
+        what, _ = bot_check(["not a bot"], args)
+        log(f"FAILED: {what}, for {BOT_STOP_AFTER} videos in a row. The run stops here: the "
+            f"videos after them are as they were. Run the same command again later"
+            + (" or with --cookies BROWSER." if not args.cookies else "."))
     index_failed = listing and not index.write_index(args, lists)
-    if sum(counts.values()) > 1 or playlists or listing or interrupted or offline:
+    if sum(counts.values()) > 1 or playlists or listing or interrupted or offline or blocked:
         log(f"Done: {counts['saved']} saved, {counts['skipped']} skipped (page exists), "
             f"{counts['failed']} failed"
             + (f", {len(without_data)} without saved data" if without_data else "")
             + (f", {counts['left']} left for the next run" if counts["left"] else "")
-            + (", stopped: no connection" if offline else "") + "."
+            + (", stopped: no connection" if offline else "")
+            + (", stopped: not a bot" if blocked else "") + "."
             + (f" Videos: {videos['downloaded']} downloaded, {videos['skipped']} skipped, "
                f"{videos['failed']} failed." if args.video is not None else ""))
     if counts["left"]:

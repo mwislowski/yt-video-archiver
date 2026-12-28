@@ -4,6 +4,10 @@ All notable changes to this project. Versions before 1.0: the third number for f
 
 ## [Unreleased]
 
+### Changed
+
+- **Two videos refused in a row because YouTube asks to confirm you're not a bot stop the run**, as a lost connection does, since the next ones would be refused too; the console says so with the advice (`--cookies BROWSER`, or with cookies only to try later). With `--index` the index is still made, the videos not done standing in it as *not downloaded*.
+
 ## [0.17.1] - 2026-12-28
 
 ### Changed
