@@ -3159,13 +3159,16 @@ h2 .source{color:var(--muted);font-size:12px;font-weight:400;margin-left:6px}
   font-variant-numeric:tabular-nums}
 .player .seek input{flex:1;accent-color:var(--accent)}
 .player .buttons{display:flex;flex-wrap:wrap;gap:8px}
-.player button{width:60px;padding:7px 0;border:0;border-radius:18px;background:var(--chip);
+/* One width for the buttons, as in the index's player: 50 px; Play takes two
+   of them and the gap between, so the rows stand in the same columns (the user,
+   29.12.2026; until then 60 px, Play 72 px, speeds 48 px, audio 52 and 72 px) */
+.player button{width:50px;padding:7px 0;border:0;border-radius:18px;background:var(--chip);
   color:var(--text);font:inherit;font-weight:600;cursor:pointer}
 .player button:hover{filter:var(--hover)}
 /* the sentence arrows are small glyphs: larger, the buttons keep their height */
 .player button[data-do=repeat],.player button[data-do=next]{font-size:19px}
-.player button.main{width:72px;background:var(--accent);color:var(--on-accent)}
-.player .speed button{width:48px;padding:4px 0;font-size:12px}
+.player button.main{width:108px;background:var(--accent);color:var(--on-accent)}
+.player .speed button{width:50px;padding:4px 0;font-size:12px}
 .player .speed button[aria-pressed=true]{background:var(--accent);color:var(--on-accent)}
 /* Follow row: as high as the speeds, both buttons as wide as "Stop following" */
 .player .buttons.follow button{width:116px;padding:4px 0;font-size:12px}
@@ -3175,8 +3178,7 @@ h2 .source{color:var(--muted);font-size:12px;font-weight:400;margin-left:6px}
 .player .buttons.follow button.lang sub{font-size:.7em;line-height:0}
 .player button:disabled{opacity:.45;cursor:default;filter:none}
 .player .buttons.follow button[aria-pressed=true]{background:var(--accent);color:var(--on-accent)}
-.player .buttons.audio button{width:52px;padding:4px 0;font-size:12px}
-.player .buttons.audio button.original{width:72px}
+.player .buttons.audio button{width:50px;padding:4px 0;font-size:12px}
 .player .buttons.audio button[aria-pressed=true]{background:var(--audio);color:var(--on-accent)}
 .player .now-playing{margin-top:4px;cursor:pointer}
 /* the chapter in a softened accent colour, one line (cut with an ellipsis);

@@ -1170,6 +1170,33 @@ def test_shift_steps_three_seconds_and_shift_s_repeats(info, chromium, tmp_path)
 
 
 @pytest.mark.browser
+def test_the_rows_of_buttons_stand_in_columns(info, chromium, tmp_path):
+    """As in the index's player (the user, 29.12.2026): every button 50 px,
+    Play two buttons and the gap between them, so the first row and the
+    speeds end together and stand in the same columns; the audio tracks too,
+    the original first and as wide; Follow's row as it was."""
+    info[yt2html.VIDEO_KEY] = {"extra_audio": [
+        {"audio": "pl", "file": "Title [TESTVIDEO01].pl.auto-dubbed.m4a", "role": "auto-dubbed",
+         "size": 16_000_000}]}
+    page = open_player(chromium, tmp_path, render(info, [("timed", None)]),
+                       {"width": 1920, "height": 1000})
+    rows = page.evaluate("""() => ['.player .buttons:not(.speed):not(.follow):not(.audio) button',
+        '.player .speed button', '.player .buttons.audio button', '.player .buttons.follow button']
+        .map(s => [...document.querySelectorAll(s)].map(b => {
+            const r = b.getBoundingClientRect(); return [r.left, r.right, r.top]; }))""")
+    main, speeds, audio, follow = rows
+    assert len(main) == 7 and len(speeds) == 8
+    assert len({top for _, _, top in main + speeds}) == 2              # one line each
+    assert {round(right - left) for left, right, _ in speeds + audio} == {50}
+    play = main[3]
+    assert [left for left, _, _ in main] == [speeds[i][0] for i in (0, 1, 2, 3, 5, 6, 7)]
+    assert play[1] == speeds[4][1] and main[-1][1] == speeds[-1][1]   # Play over two
+    assert [left for left, _, _ in audio] == [speeds[i][0] for i in range(len(audio))]
+    assert [round(right - left) for left, right, _ in follow] == [116, 116, 116]
+    page.close()
+
+
+@pytest.mark.browser
 def test_the_buttons_stay_put_when_the_sentences_show(info, chromium, tmp_path):
     """The extra audio tracks' row comes before the sentences: Subtitles and
     Chapters show under the last row of buttons and move none of them."""

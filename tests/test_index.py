@@ -1015,8 +1015,11 @@ def test_the_player_panel():
 def test_all_player_buttons_are_equal():
     """Eight buttons of 50 px, Play too, and the speeds as wide (24.12.2026);
     the row wraps, they never scale."""
-    assert (".player.ix-player .ix-controls button,.player.ix-player .speed button{width:50px}"
-            in index.INDEX_CSS)
+    # the page's player now has the same 50 px (the user, 29.12.2026): only Play,
+    # two buttons wide there, is narrowed here
+    assert ".player button{width:50px;" in index.core.CSS
+    assert ".player .speed button{width:50px;" in index.core.CSS
+    assert ".player.ix-player .ix-controls button.main{width:50px}" in index.INDEX_CSS
     assert ".player .buttons{display:flex;flex-wrap:wrap;gap:8px}" in yt2html.CSS
 
 

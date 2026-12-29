@@ -11,6 +11,7 @@ All notable changes to this project. Versions before 1.0: the third number for f
 
 ### Changed
 
+- **The buttons of a video's player stand in columns, as in the index's player:** every button 50 pixels wide, play/pause two buttons wide, so the first row and the speeds end together; the audio tracks too, the original first and as wide as the others.
 - **↺ goes to the previous sentence within the first half second of the current one** (it was a second), counted in your time, whatever the speed, so a click soon after a sentence begins repeats it.
 - **Repeat sentence is `Shift`+`S`** on a video's page (it was `Shift`+`←`, which now goes 3 seconds back).
 - **A `.fixed` version without `--json` is an error before anything is downloaded**, as a `.own` one is: your corrections are only in the saved data, so the page could never show them. Either side of a `dual` pair counts, for `.own` too (`dual:pl.own+de` was let through).

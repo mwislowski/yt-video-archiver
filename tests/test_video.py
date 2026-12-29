@@ -546,9 +546,10 @@ def test_player_audio_switches(info):
     page_html = render_page(info)
     assert 'aria-label="Polish, dubbed">pl</button>' in page_html
     assert 'aria-label="English, original">en</button>' in page_html
-    # its own colour in both themes, the original a little wider
+    # its own colour in both themes; the original as wide as the others, first
+    # (the user, 29.12.2026)
     assert ".player .buttons.audio button[aria-pressed=true]{background:var(--audio);" in yt2html.CSS
-    assert ".player .buttons.audio button.original{width:72px}" in yt2html.CSS
+    assert "button.original{width" not in yt2html.CSS
     assert "--audio:#5b47c4" in yt2html.LIGHT_VARIABLES
     # the script: the video muted, the track follows it, a bad file switched off
     js = yt2html.PLAYER_JS
