@@ -4,6 +4,8 @@ All notable changes to this project. Versions before 1.0: the third number for f
 
 ## [Unreleased]
 
+## [0.17.3] - 2026-12-29
+
 ### Added
 
 - **Full screen in both players:** `F` or a double click on the picture shows only the video, without buttons; the keys keep working, `Esc` or `F` goes back. On a video's page, with *Subtitles* on, the sentence and its translation stand at the bottom of the picture.
@@ -747,7 +749,8 @@ First release.
 - Themes with `--theme`: `auto` (follows the device), `dark`, `light`.
 - `--save-json` and `--from-json` to keep the data and rebuild pages without downloading.
 
-[Unreleased]: https://github.com/mwislowski/yt-video-archiver/compare/v0.17.2...HEAD
+[Unreleased]: https://github.com/mwislowski/yt-video-archiver/compare/v0.17.3...HEAD
+[0.17.3]: https://github.com/mwislowski/yt-video-archiver/compare/v0.17.2...v0.17.3
 [0.17.2]: https://github.com/mwislowski/yt-video-archiver/compare/v0.17.1...v0.17.2
 [0.17.1]: https://github.com/mwislowski/yt-video-archiver/compare/v0.17.0...v0.17.1
 [0.17.0]: https://github.com/mwislowski/yt-video-archiver/compare/v0.16.10...v0.17.0
