@@ -4,6 +4,8 @@ All notable changes to this project. Versions before 1.0: the third number for f
 
 ## [Unreleased]
 
+## [0.17.2] - 2026-12-29
+
 ### Added
 
 - **`--json use:kept` makes pages again as they were**, each with the `--page` and `--transcript` it was made with, which the page keeps: `yt2html "*.html" --json use:kept` makes a folder again with a new version of yt2html, every page with its own sections. `srt` is left out (the SRT files are not written again), a page made with the defaults gets the defaults of this version, a video without a page fails, and `--page` or `--transcript` cannot go with it. `--json use` is `use:given`, the options of the command, as before. The hints that make a page again as it is (`--json show` for a page older than its data, `--json merge` of corrections) give `--json use:kept`.
@@ -732,7 +734,8 @@ First release.
 - Themes with `--theme`: `auto` (follows the device), `dark`, `light`.
 - `--save-json` and `--from-json` to keep the data and rebuild pages without downloading.
 
-[Unreleased]: https://github.com/mwislowski/yt-video-archiver/compare/v0.17.1...HEAD
+[Unreleased]: https://github.com/mwislowski/yt-video-archiver/compare/v0.17.2...HEAD
+[0.17.2]: https://github.com/mwislowski/yt-video-archiver/compare/v0.17.1...v0.17.2
 [0.17.1]: https://github.com/mwislowski/yt-video-archiver/compare/v0.17.0...v0.17.1
 [0.17.0]: https://github.com/mwislowski/yt-video-archiver/compare/v0.16.10...v0.17.0
 [0.16.10]: https://github.com/mwislowski/yt-video-archiver/compare/v0.16.9...v0.16.10
