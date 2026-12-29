@@ -259,6 +259,13 @@ REFRESHED_KEYS = ("view_count", "like_count", "channel_follower_count", YT_COUNT
 # ... and, keeping the earlier values in PREVIOUS_KEY, these: the title and
 # description, and the video's state on YouTube (STATUS_KEYS).
 STATUS_KEYS = ("availability", "age_limit", "live_status")
+# ... and, without the earlier ones, these of the watch page read now, which
+# a refresh reads anyway (the user, 29.12.2026; before, they stayed from the
+# download): the description extras and the license; also the channel's
+# avatar, when found, and the info cards, when asked for (CARDS_KEY). Not the
+# transcript's track and languages (PAGE_CHOICE_KEYS): they go with the saved
+# transcript.
+WATCH_PAGE_REFRESHED = (EXTRAS_KEY, LICENSE_KEY)
 
 # NOT_SAVED_KEY's notes of the watch page and what comes with it
 WATCH_PAGE_GAP = "watch page"   # the video page not read, or read without the player data
@@ -8020,7 +8027,8 @@ def refresh_saved(info: dict, fresh: dict) -> dict | None:
     """--json refresh: the counts from fresh data; the title, description and
     state on YouTube (STATUS_KEYS; the earlier ones kept in PREVIOUS_KEY, a
     state the saved data did not hold taken without one) and the timestamp lists made from
-    them; and the comments merged (merge_comments()). Comments not downloaded
+    them; of a watch page read now WATCH_PAGE_REFRESHED, the channel's avatar and
+    the cards; and the comments merged (merge_comments()). Comments not downloaded
     now (--page comments:no) leave the saved ones; comments turned off on YouTube
     since leave them too, noted in COMMENTS_CLOSED_KEY. Returns what changed
     in the comments, or None when they were not refreshed."""
@@ -8034,6 +8042,13 @@ def refresh_saved(info: dict, fresh: dict) -> dict | None:
                 info.setdefault(PREVIOUS_KEY, []).append({"until": today, key: info.get(key)})
             info[key] = fresh[key]
     if fresh.get(MARKERS_KEY) is not None:   # None: the watch page not read now
+        for key in WATCH_PAGE_REFRESHED:
+            info[key] = fresh.get(key)
+        info[CHANNEL_AVATAR_KEY] = fresh.get(CHANNEL_AVATAR_KEY) or info.get(CHANNEL_AVATAR_KEY)
+        if CARDS_KEY in fresh:   # asked for now, and read
+            info[CARDS_KEY] = fresh[CARDS_KEY]
+            set_gaps(info, {key: entry for key, entry in (info.get(NOT_SAVED_KEY) or {}).items()
+                            if key != CARDS_GAP})
         set_collaborators(info, fresh.get(COLLABORATORS_KEY))
         previous = info.get(PREVIOUS_KEY) or []
         keep_earlier_markers(info, fresh[MARKERS_KEY], previous)

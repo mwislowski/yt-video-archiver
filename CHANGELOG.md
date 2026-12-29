@@ -11,6 +11,7 @@ All notable changes to this project. Versions before 1.0: the third number for f
 
 ### Changed
 
+- **`--json refresh` keeps what the video page shows now besides the counts:** the extras below the description (AI-generated summary, *People mentioned*, the podcast), the license, the channel's avatar and the info cards, which it read anyway; before, they stayed as on the day of the download.
 - **Two videos refused in a row because YouTube asks to confirm you're not a bot stop the run**, as a lost connection does, since the next ones would be refused too; the console says so with the advice (`--cookies BROWSER`, or with cookies only to try later). With `--index` the index is still made, the videos not done standing in it as *not downloaded*.
 
 ### Fixed
