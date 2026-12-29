@@ -1324,7 +1324,7 @@ def render_player() -> str:
     main = ' class="main"'   # Play in the accent colour, as on a video's page
     return (
         '<aside class="player ix-player" aria-label="Video player">'
-        '<div class="ix-screen"><video preload="none"></video>'
+        '<div class="screen ix-screen"><video preload="none"></video>'
         '<div class="ix-failed" hidden><div>This file could not be played.</div>'
         '<div class="ix-failed-title"></div></div></div>'
         '<div class="seek"><span class="now">0:00</span>'
@@ -1463,6 +1463,26 @@ PLAYER_JS = r"""
     if (follow) reveal(rowOf(i));
   });
   function jump(t) { video.currentTime = Math.max(0, Math.min(video.duration || 0, t)); }
+  // Full screen (the user, 29.12.2026): F or a double click on the picture;
+  // the frame around the video goes full screen, so only the picture shows,
+  // without the browser's own controls (some show them for a video itself);
+  // Esc (the browser's) or F again leaves it; the keys keep working; the
+  // cursor hides after 2 s without moving.
+  var frame = panel.querySelector('.screen'), still = 0;
+  function fullScreen() {
+    if (document.fullscreenElement) document.exitFullscreen();
+    else if (frame.requestFullscreen) frame.requestFullscreen().catch(function () {});
+  }
+  function stillLater() {
+    frame.classList.remove('still');
+    clearTimeout(still);
+    if (document.fullscreenElement === frame) {
+      still = setTimeout(function () { frame.classList.add('still'); }, 2000);
+    }
+  }
+  video.addEventListener('dblclick', fullScreen);
+  frame.addEventListener('mousemove', stillLater);
+  document.addEventListener('fullscreenchange', stillLater);
   // Shift held: the ±10 s buttons say and do 3 s (SHORT_STEP), as
   // Shift+arrows (the user, 29.12.2026); no buttons of their own.
   var SHORT_STEP = 3;
@@ -1588,10 +1608,11 @@ PLAYER_JS = r"""
     var action = {' ': ['toggle'], 'ArrowLeft': ['back'], 'ArrowRight': ['forward'],
                   'Shift+ArrowLeft': ['back', SHORT_STEP], 'Shift+ArrowRight': ['forward', SHORT_STEP],
                   'Ctrl+ArrowLeft': ['start'], 'Ctrl+ArrowRight': ['end'],
-                  'Shift+P': ['previous'], 'Shift+N': ['next']}[key];
-    if (action && !buttons[action[0]].disabled) {
+                  'Shift+P': ['previous'], 'Shift+N': ['next'], 'F': ['fullScreen']}[key];
+    // (full screen has no button: it waits for the first play as Play does)
+    if (action && !(buttons[action[0]] || buttons.toggle).disabled) {
       e.preventDefault();
-      actions[action[0]](action[1]);
+      if (action[0] === 'fullScreen') fullScreen(); else actions[action[0]](action[1]);
     }
   });
   body.classList.add('player-open');

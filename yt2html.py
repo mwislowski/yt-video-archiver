@@ -3155,6 +3155,20 @@ h2 .source{color:var(--muted);font-size:12px;font-weight:400;margin-left:6px}
   border-right:1px solid var(--line);overflow-y:auto;z-index:10}
 .player video{display:block;width:100%;aspect-ratio:16/9;background:var(--media-bg);
   border-radius:12px}
+/* Full screen (F, a double click; both players): the frame around the video,
+   the picture fitted on black; the sentence of Subtitles on it, as subtitles */
+.player .screen{position:relative}
+.player .screen:fullscreen{display:flex;align-items:center;justify-content:center;background:#000}
+.player .screen:fullscreen video{width:100%;height:100%;aspect-ratio:auto;border-radius:0;
+  background:#000;object-fit:contain}
+.player .screen.still{cursor:none}
+.player .screen .now-playing{position:absolute;left:0;right:0;bottom:6%;margin:0;padding:0 8%;
+  text-align:center;pointer-events:none}
+.player .screen .now-playing > :not(.current):not(.translation){display:none}
+.player .screen .now-playing .line{color:#fff;font-size:clamp(20px,2.6vw,40px);line-height:1.3;
+  text-shadow:0 0 4px #000,0 2px 8px #000}
+/* the translation in a touch of the accent, as under the buttons */
+.player .screen .now-playing .translation{color:color-mix(in srgb,#3cc8b4 25%,#fff)}
 .player .seek{display:flex;align-items:center;gap:10px;color:var(--muted);font-size:12px;
   font-variant-numeric:tabular-nums}
 .player .seek input{flex:1;accent-color:var(--accent)}
@@ -4164,7 +4178,7 @@ def render_player(video_names: list[str], video_files: list[str] | None = None,
         f'data-names="{esc(json.dumps(video_names, ensure_ascii=False))}" '
         f'data-qualities="{esc(json.dumps(qualities or {}))}" data-language="{esc(language or "")}" '
         f'data-extensions="{" ".join(VIDEO_EXTENSIONS)}">'
-        '<video preload="metadata"></video>'
+        '<div class="screen"><video preload="metadata"></video></div>'
         '<div class="seek"><span class="now">0:00</span>'
         '<input type="range" min="0" max="0" step="0.1" value="0" aria-label="Position">'
         '<span class="total">0:00</span></div>'
@@ -4628,6 +4642,32 @@ PLAYER_JS = r"""
     if (!open) setFollow(-1);
     update(true);
   }
+  // Full screen (the user, 29.12.2026): F or a double click on the picture;
+  // the frame around the video goes full screen, so only the picture shows,
+  // without the browser's own controls (some show them for a video itself);
+  // Esc (the browser's) or F again leaves it; the keys keep working; the
+  // cursor hides after 2 s without moving.
+  var frame = panel.querySelector('.screen'), still = 0;
+  function fullScreen() {
+    if (document.fullscreenElement) document.exitFullscreen();
+    else if (frame.requestFullscreen) frame.requestFullscreen().catch(function () {});
+  }
+  function stillLater() {
+    frame.classList.remove('still');
+    clearTimeout(still);
+    if (document.fullscreenElement === frame) {
+      still = setTimeout(function () { frame.classList.add('still'); }, 2000);
+    }
+  }
+  video.addEventListener('dblclick', fullScreen);
+  frame.addEventListener('mousemove', stillLater);
+  // the sentence under the video (Subtitles) is shown on the picture there
+  var boxParent = box.parentNode, boxPlace = box.nextSibling;
+  document.addEventListener('fullscreenchange', function () {
+    if (document.fullscreenElement === frame) frame.appendChild(box);
+    else if (box.parentNode === frame) boxParent.insertBefore(box, boxPlace);
+    stillLater();
+  });
   // Shift held: the ±10 s buttons say and do 3 s (SHORT_STEP), as
   // Shift+arrows (the user, 29.12.2026); no buttons of their own.
   var SHORT_STEP = 3;
@@ -4851,15 +4891,19 @@ PLAYER_JS = r"""
     if (!isOpen() || e.altKey || e.metaKey
         || /^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test(e.target.tagName)) return;
     // Space play/pause, arrows 10 s, Shift+arrows 3 s, Shift+S the sentence
-    // again (Shift+left until 29.12.2026), Shift+D the next one, Ctrl+arrows
-    // the start and the end.
+    // again (Shift+left until 29.12.2026), Shift+D the next one, F full
+    // screen, Ctrl+arrows the start and the end.
     var key = (e.ctrlKey ? 'Ctrl+' : '') + (e.shiftKey ? 'Shift+' : '')
       + (e.key.length === 1 ? e.key.toUpperCase() : e.key);
     var action = {' ': ['toggle'], 'ArrowLeft': ['back'], 'ArrowRight': ['forward'],
                   'Shift+ArrowLeft': ['back', SHORT_STEP], 'Shift+ArrowRight': ['forward', SHORT_STEP],
-                  'Shift+S': ['repeat'], 'Shift+D': ['next'], 'Ctrl+ArrowLeft': ['start'],
+                  'Shift+S': ['repeat'], 'Shift+D': ['next'], 'F': ['fullScreen'],
+                  'Ctrl+ArrowLeft': ['start'],
                   'Ctrl+ArrowRight': ['end']}[key];
-    if (action) { e.preventDefault(); actions[action[0]](action[1]); }
+    if (action) {
+      e.preventDefault();
+      if (action[0] === 'fullScreen') fullScreen(); else actions[action[0]](action[1]);
+    }
   });
 })();
 """

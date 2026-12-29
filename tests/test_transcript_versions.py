@@ -1169,6 +1169,44 @@ def test_shift_steps_three_seconds_and_shift_s_repeats(info, chromium, tmp_path)
     page.close()
 
 
+FULL = "document.fullscreenElement && document.fullscreenElement.className"
+
+
+@pytest.mark.browser
+def test_full_screen_shows_the_picture_and_the_sentence(info, chromium, tmp_path):
+    """F or a double click (the user, 29.12.2026): the frame around the video
+    full screen, the keys still working, the sentence of Subtitles on the
+    picture; F again leaves it and puts the lines back under the buttons."""
+    page = open_player(chromium, tmp_path, render(info, [("timed", None)]))
+    page.click("[data-do=subtitles]")
+    page.evaluate("document.activeElement.blur()")
+    place = "Array.from(document.querySelector('.player').children).map(e => e.className)"
+    before = page.evaluate(place)
+    page.keyboard.press("f")
+    page.wait_for_function(f"({FULL}) === 'screen'")
+    page.wait_for_function("document.querySelector('.screen .now-playing') !== null")
+    shown = page.evaluate("""() => Array.from(document.querySelectorAll('.screen .now-playing > *'))
+        .filter(e => getComputedStyle(e).display !== 'none').map(e => e.className)""")
+    assert set(shown) <= {"line current", "line translation"} and "line current" in shown
+    page.evaluate(SPY.replace("document.activeElement.blur();", ""))
+    page.keyboard.press("ArrowLeft")                    # the keys keep working
+    assert page.evaluate("window.jumps") == [40]
+    page.wait_for_function("document.querySelector('.screen').classList.contains('still')",
+                           timeout=4000)              # the cursor hides after 2 s
+    page.mouse.move(200, 200)
+    page.mouse.move(210, 210)
+    assert not page.evaluate("document.querySelector('.screen').classList.contains('still')")
+    page.keyboard.press("F")
+    page.wait_for_function(f"!({FULL})")
+    page.wait_for_function("document.querySelector('.screen .now-playing') === null")
+    assert page.evaluate(place) == before               # the lines back in their place
+    page.dblclick(".player video")
+    page.wait_for_function(f"({FULL}) === 'screen'")
+    page.keyboard.press("Control+f")                    # Ctrl+F stays the browser's find
+    assert page.evaluate(f"({FULL})") == "screen"
+    page.close()
+
+
 @pytest.mark.browser
 def test_the_rows_of_buttons_stand_in_columns(info, chromium, tmp_path):
     """As in the index's player (the user, 29.12.2026): every button 50 px,

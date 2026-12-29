@@ -6,6 +6,7 @@ All notable changes to this project. Versions before 1.0: the third number for f
 
 ### Added
 
+- **Full screen in both players:** `F` or a double click on the picture shows only the video, without buttons; the keys keep working, `Esc` or `F` goes back. On a video's page, with *Subtitles* on, the sentence and its translation stand at the bottom of the picture.
 - **↻ next sentence** on a video's page, beside play/pause (`Shift`+`D`): the start of the next sentence, however far, so a pause or music between them is skipped; after the last one, or without a transcript, 5 seconds forward.
 - **3-second steps in both players:** `Shift`+`←` / `Shift`+`→`, and `Shift`+click on `−10 s` / `+10 s`, whose labels read `−3 s` / `+3 s` while `Shift` is held; no new buttons.
 

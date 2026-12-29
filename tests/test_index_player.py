@@ -739,3 +739,24 @@ def test_shift_steps_three_seconds(open_index):
     thumb(page, 1).click()
     page.wait_for_function(PLAYING)
     assert steps_and_labels(page, "h1") == [40, 60, 47, 53, 40, 47, 53]
+
+
+def test_full_screen(open_index):
+    """F (the user, 29.12.2026): after the first play, as the other keys."""
+    page = open_index("# Series\na.webm\n", files=["a.webm"])
+    full = "document.fullscreenElement && document.fullscreenElement.className"
+    page.keyboard.press("F")                        # nothing before the first play
+    page.wait_for_timeout(200)
+    assert page.evaluate(f"({full})") is None
+    thumb(page, 1).click()
+    page.wait_for_function(PLAYING)
+    page.evaluate("document.activeElement.blur()")
+    page.keyboard.press("F")
+    page.wait_for_function(f"({full}) === 'screen ix-screen'")
+    page.keyboard.press(" ")                        # the keys keep working
+    page.wait_for_function("document.querySelector('video').paused")
+    page.keyboard.press("F")
+    page.wait_for_function(f"!({full})")
+    page.dblclick(".ix-player video")
+    page.wait_for_function(f"({full}) === 'screen ix-screen'")
+
