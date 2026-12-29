@@ -1921,8 +1921,8 @@ def with_query(url: str, **params: str) -> str:
 def wait_for(deadline: float) -> None:
     """Until `deadline`, said with the gap YouTube sees (the one drawn, or
     longer when it has passed) and the real wait, even when none is left
-    (the user, 15.12.2026: while it is watched whether a translation comes
-    below 60 s)."""
+    (the user, 15.12.2026: while it is watched whether translations come
+    after gaps this short; TRANSLATION_WAIT 10–30 s since 0.16.8)."""
     real = max(0.0, deadline - time.monotonic())
     gap = getattr(deadline, "gap", None)
     if gap is not None:
@@ -10063,12 +10063,18 @@ def parse_args(argv=None) -> argparse.Namespace:
         parser.error("--transcript ovr downloads the saved transcript again, so it needs "
                      "--json add or --json refresh (without saved data the transcript is "
                      "downloaded anyway)")
-    own = [version_text(version, token) for version, token in args.transcript
-           if token and split_code(token)[1] == "own"]
-    if own and args.json is None and not args.load_page:
-        # one's own translations are only in the saved data (--json merge)
-        kind = "is a translation" if len(own) == 1 else "are translations"
-        parser.error(f"{', '.join(own)} {kind} of your own, kept only in saved data: "
+    def own_kind(kind: str) -> list[str]:   # each side of a pair too
+        return [version_text(version, token) for version, token in args.transcript
+                if token and any(split_code(side)[1] == kind for side in token.split("+"))]
+    own, fixed = own_kind("own"), own_kind("fixed")
+    if (own or fixed) and args.json is None:   # (--json use is load_page too)
+        # one's own translations and corrections are only in the saved data
+        # (--json merge; .fixed as .own since 29.12.2026, the user)
+        parts = ([f"{', '.join(own)} {'is a translation' if len(own) == 1 else 'are translations'}"
+                  " of your own"] if own else []) + (
+                 [f"{', '.join(fixed)} {'shows' if len(fixed) == 1 else 'show'} corrections of "
+                  "your own"] if fixed else [])
+        parser.error(f"{' and '.join(parts)}, kept only in saved data: "
                      f"use --json add (or --json use)")
     if args.olang and offline:
         parser.error(f"--olang chooses what is downloaded, so it cannot be used with "

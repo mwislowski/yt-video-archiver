@@ -4,6 +4,10 @@ All notable changes to this project. Versions before 1.0: the third number for f
 
 ## [Unreleased]
 
+### Changed
+
+- **A `.fixed` version without `--json` is an error before anything is downloaded**, as a `.own` one is: your corrections are only in the saved data, so the page could never show them. Either side of a `dual` pair counts, for `.own` too (`dual:pl.own+de` was let through).
+
 ## [0.17.2] - 2026-12-29
 
 ### Added

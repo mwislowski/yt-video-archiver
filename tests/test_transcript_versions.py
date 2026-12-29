@@ -165,10 +165,19 @@ def test_ovr_needs_json_write_or_refresh(capsys, argv):
 
 @pytest.mark.parametrize("spec, message", [
     ("plain,dual:pl.own", "dual:pl.own is a translation of your own"),
-    ("plain:PL.own,dual:de.own", "plain:pl.own, dual:de.own are translations of your own")])
+    ("plain:PL.own,dual:de.own", "plain:pl.own, dual:de.own are translations of your own"),
+    ("dual:pl.own+de", "dual:pl.own+de is a translation of your own"),
+    ("timed:en.fixed", "timed:en.fixed shows corrections of your own"),
+    ("dual:en.fixed+pl,plain:en.auto-generated", "dual:en.fixed+pl shows corrections of your own"),
+    ("dual:en.auto-generated+en.fixed,timed:en.fixed",
+     "dual:en.auto-generated+en.fixed, timed:en.fixed show corrections of your own"),
+    ("plain:en.fixed,dual:pl.own",
+     "dual:pl.own is a translation of your own and plain:en.fixed shows corrections of your own")])
 def test_own_versions_need_saved_data(capsys, spec, message):
-    """One's own translations are only in the saved data (--json merge): such
-    a version without --json is an error before anything is downloaded."""
+    """One's own translations and corrections are only in the saved data
+    (--json merge): such a version without --json is an error before anything
+    is downloaded (.fixed as .own since 29.12.2026), also on either side of a
+    pair."""
     with pytest.raises(SystemExit):
         yt2html.parse_args(["URL", "--transcript", spec])
     assert (f"{message}, kept only in saved data: use --json add (or --json use)"
