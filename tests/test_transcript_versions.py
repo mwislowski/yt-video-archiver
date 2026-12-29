@@ -1084,6 +1084,85 @@ def open_player(chromium, tmp_path, html, viewport=None):
     return page
 
 
+SPY = """() => {   // the video at 50 s of 100, every jump noted (the test video is 1.5 s)
+  const v = document.querySelector('video');
+  v.pause();
+  window.jumps = [];
+  Object.defineProperty(v, 'currentTime', {get: () => 50, set: t => window.jumps.push(t),
+                                           configurable: true});
+  Object.defineProperty(v, 'duration', {get: () => 100, configurable: true});
+  document.activeElement.blur();
+}"""
+LABELS = """() => ['back', 'forward'].map(d => {
+  const b = document.querySelector('.player [data-do=' + d + ']');
+  return [b.textContent, b.title, b.getAttribute('aria-label')];
+})"""
+LONG = [["−10 s", "10 s back (←)", "10 seconds back"],
+        ["+10 s", "10 s forward (→)", "10 seconds forward"]]
+SHORT_WORDS = [["−3 s", "3 s back (Shift+←)", "3 seconds back"],
+               ["+3 s", "3 s forward (Shift+→)", "3 seconds forward"]]
+
+
+def steps_and_labels(page, title_selector):
+    """The steps of the arrows, Shift+arrows and the ±10 s buttons with and
+    without Shift, and the buttons' words while Shift is held (the user,
+    29.12.2026): returns the jumps."""
+    page.evaluate(SPY)
+    for key in ("ArrowLeft", "ArrowRight", "Shift+ArrowLeft", "Shift+ArrowRight"):
+        page.keyboard.press(key)
+    page.click(".player [data-do=back]")
+    page.click(title_selector)                      # a caret in the text, then Shift+click
+    page.click(".player [data-do=back]", modifiers=["Shift"])
+    assert page.evaluate("window.getSelection().isCollapsed")   # selects no text (Chromium)
+    page.click(".player [data-do=forward]", modifiers=["Shift"])
+    assert page.evaluate(LABELS) == LONG
+    page.keyboard.down("Shift")
+    assert page.evaluate(LABELS) == SHORT_WORDS
+    page.keyboard.up("Shift")
+    assert page.evaluate(LABELS) == LONG
+    # Shift pressed in another window: the first move shows it; leaving the window ends it
+    page.evaluate("document.dispatchEvent(new MouseEvent('mousemove', {shiftKey: true}))")
+    assert page.evaluate(LABELS) == SHORT_WORDS
+    page.evaluate("window.dispatchEvent(new Event('blur'))")
+    assert page.evaluate(LABELS) == LONG
+    return page.evaluate("window.jumps")
+
+
+# the handlers the page gives the browser's media controls, kept to be called
+MEDIA_HANDLERS = """
+window.handlers = {};
+if (navigator.mediaSession) navigator.mediaSession.setActionHandler = function (name, f) {
+  window.handlers[name] = f;
+};
+"""
+
+
+@pytest.mark.browser
+def test_shift_steps_three_seconds_and_shift_s_repeats(info, chromium, tmp_path):
+    page_path = tmp_path / "Title [TESTVIDEO01].html"
+    page_path.write_text(render(info, [("timed", None)]), encoding="utf-8")
+    shutil.copy(SHORT, tmp_path / "Title [TESTVIDEO01].webm")
+    page = chromium.new_page(viewport={"width": 1280, "height": 800})
+    page.add_init_script(MEDIA_HANDLERS)
+    page.goto(page_path.as_uri())
+    page.click(".fact.play")
+    page.wait_for_function("document.querySelector('video').readyState >= 1")
+    assert steps_and_labels(page, "h1") == [40, 60, 47, 53, 40, 47, 53]
+    page.evaluate("window.jumps = []")
+    page.click(".player [data-do=repeat]")
+    page.evaluate("document.activeElement.blur()")
+    page.keyboard.press("Shift+S")
+    page.evaluate("document.dispatchEvent(new KeyboardEvent('keydown', "   # Caps Lock on
+                  "{key: 's', shiftKey: true}))")
+    repeat, again, caps = page.evaluate("window.jumps")
+    assert repeat == again == caps and repeat not in (47, 53)   # the sentence, as ↺
+    # the browser's own controls: 10 s, whatever they pass
+    page.evaluate("window.jumps = []; window.handlers.seekbackward({action: 'seekbackward'}); "
+                  "window.handlers.seekforward({action: 'seekforward'})")
+    assert page.evaluate("window.jumps") == [40, 60]
+    page.close()
+
+
 @pytest.mark.browser
 def test_the_buttons_stay_put_when_the_sentences_show(info, chromium, tmp_path):
     """The extra audio tracks' row comes before the sentences: Subtitles and

@@ -4,8 +4,13 @@ All notable changes to this project. Versions before 1.0: the third number for f
 
 ## [Unreleased]
 
+### Added
+
+- **3-second steps in both players:** `Shift`+`←` / `Shift`+`→`, and `Shift`+click on `−10 s` / `+10 s`, whose labels read `−3 s` / `+3 s` while `Shift` is held; no new buttons.
+
 ### Changed
 
+- **Repeat sentence is `Shift`+`S`** on a video's page (it was `Shift`+`←`, which now goes 3 seconds back).
 - **A `.fixed` version without `--json` is an error before anything is downloaded**, as a `.own` one is: your corrections are only in the saved data, so the page could never show them. Either side of a `dual` pair counts, for `.own` too (`dual:pl.own+de` was let through).
 
 ## [0.17.2] - 2026-12-29

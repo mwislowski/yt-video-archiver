@@ -457,7 +457,7 @@ def test_player_buttons_repeat_and_no_pop_out(info):
     html = yt2html.render_page(info, None, {}, dt.date(2026, 11, 6))
     row = html[html.index('<div class="buttons">'):html.index('<div class="buttons speed">')]
     assert re.findall(r'data-do="(\w+)"', row) == ["start", "back", "repeat", "toggle", "forward", "end"]
-    assert ">↺</button>" in row and "Shift+←" in row and 'aria-label="Repeat sentence"' in row
+    assert ">↺</button>" in row and "(Shift+S)" in row and 'aria-label="Repeat sentence"' in row
     assert 'data-do="pip"' not in html and "requestPictureInPicture" not in yt2html.PLAYER_JS
     # the browser's own picture-in-picture still switches the page's layout
     assert "enterpictureinpicture" in yt2html.PLAYER_JS
@@ -501,10 +501,12 @@ def test_repeat_goes_to_the_current_sentence_and_at_once_to_the_previous(chromiu
 
 def test_keys_of_the_player():
     js = yt2html.PLAYER_JS
-    for key, action in (("' '", "toggle"), ("'ArrowLeft'", "back"), ("'ArrowRight'", "forward"),
-                        ("'Shift+ArrowLeft'", "repeat"), ("'Ctrl+ArrowLeft'", "start"),
-                        ("'Ctrl+ArrowRight'", "end")):
-        assert f"{key}: '{action}'" in js
+    for key, action in (("' '", "['toggle']"), ("'ArrowLeft'", "['back']"),
+                        ("'ArrowRight'", "['forward']"), ("'Shift+ArrowLeft'", "['back', SHORT_STEP]"),
+                        ("'Shift+ArrowRight'", "['forward', SHORT_STEP]"), ("'Shift+S'", "['repeat']"),
+                        ("'Ctrl+ArrowLeft'", "['start']"), ("'Ctrl+ArrowRight'", "['end']")):
+        assert f"{key}: {action}" in js
+    assert "var SHORT_STEP = 3;" in js
 
 
 def test_follow_cycles_through_the_transcripts_and_then_off():

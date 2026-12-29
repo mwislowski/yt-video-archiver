@@ -730,3 +730,12 @@ def test_in_a_narrow_window_the_cards_follow_the_smaller_thumbnail(open_index):
                        width=500).evaluate(MEASURE)["rows"][1]
     assert short["thumb"]["height"] == 54
     assert short["infoMin"] == "54px" and short["info"]["height"] >= 54
+
+
+@pytest.mark.browser
+def test_shift_steps_three_seconds(open_index):
+    from test_transcript_versions import steps_and_labels
+    page = open_index("# Series\na.webm\n", files=["a.webm"])
+    thumb(page, 1).click()
+    page.wait_for_function(PLAYING)
+    assert steps_and_labels(page, "h1") == [40, 60, 47, 53, 40, 47, 53]

@@ -4171,7 +4171,7 @@ def render_player(video_names: list[str], video_files: list[str] | None = None,
         'aria-label="To the start">|◀</button>'
         '<button type="button" data-do="back" title="10 s back (←)" '
         'aria-label="10 seconds back">−10 s</button>'
-        '<button type="button" data-do="repeat" title="Repeat sentence (Shift+←); '
+        '<button type="button" data-do="repeat" title="Repeat sentence (Shift+S); '
         'twice quickly: previous" aria-label="Repeat sentence">↺</button>'
         '<button type="button" data-do="toggle" class="main" title="Play / pause (space)" '
         'aria-label="Play">▶</button>'
@@ -4615,16 +4615,45 @@ PLAYER_JS = r"""
     if (!open) setFollow(-1);
     update(true);
   }
+  // Shift held: the ±10 s buttons say and do 3 s (SHORT_STEP), as
+  // Shift+arrows (the user, 29.12.2026); no buttons of their own.
+  var SHORT_STEP = 3;
+  var steps = all('[data-do=back],[data-do=forward]', panel).map(function (button) {
+    var back = button.dataset.do === 'back';
+    return {button: button, long: [button.textContent, button.title,
+                                   button.getAttribute('aria-label')],
+            short: [(back ? '\u2212' : '+') + SHORT_STEP + ' s',
+                    SHORT_STEP + ' s ' + (back ? 'back (Shift+\u2190)' : 'forward (Shift+\u2192)'),
+                    SHORT_STEP + ' seconds ' + (back ? 'back' : 'forward')]};
+  });
+  var shiftOn = false;
+  function shiftHeld(on) {
+    if (on === shiftOn) return;
+    shiftOn = on;
+    steps.forEach(function (step) {
+      var words = on ? step.short : step.long;
+      step.button.textContent = words[0];
+      step.button.title = words[1];
+      step.button.setAttribute('aria-label', words[2]);
+    });
+  }
+  ['keydown', 'keyup', 'mousemove'].forEach(function (type) {   // (Shift pressed elsewhere)
+    document.addEventListener(type, function (e) { shiftHeld(e.shiftKey); });
+  });
+  window.addEventListener('blur', function () { shiftHeld(false); });
+  // a step: the seconds of a ±10 s button or key, 10 unless SHORT_STEP
+  // (the browser's media controls give an object: 10)
+  function seconds(step) { return typeof step === 'number' ? step : 10; }
   var actions = {
     start: function () { video.pause(); jump(0); },  // always stopped at the start
     end: function () { jump(video.duration); },
-    back: function () { jump(video.currentTime - 10); },
+    back: function (step) { jump(video.currentTime - seconds(step)); },
     // The sentence again (repeatTarget()); without a transcript 5 s back.
     repeat: function () {
       var t = video.currentTime;
       jump(source ? repeatTarget(source.times, t) : t - 5);
     },
-    forward: function () { jump(video.currentTime + 10); },
+    forward: function (step) { jump(video.currentTime + seconds(step)); },
     toggle: function () { if (video.paused) video.play(); else video.pause(); },
     // Follow marks the current sentence in a transcript and keeps it in view,
     // starting with the one used last; pressed again it moves on to the next
@@ -4660,7 +4689,11 @@ PLAYER_JS = r"""
     }
   });
   all('[data-do]', panel).forEach(function (button) {
-    button.addEventListener('click', function () { actions[button.dataset.do](); button.blur(); });
+    button.addEventListener('click', function (e) {
+      var step = e.shiftKey && /^(back|forward)$/.test(button.dataset.do) ? SHORT_STEP : undefined;
+      actions[button.dataset.do](step);
+      button.blur();
+    });
   });
   all('[data-speed]', panel).forEach(function (button) {
     button.addEventListener('click', function () {
@@ -4799,13 +4832,15 @@ PLAYER_JS = r"""
   document.addEventListener('keydown', function (e) {
     if (!isOpen() || e.altKey || e.metaKey
         || /^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test(e.target.tagName)) return;
-    // Space play/pause, arrows 10 s, Shift+left the sentence again,
-    // Ctrl+arrows the start and the end.
-    var key = (e.ctrlKey ? 'Ctrl+' : '') + (e.shiftKey ? 'Shift+' : '') + e.key;
-    var action = {' ': 'toggle', 'ArrowLeft': 'back', 'ArrowRight': 'forward',
-                  'Shift+ArrowLeft': 'repeat', 'Ctrl+ArrowLeft': 'start',
-                  'Ctrl+ArrowRight': 'end'}[key];
-    if (action) { e.preventDefault(); actions[action](); }
+    // Space play/pause, arrows 10 s, Shift+arrows 3 s, Shift+S the sentence
+    // again (Shift+left until 29.12.2026), Ctrl+arrows the start and the end.
+    var key = (e.ctrlKey ? 'Ctrl+' : '') + (e.shiftKey ? 'Shift+' : '')
+      + (e.key.length === 1 ? e.key.toUpperCase() : e.key);
+    var action = {' ': ['toggle'], 'ArrowLeft': ['back'], 'ArrowRight': ['forward'],
+                  'Shift+ArrowLeft': ['back', SHORT_STEP], 'Shift+ArrowRight': ['forward', SHORT_STEP],
+                  'Shift+S': ['repeat'], 'Ctrl+ArrowLeft': ['start'],
+                  'Ctrl+ArrowRight': ['end']}[key];
+    if (action) { e.preventDefault(); actions[action[0]](action[1]); }
   });
 })();
 """

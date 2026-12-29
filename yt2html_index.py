@@ -1463,12 +1463,41 @@ PLAYER_JS = r"""
     if (follow) reveal(rowOf(i));
   });
   function jump(t) { video.currentTime = Math.max(0, Math.min(video.duration || 0, t)); }
+  // Shift held: the ±10 s buttons say and do 3 s (SHORT_STEP), as
+  // Shift+arrows (the user, 29.12.2026); no buttons of their own.
+  var SHORT_STEP = 3;
+  var steps = all('[data-do=back],[data-do=forward]', panel).map(function (button) {
+    var back = button.dataset.do === 'back';
+    return {button: button, long: [button.textContent, button.title,
+                                   button.getAttribute('aria-label')],
+            short: [(back ? '\u2212' : '+') + SHORT_STEP + ' s',
+                    SHORT_STEP + ' s ' + (back ? 'back (Shift+\u2190)' : 'forward (Shift+\u2192)'),
+                    SHORT_STEP + ' seconds ' + (back ? 'back' : 'forward')]};
+  });
+  var shiftOn = false;
+  function shiftHeld(on) {
+    if (on === shiftOn) return;
+    shiftOn = on;
+    steps.forEach(function (step) {
+      var words = on ? step.short : step.long;
+      step.button.textContent = words[0];
+      step.button.title = words[1];
+      step.button.setAttribute('aria-label', words[2]);
+    });
+  }
+  ['keydown', 'keyup', 'mousemove'].forEach(function (type) {   // (Shift pressed elsewhere)
+    document.addEventListener(type, function (e) { shiftHeld(e.shiftKey); });
+  });
+  window.addEventListener('blur', function () { shiftHeld(false); });
+  // a step: the seconds of a ±10 s button or key, 10 unless SHORT_STEP
+  // (the browser's media controls give an object: 10)
+  function seconds(step) { return typeof step === 'number' ? step : 10; }
   var actions = {
     previous: function () { go(-1); },
     start: function () { video.pause(); jump(0); },  // always stopped at the start
-    back: function () { jump(video.currentTime - 10); },
+    back: function (step) { jump(video.currentTime - seconds(step)); },
     toggle: function () { if (video.paused) video.play(); else video.pause(); },
-    forward: function () { jump(video.currentTime + 10); },
+    forward: function (step) { jump(video.currentTime + seconds(step)); },
     end: function () { jump(video.duration); },
     next: function () { go(1); },
     autoplay: function () {
@@ -1477,7 +1506,11 @@ PLAYER_JS = r"""
     }
   };
   all('[data-do]', panel).forEach(function (button) {
-    button.addEventListener('click', function () { actions[button.dataset.do](); button.blur(); });
+    button.addEventListener('click', function (e) {
+      var step = e.shiftKey && /^(back|forward)$/.test(button.dataset.do) ? SHORT_STEP : undefined;
+      actions[button.dataset.do](step);
+      button.blur();
+    });
   });
   speeds.forEach(function (button) {
     button.addEventListener('click', function () {
@@ -1552,10 +1585,14 @@ PLAYER_JS = r"""
         || /^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test(e.target.tagName)) return;
     var key = (e.ctrlKey ? 'Ctrl+' : '') + (e.shiftKey ? 'Shift+' : '')
       + (e.key.length === 1 ? e.key.toUpperCase() : e.key);
-    var action = {' ': 'toggle', 'ArrowLeft': 'back', 'ArrowRight': 'forward',
-                  'Ctrl+ArrowLeft': 'start', 'Ctrl+ArrowRight': 'end',
-                  'Shift+P': 'previous', 'Shift+N': 'next'}[key];
-    if (action && !buttons[action].disabled) { e.preventDefault(); actions[action](); }
+    var action = {' ': ['toggle'], 'ArrowLeft': ['back'], 'ArrowRight': ['forward'],
+                  'Shift+ArrowLeft': ['back', SHORT_STEP], 'Shift+ArrowRight': ['forward', SHORT_STEP],
+                  'Ctrl+ArrowLeft': ['start'], 'Ctrl+ArrowRight': ['end'],
+                  'Shift+P': ['previous'], 'Shift+N': ['next']}[key];
+    if (action && !buttons[action[0]].disabled) {
+      e.preventDefault();
+      actions[action[0]](action[1]);
+    }
   });
   body.classList.add('player-open');
   setState();
