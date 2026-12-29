@@ -94,6 +94,7 @@ Four options say what to make, one for each kind of file next to the page:
 | Also save the data the page is made from | `yt2html "URL" --json add` |
 | Add to saved data what is missing, e.g. a translation YouTube refused before | `yt2html VIDEO_ID --json add --transcript dual:pl` |
 | Refresh counts and comments in the saved data | `yt2html VIDEO_ID --json refresh --transcript` |
+| Refresh only the top of the pages (counts, title, description), as they were otherwise | `yt2html "*.html" --json refresh:kept` |
 | Make a page again from saved data only, offline | `yt2html VIDEO_ID --json use --transcript` |
 | Make pages again as they were, e.g. with a new version of yt2html | `yt2html "*.html" --json use:kept` |
 | Merge a translation of your own into the saved data | `yt2html --json merge "Title [id].pl.own.srt"` |

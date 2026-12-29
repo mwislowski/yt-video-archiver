@@ -8323,7 +8323,7 @@ KEPT_MISSING = "no existing page to take --page and --transcript from"
 
 
 def kept_args(args: argparse.Namespace, page: Path | None) -> argparse.Namespace:
-    """--json use:kept: the options of the run, with the --page and
+    """--json use:kept and refresh:kept: the options of the run, with the --page and
     --transcript the existing `page` was made with (its OPTIONS_TAG), so the
     page is made again as it was; without srt (files next to the page, not
     part of it; the user, 28.12.2026). An empty --page there: the defaults of
@@ -8390,7 +8390,7 @@ def archive(source: str, args: argparse.Namespace, playlist: dict | None = None,
         log(f"Reading {data_path}")
         info = read_saved(data_path)
         read_mark = data_mark(data_path.read_bytes())
-        if getattr(args, "use_kept", False):
+        if getattr(args, "page_kept", False):
             args = kept_args(args, existing_page(output_dir, info.get("id")))
     else:
         if adding:
@@ -8400,6 +8400,8 @@ def archive(source: str, args: argparse.Namespace, playlist: dict | None = None,
                     "--page ovr --json add to download everything again with the data.")
                 outcome["target"] = found
                 return None
+            if getattr(args, "page_kept", False):   # (refresh:kept) nothing to keep
+                raise ValueError(KEPT_MISSING)
             log(f"No saved data for {source}: downloading everything.")
             add_json = True
         taking(args, video_id_from_url(source) or source)
@@ -8428,9 +8430,12 @@ def archive(source: str, args: argparse.Namespace, playlist: dict | None = None,
             log(f"Fetching {source} (to refresh the saved data)")
             started = time.monotonic()
             try:
-                # the transcript as the data have it; what it lacks comes below
+                # the transcript as the data have it; what it lacks comes below;
+                # refresh:kept: the top of the page only, no comments (the user, 29.12.2026)
                 fresh = fetch_info(f"{YOUTUBE}/watch?v={info.get('id')}",
-                                   argparse.Namespace(**{**vars(args), "transcript": []}))
+                                   argparse.Namespace(**{**vars(args), "transcript": [],
+                                                         **({"no_comments": True}
+                                                            if args.page_kept else {})}))
             except VideoUnavailable as refusal:
                 if not refusal.gone:   # may not last: nothing is marked, nothing saved
                     raise
@@ -8447,7 +8452,8 @@ def archive(source: str, args: argparse.Namespace, playlist: dict | None = None,
                     log(f"  Comments refreshed up to the default limit of "
                         f"{DEFAULT_COMMENTS:,}; --page comments:all refreshes all "
                         f"of them.")
-        whole, targets = ((False, []) if gone else missing_for_update(info, args))
+        whole, targets = ((False, []) if gone or args.page_kept   # (refresh:kept: as it is)
+                          else missing_for_update(info, args))
         if whole or targets:
             taking(args, info.get("id"))
             note_update(info, record, update_transcript(info, args, whole, targets, fresh,
@@ -9325,9 +9331,12 @@ class Once(argparse.Action):
 
 
 JSON_PARAMETERS = ("add", "refresh", "merge", "use", "show")
-# --json use:SOURCE, where the page's --page and --transcript come from: the
-# command (given, the default) or the existing page (kept; the user, 28.12.2026)
-USE_SOURCES = ("given", "kept")
+# --json use:SOURCE and refresh:SOURCE, where the page's --page and
+# --transcript come from: the command (given, the default) or the existing
+# page (kept: the page keeps what it has, the mode brings only its own; the
+# user, 28.12 and 29.12.2026)
+PAGE_SOURCES = ("given", "kept")
+KEPT_MODES = ("use", "refresh")
 
 DEFAULT_TAKE = 100   # videos that ask YouTube, at most, in one run (--take)
 
@@ -9387,8 +9396,9 @@ def take_note(args: argparse.Namespace, left: int) -> str:
 
 def json_parameter(value: str) -> str:
     """--json: one of JSON_PARAMETERS, any case; show with a level after a
-    colon (show:brief, show:standard, show:full; SHOW_LEVELS), use with where
-    --page and --transcript come from (use:given, use:kept; USE_SOURCES)."""
+    colon (show:brief, show:standard, show:full; SHOW_LEVELS), use and refresh
+    with where --page and --transcript come from (use:given, use:kept,
+    refresh:given, refresh:kept; PAGE_SOURCES)."""
     text = value.strip().lower()
     name, colon, level = text.partition(":")
     if colon and name == "show":
@@ -9396,11 +9406,11 @@ def json_parameter(value: str) -> str:
             raise argparse.ArgumentTypeError(
                 f"'{value}': show takes brief, standard (the default) or full after the colon")
         return f"show:{level.strip()}"
-    if colon and name == "use":
-        if level.strip() not in USE_SOURCES:
+    if colon and name in KEPT_MODES:
+        if level.strip() not in PAGE_SOURCES:
             raise argparse.ArgumentTypeError(
-                f"'{value}': use takes given (the default) or kept after the colon")
-        return f"use:{level.strip()}"
+                f"'{value}': {name} takes given (the default) or kept after the colon")
+        return f"{name}:{level.strip()}"
     if text not in JSON_PARAMETERS:
         raise argparse.ArgumentTypeError(
             f"'{value}' is not a parameter (use add, refresh, merge, use or show); the "
@@ -9417,12 +9427,12 @@ def apply_json_parameter(args: argparse.Namespace) -> None:
     ovr a download that replaces them. use makes the page only from them, as
     they are, asking YouTube nothing (load_page; the user, 27.12.2026: back
     among the parameters of the data, as --json keep was until 0.15.2; --page
-    load until 0.16.10); use:kept with the --page and --transcript of the page
-    it replaces (kept_args())."""
+    load until 0.16.10); use:kept and refresh:kept with the --page and
+    --transcript of the page it replaces (kept_args())."""
     mode, _, level = (args.json or "").partition(":")
     args.json = mode or None
     args.show_level = (level or "standard") if mode == "show" else "standard"
-    args.use_kept = mode == "use" and level == "kept"
+    args.page_kept = mode in KEPT_MODES and level == "kept"
     args.add_json = mode == "add"
     args.update_json = mode == "add" and not args.overwrite
     args.refresh_json, args.merge_json, args.show_json = (
@@ -9892,7 +9902,8 @@ def parse_args(argv=None) -> argparse.Namespace:
              "downloaded again and replaces them), refresh (as add, and also refresh what "
              "changes: the counts, title and description, the comments merged with the saved "
              "ones, those YouTube no longer has kept and marked; a video gone from YouTube is "
-             "recorded), merge (add a translation of your own, SRT files 'Title [ID].CODE.own.srt', "
+             "recorded; refresh:kept refreshes only the top of the page, without the comments "
+             "or the transcript, with the --page and --transcript the page was made with), merge (add a translation of your own, SRT files 'Title [ID].CODE.own.srt', "
              "or your corrections of the transcript, 'Title [ID].CODE.fixed.srt' in its "
              "language, each with the lines and times of the transcript, merged into the data "
              "with the same id; with --transcript also the page from them, as use makes it), "
@@ -10015,9 +10026,12 @@ def parse_args(argv=None) -> argparse.Namespace:
         if used:
             parser.error(f"--json show only shows what the saved data hold, so it cannot be "
                          f"used with {', '.join(used)}")
-    if args.use_kept and (args.page is not None or args.transcript or args.transcript_ovr):
-        parser.error("--json use:kept takes --page and --transcript from the existing page; "
-                     "leave them out")
+    if args.page_kept and (args.page is not None or args.transcript or args.transcript_ovr):
+        parser.error(f"--json {args.json}:kept takes --page and --transcript from the existing "
+                     "page; leave them out")
+    if args.page_kept and args.refresh_json and (args.video is not None or args.olang):
+        parser.error("--json refresh:kept refreshes only the top of the page, so it cannot be "
+                     "used with --video or --olang (they go with --json refresh)")
     if args.load_page and args.overwrite:
         parser.error("--page ovr downloads everything again from YouTube and --json use "
                      "makes the page from the saved data; use one of them")

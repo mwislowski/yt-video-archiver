@@ -94,9 +94,9 @@ def test_use_is_use_given():
     assert yt2html.json_parameter("Use:Kept") == "use:kept"
     for text in ("use", "use:given"):
         args = yt2html.parse_args([ID, "--json", text])
-        assert (args.json, args.load_page, args.use_kept) == ("use", True, False)
+        assert (args.json, args.load_page, args.page_kept) == ("use", True, False)
     args = yt2html.parse_args([ID, "--json", "use:kept"])
-    assert (args.json, args.load_page, args.use_kept) == ("use", True, True)
-    assert yt2html.parse_args([ID, "--json", "show:full"]).use_kept is False
+    assert (args.json, args.load_page, args.page_kept) == ("use", True, True)
+    assert yt2html.parse_args([ID, "--json", "show:full"]).page_kept is False
     with pytest.raises(Exception, match="use takes given .the default. or kept after the colon"):
         yt2html.json_parameter("use:all")
