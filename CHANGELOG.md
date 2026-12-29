@@ -4,10 +4,12 @@ All notable changes to this project. Versions before 1.0: the third number for f
 
 ## [Unreleased]
 
+## [0.17.4] - 2026-12-29
+
 ### Changed
 
-- The page player's third row (Follow, Chapters, Subtitles and the languages) stands in the columns of the rows above: Follow, Chapters and Subtitles are as wide as Play, each language as one button, so with two languages the row ends with the others.
-- The player's panel on the side is never narrower than its rows of buttons (505 px), so they stay in one line in both players also in windows narrower than about 1260 px, down to the 900 px where the panel moves to the top.
+- **The third row of a video's player stands in the columns of the rows above:** *Follow*, *Chapters* and *Subtitles* are as wide as play/pause, each language as one button, so with two languages the row ends with the others.
+- **The player's panel on the side is never narrower than its rows of buttons** (505 pixels), so in both players they stay in one line also in windows narrower than about 1260 pixels, down to the 900 pixels where the panel moves to the top.
 
 ## [0.17.3] - 2026-12-29
 
@@ -754,7 +756,8 @@ First release.
 - Themes with `--theme`: `auto` (follows the device), `dark`, `light`.
 - `--save-json` and `--from-json` to keep the data and rebuild pages without downloading.
 
-[Unreleased]: https://github.com/mwislowski/yt-video-archiver/compare/v0.17.3...HEAD
+[Unreleased]: https://github.com/mwislowski/yt-video-archiver/compare/v0.17.4...HEAD
+[0.17.4]: https://github.com/mwislowski/yt-video-archiver/compare/v0.17.3...v0.17.4
 [0.17.3]: https://github.com/mwislowski/yt-video-archiver/compare/v0.17.2...v0.17.3
 [0.17.2]: https://github.com/mwislowski/yt-video-archiver/compare/v0.17.1...v0.17.2
 [0.17.1]: https://github.com/mwislowski/yt-video-archiver/compare/v0.17.0...v0.17.1
