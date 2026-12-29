@@ -1208,16 +1208,19 @@ def test_full_screen_shows_the_picture_and_the_sentence(info, chromium, tmp_path
 
 
 @pytest.mark.browser
-def test_the_rows_of_buttons_stand_in_columns(info, chromium, tmp_path):
+@pytest.mark.parametrize("width", [1920, 1100, 901])
+def test_the_rows_of_buttons_stand_in_columns(info, chromium, tmp_path, width):
     """As in the index's player (the user, 29.12.2026): every button 50 px,
     Play two buttons and the gap between them, so the first row and the
     speeds end together and stand in the same columns; the audio tracks too,
-    the original first and as wide; Follow's row as it was."""
+    the original first and as wide; Follow's row as it was. The panel on the
+    side never narrower than the rows, so in one line down to 901 px."""
     info[yt2html.VIDEO_KEY] = {"extra_audio": [
         {"audio": "pl", "file": "Title [TESTVIDEO01].pl.auto-dubbed.m4a", "role": "auto-dubbed",
          "size": 16_000_000}]}
     page = open_player(chromium, tmp_path, render(info, [("timed", None)]),
-                       {"width": 1920, "height": 1000})
+                       {"width": width, "height": 1000})
+    assert page.evaluate("getComputedStyle(document.querySelector('.player')).position") == "fixed"
     rows = page.evaluate("""() => ['.player .buttons:not(.speed):not(.follow):not(.audio) button',
         '.player .speed button', '.player .buttons.audio button', '.player .buttons.follow button']
         .map(s => [...document.querySelectorAll(s)].map(b => {

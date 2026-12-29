@@ -2969,7 +2969,10 @@ CSS = """
   --accent-soft:rgba(14,143,133,.28); --hover:brightness(1.15);
   --planned:#9cc3e8; --chosen:#ffd54a; --audio:#6d5bd0;
   --badge-bg:rgba(0,0,0,.8); --badge-fg:#fff;
-  --player-w:clamp(320px,40vw,720px);
+  /* the player's panel on the side: never narrower than its rows of buttons,
+     456 px + 48 px padding + 1 px border, so they stay in one line (the user,
+     29.12.2026; until then 320 px, two lines in windows of 901-1262 px) */
+  --player-w:clamp(505px,40vw,720px);
   color-scheme:dark;
 }
 *{box-sizing:border-box}

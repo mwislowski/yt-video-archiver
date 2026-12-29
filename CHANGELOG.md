@@ -7,6 +7,7 @@ All notable changes to this project. Versions before 1.0: the third number for f
 ### Changed
 
 - The page player's third row (Follow, Chapters, Subtitles and the languages) stands in the columns of the rows above: Follow, Chapters and Subtitles are as wide as Play, each language as one button, so with two languages the row ends with the others.
+- The player's panel on the side is never narrower than its rows of buttons (505 px), so they stay in one line in both players also in windows narrower than about 1260 px, down to the 900 px where the panel moves to the top.
 
 ## [0.17.3] - 2026-12-29
 
