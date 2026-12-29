@@ -456,8 +456,10 @@ def test_player_has_follow_chapters_and_the_lines_under_the_video(info):
 def test_player_buttons_repeat_and_no_pop_out(info):
     html = yt2html.render_page(info, None, {}, dt.date(2026, 11, 6))
     row = html[html.index('<div class="buttons">'):html.index('<div class="buttons speed">')]
-    assert re.findall(r'data-do="(\w+)"', row) == ["start", "back", "repeat", "toggle", "forward", "end"]
+    assert re.findall(r'data-do="(\w+)"', row) == ["start", "back", "repeat", "toggle", "next",
+                                                    "forward", "end"]
     assert ">↺</button>" in row and "(Shift+S)" in row and 'aria-label="Repeat sentence"' in row
+    assert ">↻</button>" in row and "(Shift+D)" in row and 'aria-label="Next sentence"' in row
     assert 'data-do="pip"' not in html and "requestPictureInPicture" not in yt2html.PLAYER_JS
     # the browser's own picture-in-picture still switches the page's layout
     assert "enterpictureinpicture" in yt2html.PLAYER_JS
@@ -474,36 +476,63 @@ def player_function(name):
 @pytest.mark.browser
 def test_repeat_goes_to_the_current_sentence_and_at_once_to_the_previous(chromium):
     """↺ (the user, 29.11.2026): the start of the current sentence; in its
-    first second the previous one, so clicks in a row go back one by one;
+    first half second (of the listener's time, whatever the speed: the user,
+    29.12.2026) the previous one, so clicks in a row go back one by one;
     more than 20 s back or before the first sentence: 5 s back."""
     times = [10, 13, 17, 50]
-    cases = [(15.5, 13),     # in the middle of a sentence: its start
-             (13.0, 10),     # just after a jump to its start: the previous one
-             (12.97, 10),    # the jump landed a little early
-             (13.9, 10),     # in its first second
-             (14.0, 13),     # a second in: the current one again
-             (10.4, 10),     # the first sentence: its start, there is no previous
-             (30.0, 17),     # 13 s since the sentence began (a pause after it): its start
-             (37.0, 17),     # exactly 20 s since it began: still its start
-             (40.0, 35),     # 23 s since it began: 5 s back
-             (50.5, 45.5),   # first second after a long pause: the previous one is too far, 5 s back
-             (5.0, 0)]       # before the first sentence: 5 s back
+    cases = [(15.5, 1, 13),     # in the middle of a sentence: its start
+             (13.0, 1, 10),     # just after a jump to its start: the previous one
+             (12.97, 1, 10),    # the jump landed a little early
+             (13.4, 1, 10),     # in its first half second
+             (13.5, 1, 13),     # half a second in: the current one again
+             (13.9, 1, 13),     # (until 29.12.2026 still the previous one)
+             (13.9, 2, 10),     # at 2x speed 0.9 s of the video is 0.45 s of listening
+             (13.3, 0.5, 13),   # at 0.5x 0.3 s of the video is 0.6 s
+             (10.4, 1, 10),     # the first sentence: its start, there is no previous
+             (30.0, 1, 17),     # 13 s since the sentence began (a pause after it): its start
+             (37.0, 1, 17),     # exactly 20 s since it began: still its start
+             (40.0, 1, 35),     # 23 s since it began: 5 s back
+             (50.2, 1, 45.2),   # just after a long pause: the previous one is too far, 5 s back
+             (5.0, 1, 0)]       # before the first sentence: 5 s back
     page = chromium.new_page()
     try:
         got = page.evaluate("(cases) => {" + player_function("indexAt") + player_function("repeatTarget")
-                            + f"return cases.map(c => repeatTarget({times}, c[0])); }}", cases)
+                            + f"return cases.map(c => repeatTarget({times}, c[0], c[1])); }}", cases)
+    finally:
+        page.close()
+    assert got == [target for _, _, target in cases]
+    assert ("repeat: function () {\n      var t = video.currentTime;\n"
+            "      jump(source ? repeatTarget(source.times, t, video.playbackRate) : t - 5);"
+            ) in yt2html.PLAYER_JS
+
+
+@pytest.mark.browser
+def test_next_goes_to_the_next_sentence_however_far(chromium):
+    """↻ (the user, 29.12.2026): the start of the sentence after the current
+    one, however far; before the first, the first; after the last 5 s on."""
+    times = [10, 13, 17, 50]
+    cases = [(11.0, 13),     # in a sentence: the next one
+             (12.97, 17),    # landed a little early on a sentence: the one after it
+             (13.0, 17),     # at a sentence's start: the next one
+             (20.0, 50),     # a long pause after it: on to the next words
+             (3.0, 10),      # before the first: the first
+             (55.0, 60)]     # after the last: 5 s forward
+    page = chromium.new_page()
+    try:
+        got = page.evaluate("(cases) => {" + player_function("indexAt") + player_function("nextTarget")
+                            + f"return cases.map(c => nextTarget({times}, c[0])); }}", cases)
     finally:
         page.close()
     assert got == [target for _, target in cases]
-    assert ("repeat: function () {\n      var t = video.currentTime;\n"
-            "      jump(source ? repeatTarget(source.times, t) : t - 5);") in yt2html.PLAYER_JS
+    assert ("next: function () {\n      var t = video.currentTime;\n"
+            "      jump(source ? nextTarget(source.times, t) : t + 5);") in yt2html.PLAYER_JS
 
 
 def test_keys_of_the_player():
     js = yt2html.PLAYER_JS
     for key, action in (("' '", "['toggle']"), ("'ArrowLeft'", "['back']"),
                         ("'ArrowRight'", "['forward']"), ("'Shift+ArrowLeft'", "['back', SHORT_STEP]"),
-                        ("'Shift+ArrowRight'", "['forward', SHORT_STEP]"), ("'Shift+S'", "['repeat']"),
+                        ("'Shift+ArrowRight'", "['forward', SHORT_STEP]"), ("'Shift+S'", "['repeat']"), ("'Shift+D'", "['next']"),
                         ("'Ctrl+ArrowLeft'", "['start']"), ("'Ctrl+ArrowRight'", "['end']")):
         assert f"{key}: {action}" in js
     assert "var SHORT_STEP = 3;" in js

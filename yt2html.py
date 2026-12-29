@@ -3162,8 +3162,8 @@ h2 .source{color:var(--muted);font-size:12px;font-weight:400;margin-left:6px}
 .player button{width:60px;padding:7px 0;border:0;border-radius:18px;background:var(--chip);
   color:var(--text);font:inherit;font-weight:600;cursor:pointer}
 .player button:hover{filter:var(--hover)}
-/* the repeat arrow is a small glyph: larger, the button keeps its height */
-.player button[data-do=repeat]{font-size:19px}
+/* the sentence arrows are small glyphs: larger, the buttons keep their height */
+.player button[data-do=repeat],.player button[data-do=next]{font-size:19px}
 .player button.main{width:72px;background:var(--accent);color:var(--on-accent)}
 .player .speed button{width:48px;padding:4px 0;font-size:12px}
 .player .speed button[aria-pressed=true]{background:var(--accent);color:var(--on-accent)}
@@ -4175,6 +4175,8 @@ def render_player(video_names: list[str], video_files: list[str] | None = None,
         'twice quickly: previous" aria-label="Repeat sentence">↺</button>'
         '<button type="button" data-do="toggle" class="main" title="Play / pause (space)" '
         'aria-label="Play">▶</button>'
+        '<button type="button" data-do="next" title="Next sentence (Shift+D)" '
+        'aria-label="Next sentence">↻</button>'
         '<button type="button" data-do="forward" title="10 s forward (→)" '
         'aria-label="10 seconds forward">+10 s</button>'
         '<button type="button" data-do="end" title="To the end (Ctrl+→)" '
@@ -4304,14 +4306,23 @@ PLAYER_JS = r"""
     return found;
   }
   // ↺ (the user, 29.11.2026): to the start of the current sentence; within
-  // its first second (just after a jump, or a sentence that has only begun)
-  // to the previous one, so clicks in a row go back sentence by sentence. A
-  // jump of more than 20 s (a long pause, music) or no sentence yet: 5 s back.
-  function repeatTarget(times, t) {
+  // its first half second (just after a jump, or a sentence that has only
+  // begun) to the previous one, so clicks in a row go back sentence by
+  // sentence. The half second is the listener's, whatever the speed `rate`
+  // (the user, 29.12.2026; until then a second of the video). A jump of more
+  // than 20 s (a long pause, music) or no sentence yet: 5 s back.
+  function repeatTarget(times, t, rate) {
     var i = indexAt(times, t);
     if (i < 0) return t - 5;
-    var target = t - times[i] < 1 && i > 0 ? times[i - 1] : times[i];
+    var target = (t - times[i]) / (rate || 1) < 0.5 && i > 0 ? times[i - 1] : times[i];
     return t - target <= 20 ? target : t - 5;
+  }
+  // ↻ (the user, 29.12.2026): to the start of the sentence after the current
+  // one (before the first: the first), however far (music, a pause: on to
+  // the next words); after the last one 5 s forward.
+  function nextTarget(times, t) {
+    var i = indexAt(times, t);
+    return i + 1 < times.length ? times[i + 1] : t + 5;
   }
 
   // Timestamps (chapters, info cards, transcripts, description, summary,
@@ -4651,7 +4662,12 @@ PLAYER_JS = r"""
     // The sentence again (repeatTarget()); without a transcript 5 s back.
     repeat: function () {
       var t = video.currentTime;
-      jump(source ? repeatTarget(source.times, t) : t - 5);
+      jump(source ? repeatTarget(source.times, t, video.playbackRate) : t - 5);
+    },
+    // The next sentence (nextTarget()); without a transcript 5 s forward.
+    next: function () {
+      var t = video.currentTime;
+      jump(source ? nextTarget(source.times, t) : t + 5);
     },
     forward: function (step) { jump(video.currentTime + seconds(step)); },
     toggle: function () { if (video.paused) video.play(); else video.pause(); },
@@ -4833,12 +4849,13 @@ PLAYER_JS = r"""
     if (!isOpen() || e.altKey || e.metaKey
         || /^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test(e.target.tagName)) return;
     // Space play/pause, arrows 10 s, Shift+arrows 3 s, Shift+S the sentence
-    // again (Shift+left until 29.12.2026), Ctrl+arrows the start and the end.
+    // again (Shift+left until 29.12.2026), Shift+D the next one, Ctrl+arrows
+    // the start and the end.
     var key = (e.ctrlKey ? 'Ctrl+' : '') + (e.shiftKey ? 'Shift+' : '')
       + (e.key.length === 1 ? e.key.toUpperCase() : e.key);
     var action = {' ': ['toggle'], 'ArrowLeft': ['back'], 'ArrowRight': ['forward'],
                   'Shift+ArrowLeft': ['back', SHORT_STEP], 'Shift+ArrowRight': ['forward', SHORT_STEP],
-                  'Shift+S': ['repeat'], 'Ctrl+ArrowLeft': ['start'],
+                  'Shift+S': ['repeat'], 'Shift+D': ['next'], 'Ctrl+ArrowLeft': ['start'],
                   'Ctrl+ArrowRight': ['end']}[key];
     if (action) { e.preventDefault(); actions[action[0]](action[1]); }
   });

@@ -1156,6 +1156,12 @@ def test_shift_steps_three_seconds_and_shift_s_repeats(info, chromium, tmp_path)
                   "{key: 's', shiftKey: true}))")
     repeat, again, caps = page.evaluate("window.jumps")
     assert repeat == again == caps and repeat not in (47, 53)   # the sentence, as ↺
+    page.evaluate("window.jumps = []")
+    page.click(".player [data-do=next]")
+    page.evaluate("document.activeElement.blur()")
+    page.keyboard.press("Shift+D")
+    by_click, by_key = page.evaluate("window.jumps")
+    assert by_click == by_key and by_click > 50     # the next sentence, forward
     # the browser's own controls: 10 s, whatever they pass
     page.evaluate("window.jumps = []; window.handlers.seekbackward({action: 'seekbackward'}); "
                   "window.handlers.seekforward({action: 'seekforward'})")
