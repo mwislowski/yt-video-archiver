@@ -526,3 +526,59 @@ def test_the_counts_of_images_agree_with_their_number(capsys, monkeypatch):
         "[yt2html] 1 full-size channel avatar from the existing page.",
         "[yt2html] Downloading 1 full-size channel avatar...",
     ]
+
+
+# --page ovr without saved data: the files --video downloaded were described
+# in the page alone (the user's choice 29.12.2026, B18 variant C) -----------
+
+UNDESCRIBED = ("Note: without saved data the page does not describe the video files next to "
+               "it ({}); --video with the same parameters describes them again (with --json "
+               "add also in the saved data).")
+
+
+def test_ovr_without_data_says_the_files_lose_their_description(capsys, tmp_path, fake_fetch):
+    (tmp_path / "Renamed [TESTVIDEO01].html").write_text("old")
+    for name in ("Renamed [TESTVIDEO01].mp4", "Renamed [TESTVIDEO01].pl.dubbed.m4a",
+                 "Renamed [TESTVIDEO01].f251.webm.part",    # parts: not files of the page
+                 "Renamed [TESTVIDEO01].f140.m4a"):
+        (tmp_path / name).write_bytes(b"x")
+    assert yt2html.main([URL, "-o", str(tmp_path), "--page", "ovr"]) == 0
+    out = capsys.readouterr().out
+    assert UNDESCRIBED.format("mp4, pl.dubbed.m4a") in out
+    # no files: nothing to say
+    for name in ("Renamed [TESTVIDEO01].mp4", "Renamed [TESTVIDEO01].pl.dubbed.m4a"):
+        (tmp_path / name).unlink()
+    assert yt2html.main([URL, "-o", str(tmp_path), "--page", "ovr"]) == 0
+    assert "does not describe" not in capsys.readouterr().out
+    # without ovr (a new page beside the files): no note either
+    (tmp_path / "Renamed [TESTVIDEO01].html").unlink()
+    (tmp_path / "Renamed [TESTVIDEO01].mp4").write_bytes(b"x")
+    assert yt2html.main([URL, "-o", str(tmp_path)]) == 0
+    assert "does not describe" not in capsys.readouterr().out
+
+
+def test_ovr_with_saved_data_or_a_record_says_nothing(capsys, tmp_path, fake_fetch, monkeypatch,
+                                                      info):
+    (tmp_path / "Renamed [TESTVIDEO01].html").write_text("old")
+    (tmp_path / "Renamed [TESTVIDEO01].mp4").write_bytes(b"x")
+    data = tmp_path / "Renamed [TESTVIDEO01].info.json"
+    data.write_text("{}", encoding="utf-8")                  # they keep it: --json use shows it
+    assert yt2html.main([URL, "-o", str(tmp_path), "--page", "ovr"]) == 0
+    assert "does not describe" not in capsys.readouterr().out
+    data.unlink()
+    # a record in the data downloaded now (as after --video): described
+    monkeypatch.setattr(yt2html, "fetch_info", lambda url, args: {
+        **info, yt2html.VIDEO_KEY: {"video": {"file": "Renamed [TESTVIDEO01].mp4"}}})
+    assert yt2html.main([URL, "-o", str(tmp_path), "--page", "ovr"]) == 0
+    assert "does not describe" not in capsys.readouterr().out
+
+
+def test_ovr_with_video_says_nothing(capsys, tmp_path, fake_fetch, monkeypatch):
+    (tmp_path / "Renamed [TESTVIDEO01].html").write_text("old")
+    (tmp_path / "Renamed [TESTVIDEO01].mp4").write_bytes(b"x")
+
+    def skipped(*args, **named):
+        raise yt2html.VideoSkipped("not in this test")
+    monkeypatch.setattr(yt2html, "download_video", skipped)
+    yt2html.main([URL, "-o", str(tmp_path), "--page", "ovr", "--video"])
+    assert "does not describe" not in capsys.readouterr().out   # --video describes them

@@ -4838,6 +4838,22 @@ def video_files_for(info: dict, folder: Path) -> list[str]:
     return [p.name for p in files]
 
 
+def note_undescribed_files(folder: Path, ident: str | None) -> None:
+    """--page ovr without saved data and without --video: the record of the
+    files --video downloaded was in the page alone, so the page made now
+    plays the video by its name but has no switches for the extra audio and
+    no details of the file (the user's choice 29.12.2026, variant C of
+    20.11: a note, nothing kept elsewhere)."""
+    endings = [path.suffix.lstrip(".") for path in video_files(folder, ident)]
+    endings += [path.name[path.name.rindex(f"[{ident}]") + len(ident) + 3:]
+                for path in files_with_id(folder, ident, (".m4a",))
+                if not FORMAT_PART_RE.search(path.name)]
+    if endings:
+        log(f"  Note: without saved data the page does not describe the video files next to "
+            f"it ({', '.join(endings)}); --video with the same parameters describes them "
+            f"again (with --json add also in the saved data).")
+
+
 def audio_suffix(key: tuple) -> str:
     """The ending of an extra track's file: ".pl.dubbed.m4a" (code and role,
     so a language with two versions gives two files; without a role only the
@@ -8600,6 +8616,9 @@ def archive(source: str, args: argparse.Namespace, playlist: dict | None = None,
         archived = dt.date.fromisoformat(info.get(ARCHIVED_KEY) or "")
     except ValueError:
         archived = dt.date.today()  # older JSON files without the date
+    if args.overwrite and args.video is None and not info.get(VIDEO_KEY) \
+            and not files_with_id(output_dir, info.get("id"), (".info.json",)):
+        note_undescribed_files(output_dir, info.get("id"))
 
     def page_html(mark: str | None) -> str:
         """The page, with its images (downloaded here) and the mark of the

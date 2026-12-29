@@ -257,7 +257,7 @@ The data a page is made from can be saved next to it as `Title [id].info.json`: 
 
 In short: after an update of yt2html, `use` gives the pages the new look; `add` adds what is missing (a translation, the video, SRT files) and keeps the copy's day; `refresh` brings the counts and comments of today.
 
-Without `--json` the program neither reads nor writes saved data: `--page ovr` then makes the page from YouTube alone, and a data file there stays as it was, no longer matching the page.
+Without `--json` the program neither reads nor writes saved data: `--page ovr` then makes the page from YouTube alone, and a data file there stays as it was, no longer matching the page. Without saved data, what `--video` downloaded is described only in the page: the page made again still plays the video next to it, found by its name, but has no switches for the extra audio tracks and no details of the file. The console says so (`Note: without saved data the page does not describe the video files next to it (mp4, pl.dubbed.m4a); …`); `--page ovr` with the same `--video` describes them again without downloading them (the extra tracks get their switches back), and with `--json add` keeps that in the saved data.
 
 **`--json add`** depends on what the folder holds for the video:
 
