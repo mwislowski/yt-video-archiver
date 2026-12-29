@@ -4,6 +4,10 @@ All notable changes to this project. Versions before 1.0: the third number for f
 
 ## [Unreleased]
 
+### Changed
+
+- The page player's third row (Follow, Chapters, Subtitles and the languages) stands in the columns of the rows above: Follow, Chapters and Subtitles are as wide as Play, each language as one button, so with two languages the row ends with the others.
+
 ## [0.17.3] - 2026-12-29
 
 ### Added

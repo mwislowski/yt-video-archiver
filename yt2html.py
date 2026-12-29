@@ -3184,10 +3184,13 @@ h2 .source{color:var(--muted);font-size:12px;font-weight:400;margin-left:6px}
 .player button.main{width:108px;background:var(--accent);color:var(--on-accent)}
 .player .speed button{width:50px;padding:4px 0;font-size:12px}
 .player .speed button[aria-pressed=true]{background:var(--accent);color:var(--on-accent)}
-/* Follow row: as high as the speeds, both buttons as wide as "Stop following" */
-.player .buttons.follow button{width:116px;padding:4px 0;font-size:12px}
+/* Follow row: as high as the speeds; Follow, Chapters and Subtitles as wide as
+   Play (two buttons), the languages as one, so with two languages the row ends
+   with the others, every button in their columns (the user, 29.12.2026; until
+   then 116 and 40 px) */
+.player .buttons.follow button{width:108px;padding:4px 0;font-size:12px}
 .player .buttons.follow .langs{display:contents}
-.player .buttons.follow button.lang{width:40px;user-select:none;-webkit-user-select:none;
+.player .buttons.follow button.lang{width:50px;user-select:none;-webkit-user-select:none;
   -webkit-touch-callout:none}
 .player .buttons.follow button.lang sub{font-size:.7em;line-height:0}
 .player button:disabled{opacity:.45;cursor:default;filter:none}

@@ -1230,7 +1230,37 @@ def test_the_rows_of_buttons_stand_in_columns(info, chromium, tmp_path):
     assert [left for left, _, _ in main] == [speeds[i][0] for i in (0, 1, 2, 3, 5, 6, 7)]
     assert play[1] == speeds[4][1] and main[-1][1] == speeds[-1][1]   # Play over two
     assert [left for left, _, _ in audio] == [speeds[i][0] for i in range(len(audio))]
-    assert [round(right - left) for left, right, _ in follow] == [116, 116, 116]
+    assert [round(right - left) for left, right, _ in follow] == [108, 108, 108]
+    assert [(left, right) for left, right, _ in follow] == [               # two columns each
+        (speeds[i][0], speeds[i + 1][1]) for i in (0, 2, 4)]
+    page.close()
+
+
+@pytest.mark.browser
+def test_two_languages_end_the_follow_row_with_the_others(info, chromium, tmp_path):
+    """Follow, Chapters, Subtitles two columns each, every language one (the
+    user, 29.12.2026): with two languages the row ends with the speeds, the
+    next ones follow with the same gap; the longest labels fit."""
+    transcript = info[yt2html.TRANSCRIPT_KEY]
+    for code in ("de", "fr"):
+        transcript["translations"][code] = {"language": code, "cues": transcript["cues"]}
+    page = open_player(chromium, tmp_path, render(info, [("timed", None), ("dual", "pl"),
+                                                          ("dual", "de"), ("dual", "fr")]),
+                       {"width": 1920, "height": 1000})
+    page.click("[data-do=follow]")
+    for _ in range(3):
+        page.click("[data-do=subtitles]")              # Subtitles with two dots
+    rows = page.evaluate("""() => ['.player .speed button', '.player .buttons.follow button']
+        .map(s => [...document.querySelectorAll(s)].map(b => {
+            const r = b.getBoundingClientRect();
+            return [r.left, r.right, r.top, b.scrollWidth > b.clientWidth]; }))""")
+    speeds, follow = rows
+    langs = follow[3:]
+    assert len(langs) == 3
+    assert [(l, r) for l, r, _, _ in langs[:2]] == [(speeds[6][0], speeds[6][1]),
+                                                   (speeds[7][0], speeds[7][1])]
+    assert langs[2][0] == langs[1][1] + 8
+    assert not any(over for *_, over in follow)                     # every label fits
     page.close()
 
 
