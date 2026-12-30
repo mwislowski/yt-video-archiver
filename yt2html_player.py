@@ -34,6 +34,165 @@ def esc(value) -> str:
     return html.escape(str(value), quote=True)
 
 
+# The script of a player is the core, the same in both, and the player's own
+# part, which adds its actions and keys to the core's and says when they may
+# run (player_script() puts the two together).
+PLAYER_CORE_JS = r"""
+// What both players do alike: the keys, the buttons of the panel, the
+// speeds, the slider with the times, full screen. A player's own part calls
+// playerCore(panel) once and adds to what it returns: actions (what a button
+// with data-do, a key or the browser's media controls can do), keys (which
+// key does which action) and enabled (whether an action may run now).
+function playerCore(panel) {
+  var body = document.body, video = panel.querySelector('video');
+  var seek = panel.querySelector('.seek input'), toggle = panel.querySelector('[data-do=toggle]');
+  function all(selector, root) {
+    return Array.prototype.slice.call((root || document).querySelectorAll(selector));
+  }
+  function clock(s) {
+    s = Math.floor(s || 0);
+    var h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), sec = String(s % 60);
+    return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + sec.padStart(2, '0');
+  }
+  function jump(t) { video.currentTime = Math.max(0, Math.min(video.duration || 0, t)); }
+  function play() { video.play().catch(function () {}); }  // (a browser may refuse)
+  function showTime() {
+    seek.value = video.currentTime || 0;
+    panel.querySelector('.now').textContent = clock(video.currentTime);
+  }
+  // Full screen (the user, 29.12.2026): F or a double click on the picture;
+  // the frame around the video goes full screen, so only the picture shows,
+  // without the browser's own controls (some show them for a video itself);
+  // Esc (the browser's) or F again leaves it; the keys keep working; the
+  // cursor hides after 2 s without moving.
+  var frame = panel.querySelector('.screen'), still = 0;
+  function fullScreen() {
+    if (document.fullscreenElement) document.exitFullscreen();
+    else if (frame.requestFullscreen) frame.requestFullscreen().catch(function () {});
+  }
+  function stillLater() {
+    frame.classList.remove('still');
+    clearTimeout(still);
+    if (document.fullscreenElement === frame) {
+      still = setTimeout(function () { frame.classList.add('still'); }, 2000);
+    }
+  }
+  video.addEventListener('dblclick', fullScreen);
+  frame.addEventListener('mousemove', stillLater);
+  document.addEventListener('fullscreenchange', stillLater);
+  // Shift held: the ±10 s buttons say and do 3 s (SHORT_STEP), as
+  // Shift+arrows (the user, 29.12.2026); no buttons of their own.
+  var SHORT_STEP = 3;
+  var steps = all('[data-do=back],[data-do=forward]', panel).map(function (button) {
+    var back = button.dataset.do === 'back';
+    return {button: button, long: [button.textContent, button.title,
+                                   button.getAttribute('aria-label')],
+            short: [(back ? '\u2212' : '+') + SHORT_STEP + ' s',
+                    SHORT_STEP + ' s ' + (back ? 'back (Shift+\u2190)' : 'forward (Shift+\u2192)'),
+                    SHORT_STEP + ' seconds ' + (back ? 'back' : 'forward')]};
+  });
+  var shiftOn = false;
+  function shiftHeld(on) {
+    if (on === shiftOn) return;
+    shiftOn = on;
+    steps.forEach(function (step) {
+      var words = on ? step.short : step.long;
+      step.button.textContent = words[0];
+      step.button.title = words[1];
+      step.button.setAttribute('aria-label', words[2]);
+    });
+  }
+  ['keydown', 'keyup', 'mousemove'].forEach(function (type) {   // (Shift pressed elsewhere)
+    document.addEventListener(type, function (e) { shiftHeld(e.shiftKey); });
+  });
+  window.addEventListener('blur', function () { shiftHeld(false); });
+  // a step: the seconds of a ±10 s button or key, 10 unless SHORT_STEP
+  // (also from the browser's media controls)
+  function seconds(step) { return typeof step === 'number' ? step : 10; }
+  var core = {
+    video: video, seek: seek, frame: frame,
+    all: all, jump: jump, play: play, showTime: showTime,
+    actions: {
+      start: function () { video.pause(); jump(0); },  // always stopped at the start
+      end: function () { jump(video.duration); },
+      back: function (step) { jump(video.currentTime - seconds(step)); },
+      forward: function (step) { jump(video.currentTime + seconds(step)); },
+      toggle: function () { if (video.paused) play(); else video.pause(); },
+      fullScreen: fullScreen
+    },
+    // Space play/pause, arrows 10 s, Shift+arrows 3 s, Ctrl+arrows the start
+    // and the end, F full screen: [action, its step]
+    keys: {' ': ['toggle'], 'ArrowLeft': ['back'], 'ArrowRight': ['forward'],
+           'Shift+ArrowLeft': ['back', SHORT_STEP], 'Shift+ArrowRight': ['forward', SHORT_STEP],
+           'Ctrl+ArrowLeft': ['start'], 'Ctrl+ArrowRight': ['end'], 'F': ['fullScreen']},
+    // whether an action may run now; `from`: 'key' or 'media' (a button that
+    // may not be used is disabled by its player)
+    enabled: function (action, from) { return true; },
+    // one of the browser's own controls (its picture-in-picture window, the
+    // media keys) does an action
+    media: function (name, action) {
+      if (!('mediaSession' in navigator)) return;
+      try {
+        navigator.mediaSession.setActionHandler(name, function () {
+          if (core.enabled(action, 'media')) core.actions[action]();
+        });
+      } catch (e) { /* not supported */ }
+    }
+  };
+  all('[data-do]', panel).forEach(function (button) {
+    button.addEventListener('click', function (e) {
+      var step = e.shiftKey && /^(back|forward)$/.test(button.dataset.do) ? SHORT_STEP : undefined;
+      core.actions[button.dataset.do](step);
+      button.blur();  // so that the space key stays the video's
+    });
+  });
+  var speeds = all('[data-speed]', panel);
+  speeds.forEach(function (button) {
+    button.addEventListener('click', function () {
+      // (the default too: a file loaded later keeps the speed)
+      video.defaultPlaybackRate = video.playbackRate = Number(button.dataset.speed);
+      speeds.forEach(function (other) { other.setAttribute('aria-pressed', String(other === button)); });
+      button.blur();
+    });
+  });
+  seek.addEventListener('input', function () { jump(Number(seek.value)); });
+  video.addEventListener('loadedmetadata', function () {
+    seek.max = video.duration;
+    panel.querySelector('.total').textContent = clock(video.duration);
+  });
+  video.addEventListener('timeupdate', showTime);
+  video.addEventListener('play', function () {
+    toggle.textContent = '❚❚'; toggle.setAttribute('aria-label', 'Pause');
+  });
+  video.addEventListener('pause', function () {
+    toggle.textContent = '▶'; toggle.setAttribute('aria-label', 'Play');
+  });
+  video.addEventListener('enterpictureinpicture', function () { body.classList.add('pip'); });
+  video.addEventListener('leavepictureinpicture', function () { body.classList.remove('pip'); });
+  core.media('seekbackward', 'back');
+  core.media('seekforward', 'forward');
+  document.addEventListener('keydown', function (e) {
+    if (e.altKey || e.metaKey
+        || /^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test(e.target.tagName)) return;
+    var key = (e.ctrlKey ? 'Ctrl+' : '') + (e.shiftKey ? 'Shift+' : '')
+      + (e.key.length === 1 ? e.key.toUpperCase() : e.key);
+    var action = core.keys[key];
+    if (action && core.enabled(action[0], 'key')) {
+      e.preventDefault();
+      core.actions[action[0]](action[1]);
+    }
+  });
+  return core;
+}
+"""
+
+
+def player_script(own: str) -> str:
+    """A player's whole script: the core and the player's own part, inside one
+    function, so that the page gets no names of ours."""
+    return f"\n(function () {{{PLAYER_CORE_JS}{own}}})();\n"
+
+
 # --------------------------------------------------------------------------
 # The player of a video's page
 # --------------------------------------------------------------------------
@@ -225,12 +384,13 @@ PLAYER_CSS = """/* Local video player (shown by the script only when a video fil
 # play the local copy, shows the current chapter and sentences under the video
 # and marks them on the page (Follow). Without the script, or without a video
 # file, the page is exactly as before.
-PAGE_PLAYER_JS = r"""
+PAGE_PLAYER_JS = player_script(r"""
 (function () {
   var body = document.body, panel = document.querySelector('.player');
   if (!panel) return;
-  var video = panel.querySelector('video'), tile = document.querySelector('.fact.play');
-  var seek = panel.querySelector('.seek input'), toggle = panel.querySelector('[data-do=toggle]');
+  var core = playerCore(panel), video = core.video, all = core.all, jump = core.jump;
+  var actions = core.actions, frame = core.frame;
+  var tile = document.querySelector('.fact.play');
   var page = decodeURIComponent(location.pathname.split('/').pop()).replace(/\.html?$/i, '');
   var names = [page].concat(JSON.parse(panel.dataset.names || '[]'));
   var candidates = JSON.parse(panel.dataset.files || '[]').map(encodeURIComponent);
@@ -240,11 +400,6 @@ PAGE_PLAYER_JS = r"""
       if (candidates.indexOf(file) < 0) candidates.push(file);
     });
   });
-  function clock(s) {
-    s = Math.floor(s || 0);
-    var h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), sec = String(s % 60);
-    return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + sec.padStart(2, '0');
-  }
   function probe(i) {  // the first candidate that loads becomes the video
     if (i >= candidates.length) return;
     video.onerror = function () { probe(i + 1); };
@@ -277,13 +432,9 @@ PAGE_PLAYER_JS = r"""
     if (!body.classList.contains('has-video')) all('[data-audio]', panel).forEach(findTrack);
     body.classList.add('has-video');
     if (video.videoWidth) labelTile();
-    seek.max = video.duration;
-    panel.querySelector('.total').textContent = clock(video.duration);
   });
   probe(0);
   function isOpen() { return body.classList.contains('player-open'); }
-  function jump(t) { video.currentTime = Math.max(0, Math.min(video.duration || 0, t)); }
-  function all(selector, root) { return Array.prototype.slice.call((root || document).querySelectorAll(selector)); }
   function indexAt(times, t) {  // the last index whose time is <= t, or -1
     var low = 0, high = times.length - 1, found = -1;
     while (low <= high) {
@@ -322,7 +473,7 @@ PAGE_PLAYER_JS = r"""
     if (target.tagName === 'SPAN' && !window.getSelection().isCollapsed) return;  // selecting text
     e.preventDefault();
     jump(Number(target.dataset.t || target.dataset.c));
-    video.play();
+    core.play();
   });
 
   // Transcripts and chapters: each transcript version is a list of cues.
@@ -613,99 +764,51 @@ PAGE_PLAYER_JS = r"""
     if (!open) setFollow(-1);
     update(true);
   }
-  // Full screen (the user, 29.12.2026): F or a double click on the picture;
-  // the frame around the video goes full screen, so only the picture shows,
-  // without the browser's own controls (some show them for a video itself);
-  // Esc (the browser's) or F again leaves it; the keys keep working; the
-  // cursor hides after 2 s without moving.
-  var frame = panel.querySelector('.screen'), still = 0;
-  function fullScreen() {
-    if (document.fullscreenElement) document.exitFullscreen();
-    else if (frame.requestFullscreen) frame.requestFullscreen().catch(function () {});
-  }
-  function stillLater() {
-    frame.classList.remove('still');
-    clearTimeout(still);
-    if (document.fullscreenElement === frame) {
-      still = setTimeout(function () { frame.classList.add('still'); }, 2000);
-    }
-  }
-  video.addEventListener('dblclick', fullScreen);
-  frame.addEventListener('mousemove', stillLater);
-  // the sentence under the video (Subtitles) is shown on the picture there
+  // In full screen (the core's: the frame around the video) the sentence
+  // under the video (Subtitles) is shown on the picture.
   var boxParent = box.parentNode, boxPlace = box.nextSibling;
   document.addEventListener('fullscreenchange', function () {
     if (document.fullscreenElement === frame) frame.appendChild(box);
     else if (box.parentNode === frame) boxParent.insertBefore(box, boxPlace);
-    stillLater();
   });
-  // Shift held: the ±10 s buttons say and do 3 s (SHORT_STEP), as
-  // Shift+arrows (the user, 29.12.2026); no buttons of their own.
-  var SHORT_STEP = 3;
-  var steps = all('[data-do=back],[data-do=forward]', panel).map(function (button) {
-    var back = button.dataset.do === 'back';
-    return {button: button, long: [button.textContent, button.title,
-                                   button.getAttribute('aria-label')],
-            short: [(back ? '\u2212' : '+') + SHORT_STEP + ' s',
-                    SHORT_STEP + ' s ' + (back ? 'back (Shift+\u2190)' : 'forward (Shift+\u2192)'),
-                    SHORT_STEP + ' seconds ' + (back ? 'back' : 'forward')]};
-  });
-  var shiftOn = false;
-  function shiftHeld(on) {
-    if (on === shiftOn) return;
-    shiftOn = on;
-    steps.forEach(function (step) {
-      var words = on ? step.short : step.long;
-      step.button.textContent = words[0];
-      step.button.title = words[1];
-      step.button.setAttribute('aria-label', words[2]);
-    });
-  }
-  ['keydown', 'keyup', 'mousemove'].forEach(function (type) {   // (Shift pressed elsewhere)
-    document.addEventListener(type, function (e) { shiftHeld(e.shiftKey); });
-  });
-  window.addEventListener('blur', function () { shiftHeld(false); });
-  // a step: the seconds of a ±10 s button or key, 10 unless SHORT_STEP
-  // (the browser's media controls give an object: 10)
-  function seconds(step) { return typeof step === 'number' ? step : 10; }
-  var actions = {
-    start: function () { video.pause(); jump(0); },  // always stopped at the start
-    end: function () { jump(video.duration); },
-    back: function (step) { jump(video.currentTime - seconds(step)); },
-    // The sentence again (repeatTarget()); without a transcript 5 s back.
-    repeat: function () {
-      var t = video.currentTime;
-      jump(source ? repeatTarget(source.times, t, video.playbackRate) : t - 5);
-    },
-    // The next sentence (nextTarget()); without a transcript 5 s forward.
-    next: function () {
-      var t = video.currentTime;
-      jump(source ? nextTarget(source.times, t) : t + 5);
-    },
-    forward: function (step) { jump(video.currentTime + seconds(step)); },
-    toggle: function () { if (video.paused) video.play(); else video.pause(); },
-    // Follow marks the current sentence in a transcript and keeps it in view,
-    // starting with the one used last; pressed again it moves on to the next
-    // transcript, and after the last one it is off.
-    follow: function () {
-      if (follow < 0 && source !== originalSource && !dubFollowed) {
-        // turned on while a dub with its own sentences plays: its transcript,
-        // as at a switch; the original playing again brings back the one it
-        // would have started with (the user, 29.11.2026)
-        if (followBefore < 0) {
-          followBefore = lists[lastFollow] && !lists[lastFollow].section.hasAttribute('data-dub')
-            ? lastFollow : Math.max(0, lists.indexOf(originalSource));
-        }
-        setFollow(lists.indexOf(source));
-        dubFollowed = true;
-      }
-      else if (follow < 0) setFollow(lastFollow);
-      else if (follow + 1 < lists.length) setFollow(follow + 1);
-      else { setFollow(-1); lastFollow = 0; }
-    },
-    chapters: function () { setChapters(!showChapters); },
-    subtitles: function () { setSubtitles((subtitles + 1) % 4); }
+  // The page's own actions, added to the core's. The keys (Shift+S the
+  // sentence again, Shift+left until 29.12.2026; Shift+D the next one), as
+  // every key, only while the player is open; the browser's media controls
+  // also when it is closed.
+  core.keys['Shift+S'] = ['repeat'];
+  core.keys['Shift+D'] = ['next'];
+  core.enabled = function (action, from) { return from === 'media' || isOpen(); };
+  // The sentence again (repeatTarget()); without a transcript 5 s back.
+  actions.repeat = function () {
+    var t = video.currentTime;
+    jump(source ? repeatTarget(source.times, t, video.playbackRate) : t - 5);
   };
+  // The next sentence (nextTarget()); without a transcript 5 s forward.
+  actions.next = function () {
+    var t = video.currentTime;
+    jump(source ? nextTarget(source.times, t) : t + 5);
+  };
+  // Follow marks the current sentence in a transcript and keeps it in view,
+  // starting with the one used last; pressed again it moves on to the next
+  // transcript, and after the last one it is off.
+  actions.follow = function () {
+    if (follow < 0 && source !== originalSource && !dubFollowed) {
+      // turned on while a dub with its own sentences plays: its transcript,
+      // as at a switch; the original playing again brings back the one it
+      // would have started with (the user, 29.11.2026)
+      if (followBefore < 0) {
+        followBefore = lists[lastFollow] && !lists[lastFollow].section.hasAttribute('data-dub')
+          ? lastFollow : Math.max(0, lists.indexOf(originalSource));
+      }
+      setFollow(lists.indexOf(source));
+      dubFollowed = true;
+    }
+    else if (follow < 0) setFollow(lastFollow);
+    else if (follow + 1 < lists.length) setFollow(follow + 1);
+    else { setFollow(-1); lastFollow = 0; }
+  };
+  actions.chapters = function () { setChapters(!showChapters); };
+  actions.subtitles = function () { setSubtitles((subtitles + 1) % 4); };
   tile.addEventListener('click', function () {
     tile.blur();  // so that the space key then pauses the video, not the tile
     if (isOpen()) {
@@ -714,24 +817,8 @@ PAGE_PLAYER_JS = r"""
       setOpen(false);
     } else {
       setOpen(true);
-      video.play();
+      core.play();
     }
-  });
-  all('[data-do]', panel).forEach(function (button) {
-    button.addEventListener('click', function (e) {
-      var step = e.shiftKey && /^(back|forward)$/.test(button.dataset.do) ? SHORT_STEP : undefined;
-      actions[button.dataset.do](step);
-      button.blur();
-    });
-  });
-  all('[data-speed]', panel).forEach(function (button) {
-    button.addEventListener('click', function () {
-      video.playbackRate = Number(button.dataset.speed);
-      all('[data-speed]', panel).forEach(function (other) {
-        other.setAttribute('aria-pressed', String(other === button));
-      });
-      button.blur();
-    });
   });
   // Another audio track (an m4a next to the page, downloaded with --video):
   // the video plays muted and the track follows it. Every 250 ms the gap is
@@ -837,47 +924,10 @@ PAGE_PLAYER_JS = r"""
     var rate = Math.max(0.25, video.playbackRate * (nudging ? (off > 0 ? 0.97 : 1.03) : 1));
     if (dub.playbackRate !== rate) dub.playbackRate = rate;
   }, 250);
-  seek.addEventListener('input', function () { jump(Number(seek.value)); });
-  video.addEventListener('timeupdate', function () {
-    seek.value = video.currentTime;
-    panel.querySelector('.now').textContent = clock(video.currentTime);
-    update(false);
-  });
+  video.addEventListener('timeupdate', function () { update(false); });
   video.addEventListener('seeked', function () { update(false); });
-  video.addEventListener('play', function () {
-    toggle.textContent = '❚❚'; toggle.setAttribute('aria-label', 'Pause');
-  });
-  video.addEventListener('pause', function () {
-    toggle.textContent = '▶'; toggle.setAttribute('aria-label', 'Play');
-  });
-  video.addEventListener('enterpictureinpicture', function () { body.classList.add('pip'); });
-  video.addEventListener('leavepictureinpicture', function () { body.classList.remove('pip'); });
-  if ('mediaSession' in navigator) {  // ±10 s in the browser's own picture-in-picture window
-    try {
-      navigator.mediaSession.setActionHandler('seekbackward', actions.back);
-      navigator.mediaSession.setActionHandler('seekforward', actions.forward);
-    } catch (e) { /* not supported */ }
-  }
-  document.addEventListener('keydown', function (e) {
-    if (!isOpen() || e.altKey || e.metaKey
-        || /^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test(e.target.tagName)) return;
-    // Space play/pause, arrows 10 s, Shift+arrows 3 s, Shift+S the sentence
-    // again (Shift+left until 29.12.2026), Shift+D the next one, F full
-    // screen, Ctrl+arrows the start and the end.
-    var key = (e.ctrlKey ? 'Ctrl+' : '') + (e.shiftKey ? 'Shift+' : '')
-      + (e.key.length === 1 ? e.key.toUpperCase() : e.key);
-    var action = {' ': ['toggle'], 'ArrowLeft': ['back'], 'ArrowRight': ['forward'],
-                  'Shift+ArrowLeft': ['back', SHORT_STEP], 'Shift+ArrowRight': ['forward', SHORT_STEP],
-                  'Shift+S': ['repeat'], 'Shift+D': ['next'], 'F': ['fullScreen'],
-                  'Ctrl+ArrowLeft': ['start'],
-                  'Ctrl+ArrowRight': ['end']}[key];
-    if (action) {
-      e.preventDefault();
-      if (action[0] === 'fullScreen') fullScreen(); else actions[action[0]](action[1]);
-    }
-  });
 })();
-"""
+""")
 
 
 # --------------------------------------------------------------------------
@@ -948,14 +998,12 @@ INDEX_PLAYER_CSS = """/* The player on the left (the page player's look, shown b
 # The only script of the index: the player. The thumbnails (or round
 # buttons) of rows with a video file play it; the panel plays one file at a
 # time. Without the script the index is a plain list.
-INDEX_PLAYER_JS = r"""
+INDEX_PLAYER_JS = player_script(r"""
 (function () {
   var body = document.body, panel = document.querySelector('.ix-player');
   if (!panel) return;
-  function all(selector, root) {
-    return Array.prototype.slice.call((root || document).querySelectorAll(selector));
-  }
-  var video = panel.querySelector('video'), seek = panel.querySelector('.seek input');
+  var core = playerCore(panel), video = core.video, seek = core.seek, all = core.all;
+  var jump = core.jump, actions = core.actions;
   var failedBox = panel.querySelector('.ix-failed'), playing = panel.querySelector('.ix-playing');
   var buttons = {};
   all('[data-do]', panel).forEach(function (b) { buttons[b.dataset.do] = b; });
@@ -972,11 +1020,6 @@ INDEX_PLAYER_JS = r"""
   // A time clicked in a note of a file not yet loaded: where to go once the
   // file says its duration (before that the browser ignores a new position).
   var startAt = null;
-  function clock(s) {
-    s = Math.floor(s || 0);
-    var h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), sec = String(s % 60);
-    return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + sec.padStart(2, '0');
-  }
   function rowOf(i) { return items[i].closest('.row'); }
   function titleOf(i) {
     var name = rowOf(i).querySelector('.name');
@@ -998,10 +1041,6 @@ INDEX_PLAYER_JS = r"""
     buttons.autoplay.disabled = !started;
     speeds.forEach(function (b) { b.disabled = !started; });
   }
-  function showTime() {
-    seek.value = video.currentTime || 0;
-    panel.querySelector('.now').textContent = clock(video.currentTime);
-  }
   function load(i, play) {
     if (current >= 0) rowOf(current).classList.remove('now');
     playOn = play;
@@ -1011,12 +1050,12 @@ INDEX_PLAYER_JS = r"""
     playing.textContent = titleOf(i);
     failedBox.hidden = true;
     seek.max = 0;
-    panel.querySelector('.total').textContent = clock(0);
+    panel.querySelector('.total').textContent = '0:00';
     video.preload = 'metadata';          // waiting: the duration and the first frame
     video.src = items[i].dataset.file;   // keeps the speed (defaultPlaybackRate)
-    showTime();
+    core.showTime();
     setState();
-    if (play) video.play().catch(function () {});
+    if (play) core.play();
   }
   function fail(i) {
     failed.push(i);
@@ -1065,83 +1104,21 @@ INDEX_PLAYER_JS = r"""
     load(i, true);
     if (follow) reveal(rowOf(i));
   });
-  function jump(t) { video.currentTime = Math.max(0, Math.min(video.duration || 0, t)); }
-  // Full screen (the user, 29.12.2026): F or a double click on the picture;
-  // the frame around the video goes full screen, so only the picture shows,
-  // without the browser's own controls (some show them for a video itself);
-  // Esc (the browser's) or F again leaves it; the keys keep working; the
-  // cursor hides after 2 s without moving.
-  var frame = panel.querySelector('.screen'), still = 0;
-  function fullScreen() {
-    if (document.fullscreenElement) document.exitFullscreen();
-    else if (frame.requestFullscreen) frame.requestFullscreen().catch(function () {});
-  }
-  function stillLater() {
-    frame.classList.remove('still');
-    clearTimeout(still);
-    if (document.fullscreenElement === frame) {
-      still = setTimeout(function () { frame.classList.add('still'); }, 2000);
-    }
-  }
-  video.addEventListener('dblclick', fullScreen);
-  frame.addEventListener('mousemove', stillLater);
-  document.addEventListener('fullscreenchange', stillLater);
-  // Shift held: the ±10 s buttons say and do 3 s (SHORT_STEP), as
-  // Shift+arrows (the user, 29.12.2026); no buttons of their own.
-  var SHORT_STEP = 3;
-  var steps = all('[data-do=back],[data-do=forward]', panel).map(function (button) {
-    var back = button.dataset.do === 'back';
-    return {button: button, long: [button.textContent, button.title,
-                                   button.getAttribute('aria-label')],
-            short: [(back ? '\u2212' : '+') + SHORT_STEP + ' s',
-                    SHORT_STEP + ' s ' + (back ? 'back (Shift+\u2190)' : 'forward (Shift+\u2192)'),
-                    SHORT_STEP + ' seconds ' + (back ? 'back' : 'forward')]};
-  });
-  var shiftOn = false;
-  function shiftHeld(on) {
-    if (on === shiftOn) return;
-    shiftOn = on;
-    steps.forEach(function (step) {
-      var words = on ? step.short : step.long;
-      step.button.textContent = words[0];
-      step.button.title = words[1];
-      step.button.setAttribute('aria-label', words[2]);
-    });
-  }
-  ['keydown', 'keyup', 'mousemove'].forEach(function (type) {   // (Shift pressed elsewhere)
-    document.addEventListener(type, function (e) { shiftHeld(e.shiftKey); });
-  });
-  window.addEventListener('blur', function () { shiftHeld(false); });
-  // a step: the seconds of a ±10 s button or key, 10 unless SHORT_STEP
-  // (the browser's media controls give an object: 10)
-  function seconds(step) { return typeof step === 'number' ? step : 10; }
-  var actions = {
-    previous: function () { go(-1); },
-    start: function () { video.pause(); jump(0); },  // always stopped at the start
-    back: function (step) { jump(video.currentTime - seconds(step)); },
-    toggle: function () { if (video.paused) video.play(); else video.pause(); },
-    forward: function (step) { jump(video.currentTime + seconds(step)); },
-    end: function () { jump(video.duration); },
-    next: function () { go(1); },
-    autoplay: function () {
-      var on = buttons.autoplay.getAttribute('aria-pressed') !== 'true';
-      buttons.autoplay.setAttribute('aria-pressed', String(on));
-    }
+  // The index's own actions, added to the core's, with their keys (Shift+P
+  // and Shift+N the previous and next file). An action whose button is greyed
+  // does nothing, also from a key or the browser's media controls (full
+  // screen has no button: it waits for the first play as Play does).
+  actions.previous = function () { go(-1); };
+  actions.next = function () { go(1); };
+  actions.autoplay = function () {
+    var on = buttons.autoplay.getAttribute('aria-pressed') !== 'true';
+    buttons.autoplay.setAttribute('aria-pressed', String(on));
   };
-  all('[data-do]', panel).forEach(function (button) {
-    button.addEventListener('click', function (e) {
-      var step = e.shiftKey && /^(back|forward)$/.test(button.dataset.do) ? SHORT_STEP : undefined;
-      actions[button.dataset.do](step);
-      button.blur();
-    });
-  });
-  speeds.forEach(function (button) {
-    button.addEventListener('click', function () {
-      video.defaultPlaybackRate = video.playbackRate = Number(button.dataset.speed);
-      speeds.forEach(function (other) { other.setAttribute('aria-pressed', String(other === button)); });
-      button.blur();
-    });
-  });
+  core.keys['Shift+P'] = ['previous'];
+  core.keys['Shift+N'] = ['next'];
+  core.enabled = function (action) { return !(buttons[action] || buttons.toggle).disabled; };
+  core.media('previoustrack', 'previous');
+  core.media('nexttrack', 'next');
   // A thumbnail plays its file; the file in the player, or one that failed,
   // does nothing (the panel controls it).
   items.forEach(function (item, i) {
@@ -1171,54 +1148,13 @@ INDEX_PLAYER_JS = r"""
     var t = Number(link.dataset.t);
     if (i !== current) load(i, true);
     if (video.readyState >= 1) jump(t); else startAt = t;
-    video.play().catch(function () {});
+    core.play();
   });
   video.addEventListener('loadedmetadata', function () {
     if (startAt !== null) jump(startAt);
     startAt = null;
   });
-  seek.addEventListener('input', function () { jump(Number(seek.value)); });
-  video.addEventListener('loadedmetadata', function () {
-    seek.max = video.duration;
-    panel.querySelector('.total').textContent = clock(video.duration);
-  });
-  video.addEventListener('timeupdate', showTime);
-  video.addEventListener('play', function () {
-    buttons.toggle.textContent = '❚❚'; buttons.toggle.setAttribute('aria-label', 'Pause');
-  });
-  video.addEventListener('pause', function () {
-    buttons.toggle.textContent = '▶'; buttons.toggle.setAttribute('aria-label', 'Play');
-  });
-  video.addEventListener('enterpictureinpicture', function () { body.classList.add('pip'); });
-  video.addEventListener('leavepictureinpicture', function () { body.classList.remove('pip'); });
-  if ('mediaSession' in navigator) {  // the browser's own controls (picture-in-picture, media keys)
-    [['seekbackward', 'back'], ['seekforward', 'forward'],
-     ['previoustrack', 'previous'], ['nexttrack', 'next']].forEach(function (pair) {
-      try {
-        navigator.mediaSession.setActionHandler(pair[0], function () {
-          if (!buttons[pair[1]].disabled) actions[pair[1]]();
-        });
-      } catch (e) { /* not supported */ }
-    });
-  }
-  // Keys as on a video's page (space, arrows, Ctrl+arrows), Shift+P and
-  // Shift+N the previous and next file; a greyed button's key does nothing.
-  document.addEventListener('keydown', function (e) {
-    if (e.altKey || e.metaKey
-        || /^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test(e.target.tagName)) return;
-    var key = (e.ctrlKey ? 'Ctrl+' : '') + (e.shiftKey ? 'Shift+' : '')
-      + (e.key.length === 1 ? e.key.toUpperCase() : e.key);
-    var action = {' ': ['toggle'], 'ArrowLeft': ['back'], 'ArrowRight': ['forward'],
-                  'Shift+ArrowLeft': ['back', SHORT_STEP], 'Shift+ArrowRight': ['forward', SHORT_STEP],
-                  'Ctrl+ArrowLeft': ['start'], 'Ctrl+ArrowRight': ['end'],
-                  'Shift+P': ['previous'], 'Shift+N': ['next'], 'F': ['fullScreen']}[key];
-    // (full screen has no button: it waits for the first play as Play does)
-    if (action && !(buttons[action[0]] || buttons.toggle).disabled) {
-      e.preventDefault();
-      if (action[0] === 'fullScreen') fullScreen(); else actions[action[0]](action[1]);
-    }
-  });
   body.classList.add('player-open');
   setState();
 })();
-"""
+""")

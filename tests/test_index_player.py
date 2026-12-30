@@ -307,9 +307,15 @@ def test_the_speed_stays_from_file_to_file(open_index):
 def test_a_file_that_cannot_be_played(open_index):
     page = open_index("a.webm\n= Broken one\nbroken.webm\nb.webm\n",
                       files=["a.webm", "b.webm"], broken=["broken.webm"])
+    thumb(page, 1).click()                      # first a file with a length
+    page.wait_for_function("document.querySelector('.ix-player .total').textContent === '0:01'")
     thumb(page, 2).click()
     page.wait_for_selector(".ix-failed:not([hidden])")
     assert page.locator(".ix-failed").inner_text() == "This file could not be played.\nBroken one"
+    assert page.evaluate("""() => { const p = document.querySelector('.ix-player'),
+        s = p.querySelector('.seek input');                 // nothing left of the file before
+        return [s.max, s.value, p.querySelector('.now').textContent,
+                p.querySelector('.total').textContent]; }""") == ["0", "0", "0:00", "0:00"]
     assert playing_title(page) == "Broken one"
     assert "failed" in page.locator(".index .row").nth(1).get_attribute("class")
     state = disabled(page)

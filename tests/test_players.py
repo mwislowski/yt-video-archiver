@@ -334,6 +334,12 @@ def test_the_tile_opens_and_closes_the_player(chromium, tmp_path, info):
     tile.click()                                      # and it plays on from there
     page.wait_for_function(PLAYING)
     assert page.evaluate("document.querySelector('video').currentTime") >= at
+    tile.click()
+    page.wait_for_function(PAUSED)
+    spy(page)             # closed: no key, but the browser's own media controls still step
+    page.keyboard.press("ArrowRight")
+    page.evaluate("window.handlers.seekforward({action: 'seekforward'})")
+    assert jumps(page) == [60]
     page.close()
 
 
