@@ -276,7 +276,7 @@ def test_a_pattern_merges_every_file(capsys, tmp_path, saved):
     (tmp_path / "Title [TESTVIDEO01].FR.own.srt").rename(tmp_path / "Title [TESTVIDEO01].FR.OWN.SRT")
     code, out = run(capsys, "--json", "merge", str(tmp_path / "*.own.srt"),
                     str(tmp_path / "*.OWN.SRT"), "-o", str(tmp_path))
-    assert code == 0 and "Done: 2 saved, 0 skipped (page exists), 0 failed." in out
+    assert code == 0 and "Done: 2 merged, 0 failed." in out   # files, not pages
     transcript = data(saved)[yt2html.TRANSCRIPT_KEY]
     assert set(transcript["translations"]) == {"pl"} and set(transcript["own"]) == {"de", "fr"}
     assert transcript["own"]["fr"]["name"] == "French"
@@ -463,3 +463,62 @@ def test_corrections_with_transcript_ovr_and_page_ovr(capsys, tmp_path, saved, y
     # --page ovr --json add names what is lost
     run(capsys, "--json", "merge", str(fixed_srt(tmp_path)), "-o", str(tmp_path))
     assert "(lost: own corrections of the transcript)" in yt2html.replaced_data_note(saved, data(saved))
+
+
+def test_a_file_merged_before_changes_nothing(capsys, tmp_path, saved):
+    """The same lines from a file of the same name: the data stay as they
+    are, their date and their history too (the user, 30.12.2026: a pattern
+    gives all the files of a video each time)."""
+    own_srt(tmp_path, "de")
+    fixed_srt(tmp_path)
+    pattern = str(tmp_path / "*.srt")
+    assert run(capsys, "--json", "merge", pattern, "-o", str(tmp_path))[0] == 0
+    earlier = data(saved)   # merged on other days
+    earlier[yt2html.TRANSCRIPT_KEY]["own"]["de"]["own"]["date"] = "2026-11-29"
+    earlier[yt2html.TRANSCRIPT_KEY]["fixed"]["date"] = "2026-11-30"
+    saved.write_text(json.dumps(earlier), encoding="utf-8")
+    own_srt(tmp_path, "fr")
+    code, out = run(capsys, "--json", "merge", pattern, "-o", str(tmp_path))
+    assert code == 0 and "Done: 1 merged, 2 unchanged, 0 failed." in out
+    assert ("  The same as the own translation into 'de' added on 29.11.2026; the saved data "
+            "stay as they are.") in out
+    assert "  The same as the corrections added on 30.11.2026; the saved data stay as they are." in out
+    assert "Replaces" not in out
+    transcript = data(saved)[yt2html.TRANSCRIPT_KEY]
+    assert transcript["own"]["de"]["own"]["date"] == "2026-11-29"
+    assert transcript["fixed"]["date"] == "2026-11-30"
+    assert [u["added"] for u in data(saved)[yt2html.UPDATES_KEY]][len(earlier[yt2html.UPDATES_KEY]):] \
+        == [["own translation fr"]]
+    # nothing new at all: the data file is not written, and the page is still made
+    before = saved.read_bytes()
+    code, out = run(capsys, "--json", "merge", pattern, "-o", str(tmp_path),
+                    "--transcript", "plain,dual:de")
+    assert code == 0 and "Done: 0 merged, 3 unchanged, 0 failed." in out
+    assert saved.read_bytes() == before and out.count("Saved page:") == 1
+    assert "German, own translation" in page(tmp_path)
+    # one file: no summary, and without --transcript the way to show it, as before
+    code, out = run(capsys, "--json", "merge", str(tmp_path / "Title [TESTVIDEO01].de.own.srt"),
+                    "-o", str(tmp_path))
+    assert code == 0 and "Done:" not in out and "The same as the own translation into 'de'" in out
+    assert "The page is unchanged; to show the translation: " in out
+
+
+def test_changed_lines_or_another_file_name_are_merged_again(capsys, tmp_path, saved):
+    first = own_srt(tmp_path, "de")
+    assert run(capsys, "--json", "merge", str(first), "-o", str(tmp_path))[0] == 0
+    own_srt(tmp_path, "de", texts=("Hallo", "Zeilen", "[Lied]"))
+    code, out = run(capsys, "--json", "merge", str(first), "-o", str(tmp_path))
+    assert code == 0 and "Replaces the own translation into 'de' added on" in out
+    assert "The same as" not in out
+    assert data(saved)[yt2html.TRANSCRIPT_KEY]["own"]["de"]["cues"][2]["text"] == "[Lied]"
+    # the same lines under another name: the data name the file they came from
+    renamed = first.rename(tmp_path / "Mine [TESTVIDEO01].de.own.srt")
+    code, out = run(capsys, "--json", "merge", str(renamed), "-o", str(tmp_path))
+    assert code == 0 and "Replaces the own translation" in out
+    assert data(saved)[yt2html.TRANSCRIPT_KEY]["own"]["de"]["own"]["file"] == renamed.name
+    # corrections: changed lines are merged again too
+    fixed = fixed_srt(tmp_path)
+    assert run(capsys, "--json", "merge", str(fixed), "-o", str(tmp_path))[0] == 0
+    fixed_srt(tmp_path, texts=("Hello and welcome!", "Lines.", "[music]"))
+    code, out = run(capsys, "--json", "merge", str(fixed), "-o", str(tmp_path))
+    assert code == 0 and "Replaces the corrections added on" in out and "The same as" not in out

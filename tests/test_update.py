@@ -71,8 +71,11 @@ def test_a_refused_translation_is_added(capsys, saved, youtube):
     code, out = run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "add",
                     "--transcript", "dual:pl,dual:fr")
     assert code == 0 and youtube["extracted"] == 1
-    assert ("Nothing missing in the saved data; the page stays as it is: " in out
-            and "(--json use makes it again from the data)" in out)
+    # the way to make it again has this command's options: --json use alone would
+    # leave the transcript out (the user, 30.12.2026)
+    assert "Nothing missing in the saved data; the page stays as it is: " in out
+    assert (f'(to make it again with these options: yt2html TESTVIDEO01 -o "{saved.parent}" '
+            f"--json use --transcript dual:pl,dual:fr)") in out
 
 
 def test_refused_again(capsys, saved, youtube):
@@ -1151,3 +1154,43 @@ def test_fresh_player_data_name_the_bot_check(saved, youtube, monkeypatch, capsy
     assert youtube["extracted"] == 1
     assert ("  Note: YouTube asked to confirm you're not a bot, so some of the video's data may "
             "be missing; try later or with --cookies BROWSER") in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("mode", ["add", "refresh:kept"])
+def test_an_html_file_that_is_not_a_page_is_not_read_as_data(capsys, saved, youtube, mode):
+    """--json add and refresh took any file without an id for saved data (an
+    index: a JSON error); the user, 30.12.2026."""
+    folder = saved.parent
+    (folder / "list.txt").write_text("TESTVIDEO01\n", encoding="utf-8")
+    assert yt2html.main(["--index-only", str(folder / "list.txt"), "-o", str(folder)]) == 0
+    (folder / "notes.html").write_text("<html><title>Mine</title></html>", encoding="utf-8")
+    capsys.readouterr()
+    # named as they are: each fails with its reason
+    code, out = run(capsys, "list.html", "notes.html", "-o", str(folder), "--json", mode)
+    assert code == 1 and youtube["extracted"] == 0
+    assert "list.html: an index, not a video's page" in out
+    assert "notes.html: not a video's page: no [VIDEO_ID] in its name" in out
+    assert "Expecting value" not in out
+    # by a pattern: passed over
+    with pytest.raises(SystemExit):
+        yt2html.main(["*.html", "-o", str(folder), "--json", mode])
+    captured = capsys.readouterr()
+    assert f"Skipped (an index, not a video's page): {folder / 'list.html'}" in captured.out
+    assert "nothing to do: none of the files given is a video's page" in captured.err
+    assert youtube["extracted"] == 0
+
+
+def test_the_page_stays_with_the_way_to_make_it_again(capsys, saved, youtube):
+    """Nothing missing for the command: the page stays, and the command that
+    makes it with this one's options is given whole (the user, 30.12.2026)."""
+    assert run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "use")[0] == 0
+    code, out = run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "add",
+                    "--page", "cards:no,theme:dark", "--transcript", "plain,dual:fr,toc")
+    assert code == 0 and youtube["extracted"] == 0
+    assert "Nothing missing in the saved data; the page stays as it is: " in out
+    assert ("[TESTVIDEO01].html (to make it again with these options: "
+            f'yt2html TESTVIDEO01 -o "{saved.parent}" --json use --page cards:no,theme:dark '
+            "--transcript plain,dual:fr,toc)") in out
+    # without options: the command alone
+    code, out = run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "add")
+    assert f'(to make it again with these options: yt2html TESTVIDEO01 -o "{saved.parent}" --json use)' in out

@@ -3,6 +3,7 @@
 --json use is use:given."""
 
 import json
+import re
 
 import pytest
 
@@ -41,13 +42,17 @@ def test_the_page_again_as_it_was(capsys, tmp_path, data):
     code, out = run(capsys, ID, "-o", str(tmp_path), "--json", "use:kept")
     assert code == 0, out
     after = options(tmp_path)
-    # srt is a file next to the page, not part of it: neither written nor kept
+    # srt is a file next to the page, not part of it: not written; but the page
+    # keeps it among its options and in Command, as it was made (the user, 30.12.2026:
+    # a command made from them later, --json show's to try again, asks for the files)
     assert not list(tmp_path.glob("*.srt"))
-    assert after["transcript"] == "plain,dual:pl,toc"
-    assert (after["page"], after["sections"]) == (before["page"], before["sections"])
+    assert after == before
     # what --page says shapes the page itself, not only its options
     html = yt2html.existing_page(tmp_path, ID).read_text(encoding="utf-8")
-    assert "--page comments:1,cards:no,avatars:yes --transcript plain,dual:pl,toc" in html
+    assert "--page comments:1,cards:no,avatars:yes --transcript plain,dual:pl,toc,srt</code>" in html
+    # the Transcript row says srt only for a file that is there: none was written
+    row = re.search(r"<dt>Transcript</dt><dd>(.*?)</dd>", html, re.S).group(1)
+    assert "srt" not in row and "×1" in row
     # and again: the same page
     assert run(capsys, f"Title [{ID}].html", "-o", str(tmp_path), "--json", "use:kept")[0] == 0
     assert options(tmp_path) == after
@@ -100,3 +105,85 @@ def test_use_is_use_given():
     assert yt2html.parse_args([ID, "--json", "show:full"]).page_kept is False
     with pytest.raises(Exception, match="use takes given .the default. or kept after the colon"):
         yt2html.json_parameter("use:all")
+
+
+def test_a_command_made_from_a_kept_page_still_asks_for_srt(capsys, tmp_path, data):
+    """After use:kept the page's options still hold srt, so the files come
+    with the next command that gives them (the user, 30.12.2026)."""
+    assert run(capsys, ID, "-o", str(tmp_path), "--json", "use", "--transcript",
+               "plain,dual:pl,srt")[0] == 0
+    for srt in tmp_path.glob("*.srt"):
+        srt.unlink()
+    assert run(capsys, ID, "-o", str(tmp_path), "--json", "use:kept")[0] == 0
+    kept = options(tmp_path)["transcript"]
+    assert kept == "plain,dual:pl,srt" and not list(tmp_path.glob("*.srt"))
+    assert yt2html.kept_page(options(tmp_path), "dual:fr") == " --transcript plain,dual:pl,srt,dual:fr"
+    # given in a command, they are written; the row names them
+    assert run(capsys, ID, "-o", str(tmp_path), "--json", "use", "--transcript", kept)[0] == 0
+    assert len(list(tmp_path.glob("*.srt"))) == 2
+    html = yt2html.existing_page(tmp_path, ID).read_text(encoding="utf-8")
+    assert "(srt, ×2)" in re.search(r"<dt>Transcript</dt><dd>(.*?)</dd>", html, re.S).group(1)
+    # and use:kept with the files there: the row as it was
+    assert run(capsys, ID, "-o", str(tmp_path), "--json", "use:kept")[0] == 0
+    again = yt2html.existing_page(tmp_path, ID).read_text(encoding="utf-8")
+    assert "(srt, ×2)" in re.search(r"<dt>Transcript</dt><dd>(.*?)</dd>", again, re.S).group(1)
+
+
+def index_in(folder, name="index.html"):
+    """An index made by the program next to the pages."""
+    (folder / "list.txt").write_text(f"{ID}\n", encoding="utf-8")
+    assert yt2html.main(["--index-only", str(folder / "list.txt"), "-o", str(folder)]) == 0
+    made = folder / "list.html"
+    return made.rename(folder / name)
+
+
+@pytest.mark.parametrize("mode", ["use:kept", "use", "show"])
+def test_a_pattern_passes_over_what_is_not_a_video_s_page(capsys, tmp_path, data, mode):
+    """"*.html" in a folder with an index (the user, 30.12.2026): the index is
+    told by its mark, whatever its name; another .html file by its name
+    without a video's id. Said once each, not failures."""
+    assert run(capsys, ID, "-o", str(tmp_path), "--json", "use", "--transcript")[0] == 0
+    index_in(tmp_path, f"Series [{OTHER}].html")   # (a name like a page's: the mark decides)
+    (tmp_path / "notes.html").write_text("<html><title>Mine</title></html>", encoding="utf-8")
+    given = [] if mode != "use" else ["--transcript"]
+    code, out = run(capsys, "*.html", "-o", str(tmp_path), "--json", mode, *given)
+    assert code == 0, out
+    assert f"Skipped (an index, not a video's page): {tmp_path / f'Series [{OTHER}].html'}" in out
+    assert (f"Skipped (not a video's page: no [VIDEO_ID] in its name): "
+            f"{tmp_path / 'notes.html'}") in out
+    assert "FAILED" not in out and "Done:" not in out   # one video: no summary
+    assert ("Replaced page:" in out) == (mode != "show")
+
+
+def test_a_pattern_with_no_page_at_all(capsys, tmp_path, data):
+    index_in(tmp_path)
+    with pytest.raises(SystemExit):
+        yt2html.main(["*.html", "-o", str(tmp_path), "--json", "use:kept"])
+    captured = capsys.readouterr()
+    assert "Skipped (an index, not a video's page)" in captured.out
+    assert "nothing to do: none of the files given is a video's page" in captured.err
+
+
+@pytest.mark.parametrize("mode", ["use:kept", "use", "show"])
+def test_an_index_named_as_it_is_fails_with_the_reason(capsys, tmp_path, data, mode):
+    assert run(capsys, ID, "-o", str(tmp_path), "--json", "use")[0] == 0
+    index_in(tmp_path)
+    (tmp_path / "notes.html").write_text("<html><title>Mine</title></html>", encoding="utf-8")
+    code, out = run(capsys, "index.html", "notes.html", "-o", str(tmp_path), "--json", mode)
+    assert code == 1
+    assert "FAILED: " in out and "index.html: an index, not a video's page" in out
+    assert "notes.html: not a video's page: no [VIDEO_ID] in its name" in out
+    assert "no such file" not in out and "Expecting value" not in out
+
+
+def test_not_a_page(tmp_path):
+    assert yt2html.not_a_page("https://www.youtube.com/watch?v=" + ID) is None
+    assert yt2html.not_a_page(str(tmp_path / "missing.html")) is None   # (reported as before)
+    for name, why in ((f"Title [{ID}].html", None), ("notes.txt", None), ("list.json", None),
+                      ("NOTES.HTML", "not a video's page: no [VIDEO_ID] in its name")):
+        (tmp_path / name).write_text("<html><title>Mine</title></html>", encoding="utf-8")
+        assert yt2html.not_a_page(str(tmp_path / name)) == why, name
+    marked = tmp_path / f"Title [{OTHER}].html"   # the mark counts, not the name
+    marked.write_text(f'<html><meta name="{yt2html.INDEX_TAG}" content="list">'
+                      "<title>Series</title></html>", encoding="utf-8")
+    assert yt2html.not_a_page(str(marked)) == "an index, not a video's page"

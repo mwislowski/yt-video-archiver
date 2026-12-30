@@ -2065,3 +2065,43 @@ def test_the_command_makes_the_page_as_it_is(info, spec, command):
     row = re.search(r'<code class="command">(.*?)</code>', html).group(1)
     found = re.search(r"--transcript(?: (\S+))?", row)
     assert (found and (found.group(1) or "plain")) == (command or None)
+
+
+def test_no_advice_about_subtitles_the_command_names(fake_ydl, capsys):
+    """--json add asks only for what the saved data lack, so subtitles of
+    their own already saved are not among its keys; named in the command,
+    they are not advised either (the user, 30.12.2026)."""
+    info = with_polish()
+    transcript = yt2html.fetch_transcript(fake_ydl(), info, {}, [])
+    url = yt2html.json3_url(yt2html.choose_caption_track(info)[2])
+    capsys.readouterr()
+
+    def refused(**named):
+        yt2html.caption_cache.clear()
+        yt2html.add_sources(fake_ydl(fail_translations=99), info, transcript, url, ["pl"], {},
+                            **named)
+        return capsys.readouterr().out
+
+    assert "To show them, name the kind: plain:pl.author." in refused()
+    assert "subtitles of their own" not in refused(named=["pl.author"])
+    assert "To show them, name the kind: plain:pl.author." in refused(named=["de.author"])
+
+
+def test_json_add_tells_add_sources_what_the_command_names(saved, monkeypatch):
+    data = json.loads(saved.read_text("utf-8"))
+    transcript = data[yt2html.TRANSCRIPT_KEY]
+    transcript["tracks"] = {"fr.author": {"language": "fr", "name": "French", "kind": "author",
+                                          "cues": [{"start": 0.5, "text": "Salut"}]}}
+    data[yt2html.NOT_SAVED_KEY] = {"transcript pl": {"reason": "refused", "again": True}}
+    args = yt2html.parse_args(["TESTVIDEO01", "--json", "add", "--transcript",
+                               "dual:pl,timed:fr.author"])
+    whole, targets = yt2html.missing_for_update(data, args)
+    assert (whole, targets) == (False, ["pl"])   # the subtitles are there: not fetched
+    seen = {}
+    monkeypatch.setattr(yt2html, "add_sources",
+                        lambda *a, **kw: seen.update(keys=a[4], named=a[7] if len(a) > 7
+                                                     else kw.get("named")))
+    fresh = {"id": "TESTVIDEO01",
+             "automatic_captions": {"en-orig": caption_formats("English (Original)")}}
+    yt2html.update_transcript(data, args, whole, targets, fresh=fresh, started=0.0)
+    assert seen == {"keys": ["pl"], "named": ["fr.author"]}

@@ -378,7 +378,7 @@ def check_index_target(list_file: str, output_dir: Path) -> None:
     index.html, a video's page for "Lecture 1 [ID].txt") is a ListFileError:
     replaced, it would be lost, and a video page would then be the index."""
     path = index_path(list_file, output_dir)
-    if path.is_file() and "yt2html:index" not in core.read_page_metadata(path):
+    if path.is_file() and core.INDEX_TAG not in core.read_page_metadata(path):
         raise ListFileError(f"{path} is not an index made by yt2html, and the index of "
                             f"{Path(list_file).name} would replace it; rename the list file "
                             f"or move that page")
@@ -1661,7 +1661,7 @@ def render_index(listing: ListFile, playlists: dict[str, dict | None], output_di
         '<meta charset="utf-8">',
         '<meta name="viewport" content="width=device-width, initial-scale=1">',
         f'<meta name="generator" content="yt2html {core.__version__} (yt-video-archiver)">',
-        '<meta name="yt2html:index" content="list">',
+        f'<meta name="{core.INDEX_TAG}" content="list">',
         f"<title>{core.esc(title)}</title>",
         f'<meta name="color-scheme" content="{core.COLOR_SCHEMES.get(theme, "dark")}">',
         f"<style>{core.CSS}\n{INDEX_CSS}\n{core.theme_css(theme)}\n</style>",

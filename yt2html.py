@@ -2433,17 +2433,22 @@ def fetch_transcript(ydl: yt_dlp.YoutubeDL, info: dict, gaps: dict,
 
 
 def add_sources(ydl: yt_dlp.YoutubeDL, info: dict, transcript: dict, url: str | None,
-                keys: list[str], gaps: dict, not_before: float = 0.0) -> None:
+                keys: list[str], gaps: dict, not_before: float = 0.0,
+                named: list[str] | None = None) -> None:
     """The versions in other languages (source_keys()): translations of the
     transcript's track at `url`, and subtitles of their own. A translation
     that does not come is not replaced by other subtitles (the user,
-    16.12.2026): the log names those YouTube has in its language."""
+    16.12.2026): the log names those YouTube has in its language, but for
+    the ones the command names itself: those among `keys`, and `named`, the
+    command's subtitles of their own that are not fetched now (--json add
+    asks only for what the saved data lack; the user, 30.12.2026)."""
     translations, tracks = split_keys(keys)
+    told = set(tracks) | set(named or [])
     if translations and url:
         add_translations(ydl, info, transcript, url, translations, gaps, not_before)
         for code in translations:
             others = [f"{code}.{kind}" for kind in TRACK_KINDS
-                      if f"{code}.{kind}" not in tracks and subtitles_in(info, code, kind)]
+                      if f"{code}.{kind}" not in told and subtitles_in(info, code, kind)]
             if code not in translations_of(transcript) and others:
                 log(f"  {subtitles_hint(code, others)}")
     add_tracks(ydl, info, transcript, tracks, gaps)
@@ -3980,6 +3985,7 @@ def page_metadata(info: dict, archived: dt.date, cover: str | None = None,
 META_RE = re.compile(r'<meta name="(yt2html:[a-z-]+)" content="([^"]*)">')
 PAGE_NOTES_TAG = "yt2html:not-saved"   # the images a page lacks, as NOT_SAVED_KEY's notes
 OPTIONS_TAG = "yt2html:options"   # what shaped the page: page_options()
+INDEX_TAG = "yt2html:index"       # an index page (yt2html_index.render_index()), since the first
 OPTIONS_SCHEMA = 1
 PAGE_PARAMETERS = ("comments", "snap", "cards", "avatars", "theme")   # of --page, in this order
 
@@ -5489,7 +5495,8 @@ def about_cards(info: dict) -> str:
     return "; ".join(parts)
 
 
-def about_transcript(info: dict, spec: list, folder: Path | None = None) -> str:
+def about_transcript(info: dict, spec: list, folder: Path | None = None,
+                     srt_written: bool = True) -> str:
     """The transcripts the page is made of, each once (the user, 16.12.2026:
     not its sections, which the page shows): the original first, the
     reference of all the others (translations have its lines), with
@@ -5498,7 +5505,8 @@ def about_transcript(info: dict, spec: list, folder: Path | None = None) -> str:
     titles (transcript_title(): the original with one's own corrections
     "…, fixed", the user, 19.12.2026); in brackets the date of the
     corrections, `srt` (its SRT file is next
-    to the page: written now with srt, or found in `folder`, whoever made
+    to the page: written now with srt, unless this run writes none
+    (`srt_written`, kept_args()), or found in `folder`, whoever made
     it) and the number of sections that show it, `×N` (the original
     `not shown` when none does). At the end a transcript asked for and
     not shown, its lines differing from those of the other side of dual,
@@ -5521,7 +5529,7 @@ def about_transcript(info: dict, spec: list, folder: Path | None = None) -> str:
         for source in entry_sources(entry):   # (dual of one source is timed)
             sections[source] = sections.get(source, 0) + 1
     written = ({sub_suffix(code, k) for code, k, _ in srt_tracks(info, spec)}
-               if ("srt", None) in spec else set())
+               if srt_written and ("srt", None) in spec else set())
 
     def has_srt(source):
         suffix = srt_suffix(transcript, source)
@@ -6851,7 +6859,8 @@ def show_hints(info: dict, folder: Path = Path(DEFAULT_OUTPUT_DIR),
     address), keeping the `page` next to them as it is (kept_page()). A
     translation into a language of one's own translation is named
     `.translated`: without a kind the version takes one's own
-    (source_keys())."""
+    (source_keys()). Each command once: a page that shows both of two
+    refused translations gives the same one for each (the user, 30.12.2026)."""
     hints = []
     video = command_source(info.get("id") or "") + folder_option(folder)
     own = own_of(info.get(TRANSCRIPT_KEY) or {})
@@ -6869,7 +6878,7 @@ def show_hints(info: dict, folder: Path = Path(DEFAULT_OUTPUT_DIR),
             parameters = video_parameters(info)
             hints.append(f"to try again: yt2html {video} --json add --video"
                          + (f" {parameters}" if parameters else "") + kept_page(options))
-    return hints
+    return list(dict.fromkeys(hints))
 
 
 def show_files(info: dict, folder: Path, mark: str | None = None) -> tuple[list[str], dict]:
@@ -7057,7 +7066,8 @@ def render_about(info: dict, archived: dt.date, thumbnail: str | None,
                  avatar_uris: dict[str, str], extra_images: dict[str, str], spec: list,
                  theme: str, show_snapshot: bool, no_avatars: bool, from_json: bool,
                  built: dt.datetime, video_files: list[str] | None = None,
-                 video_size: int | None = None, srt_folder: Path | None = None) -> str:
+                 video_size: int | None = None, srt_folder: Path | None = None,
+                 srt_written: bool = True) -> str:
     """"About this copy": how this copy was made, what worked and what did not.
     Every row is always there, in a fixed order (see docs/DEVELOPMENT.md).
     Folded, one line: the snapshot date and the version that built the page,
@@ -7071,7 +7081,7 @@ def render_about(info: dict, archived: dt.date, thumbnail: str | None,
         ("Video page", about_video_page(info)),
         ("Markers", about_markers(info)),
         ("Info cards", about_cards(info)),
-        ("Transcript", about_transcript(info, spec, srt_folder)),
+        ("Transcript", about_transcript(info, spec, srt_folder, srt_written)),
         ("Comments", about_comments(info)),
         ("Images", about_images(info, thumbnail, avatar_uris, extra_images, no_avatars)),
         ("Video file", about_video_file(info, video_files, video_size)),
@@ -7125,7 +7135,8 @@ def render_page(info: dict, thumbnail: str | None, avatar_uris: dict[str, str],
                 video_files: list[str] | None = None, video_size: int | None = None,
                 audio_files: dict | None = None, cover: str | None = None,
                 data: str | None = None, image_notes: dict | None = None,
-                srt_folder: Path | None = None, page_options_text: str = "") -> str:
+                srt_folder: Path | None = None, page_options_text: str = "",
+                srt_written: bool = True) -> str:
     """The whole HTML page. Images come as data URIs: `thumbnail`,
     `avatar_uris`, `extra_images` ({image url: data URI}) and `cover` (only
     in the metadata, for the index). `no_avatars`,
@@ -7269,7 +7280,8 @@ def render_page(info: dict, thumbnail: str | None, avatar_uris: dict[str, str],
     body.append(render_video_formats(info, own_shown(info.get(TRANSCRIPT_KEY), spec)))
     body.append(render_about(info, archived, thumbnail, avatar_uris, extra_images or {},
                              spec, theme, show_snapshot, no_avatars, from_json,
-                             built or dt.datetime.now(), video_files, video_size, srt_folder))
+                             built or dt.datetime.now(), video_files, video_size, srt_folder,
+                             srt_written))
     body.append("</main>")
     overview = video_overview(info)
     in_video = overview["in_video"] if overview else None
@@ -7833,6 +7845,9 @@ def update_data_path(source: str, output_dir: Path) -> Path | None:
     brackets in the output folder; None when there is none. Raises ValueError
     for a file name that leads nowhere."""
     path = Path(source)
+    other = not_a_page(source)
+    if other:   # (an .html file without an id; its page would be read as saved data)
+        raise ValueError(other)
     if path.is_file():   # (other names with an id came as URLs: update_source())
         return path
     if "://" not in source and has_wildcards(source):   # (a URL has its "?")
@@ -7950,7 +7965,9 @@ def update_transcript(info: dict, args: argparse.Namespace, whole: bool,
             for target in translations:
                 note_gap(gaps, gap_key(target), reason, again=True)
             url = None
-        add_sources(ydl, data, transcript, url, targets, gaps, not_before)
+        named = split_keys(source_keys(args.transcript, transcript.get("language"),
+                                       set(own_of(transcript))))[1]
+        add_sources(ydl, data, transcript, url, targets, gaps, not_before, named)
         set_gaps(info, gaps)
         return ([f"translation {language}" for language in translations_of(transcript)
                  if language not in before]
@@ -8325,12 +8342,13 @@ def check_own_cues(cues: list[dict], transcript: dict) -> None:
 
 
 def merge_fixed(path: Path, info: dict, data_path: Path, transcript: dict, language: str,
-                same: bool, page_next: bool = False) -> Path:
+                same: bool, page_next: bool = False, outcome: dict | None = None) -> Path:
     """--json merge of "Title [ID].en.fixed.srt": the transcript's text with
     one's own corrections (the user, 25.11.2026: obvious mistakes of
     automatic captions), at its lines and times, so every translation still
     fits; kept beside YouTube's text ("fixed"), which stays in the data. The
-    page shows it, with a note."""
+    page shows it, with a note. The file merged before, unchanged: the data
+    stay as they are (same_merge())."""
     if not same:
         raise ValueError(f"'{language}' is not the language of the transcript "
                          f"({transcript_title(transcript, None)}): corrections are in its "
@@ -8340,19 +8358,39 @@ def merge_fixed(path: Path, info: dict, data_path: Path, transcript: dict, langu
     cues = srt_cues(path)
     check_own_cues(cues, transcript)
     earlier = transcript.get("fixed") or {}
-    if earlier.get("date"):
-        log(f"  Replaces the corrections added on {format_date(earlier['date'])}.")
-    transcript["fixed"] = {"cues": cues, "file": path.name, "date": dt.date.today().isoformat()}
-    note_update(info, {}, ["own corrections of the transcript"])
-    write_atomically(data_path, data_text(info))
-    log(f"Updated metadata: {data_path} (own corrections of the transcript, "
-        f"{plural(len(cues), 'line')})")
+    if not same_merge(earlier, earlier, cues, path, outcome, "the corrections"):
+        if earlier.get("date"):
+            log(f"  Replaces the corrections added on {format_date(earlier['date'])}.")
+        transcript["fixed"] = {"cues": cues, "file": path.name,
+                               "date": dt.date.today().isoformat()}
+        note_update(info, {}, ["own corrections of the transcript"])
+        write_atomically(data_path, data_text(info))
+        log(f"Updated metadata: {data_path} (own corrections of the transcript, "
+            f"{plural(len(cues), 'line')})")
     if not page_next:
         folder = folder_option(data_path.parent)
         page = existing_page(data_path.parent, info.get("id"))
         log(f"  The page is unchanged; to show it: yt2html \"{data_path.name}\"{folder}"
             f"{again_as_it_is(page)}")
     return data_path
+
+
+def same_merge(entry: dict | None, record: dict | None, cues: list[dict], path: Path,
+               outcome: dict | None, what: str) -> bool:
+    """Whether --json merge is given a file merged before and not changed
+    since (`entry`: what the data have, `record`: its file and date): the
+    same lines from a file of the same name. The data then stay as they are,
+    their date and their history too (the user, 30.12.2026: "*.own.srt"
+    merges all the files of a video each time); said in the console and
+    noted in `outcome` for the summary."""
+    if not entry or entry.get("cues") != cues or (record or {}).get("file") != path.name:
+        return False
+    day = (record or {}).get("date")
+    log(f"  The same as {what}" + (f" added on {format_date(day)}" if day else "")
+        + "; the saved data stay as they are.")
+    if outcome is not None:
+        outcome["unchanged"] = True
+    return True
 
 
 def merge_own_translation(source: str, args: argparse.Namespace,
@@ -8394,7 +8432,7 @@ def merge_own_translation(source: str, args: argparse.Namespace,
     same = base_language(language) == base_language(transcript.get("language"))
     if fix:
         return merge_fixed(path, info, data_path, transcript, language, same,
-                           bool(args.transcript))
+                           bool(args.transcript), outcome)
     if same:
         raise ValueError(f"'{language}' is the language of the transcript itself "
                          f"({transcript_title(transcript, None)}); corrections to it go in "
@@ -8402,17 +8440,19 @@ def merge_own_translation(source: str, args: argparse.Namespace,
     earlier = own_of(transcript).get(language)
     cues = srt_cues(path)
     check_own_cues(cues, transcript)
-    if earlier:
-        log(f"  Replaces the own translation into '{language}' added on "
-            f"{format_date(earlier['own']['date'])}.")
-    set_own(transcript, language, {
-        "language": language,
-        "name": (info.get(TRANSLATIONS_KEY) or {}).get(language) or language,
-        "cues": cues, "own": {"file": path.name, "date": dt.date.today().isoformat()}})
-    note_update(info, {}, [f"own translation {language}"])
-    write_atomically(data_path, data_text(info))
-    log(f"Updated metadata: {data_path} (own translation into '{language}', "
-        f"{plural(len(cues), 'line')})")
+    if not same_merge(earlier, (earlier or {}).get("own"), cues, path, outcome,
+                      f"the own translation into '{language}'"):
+        if earlier:
+            log(f"  Replaces the own translation into '{language}' added on "
+                f"{format_date(earlier['own']['date'])}.")
+        set_own(transcript, language, {
+            "language": language,
+            "name": (info.get(TRANSLATIONS_KEY) or {}).get(language) or language,
+            "cues": cues, "own": {"file": path.name, "date": dt.date.today().isoformat()}})
+        note_update(info, {}, [f"own translation {language}"])
+        write_atomically(data_path, data_text(info))
+        log(f"Updated metadata: {data_path} (own translation into '{language}', "
+            f"{plural(len(cues), 'line')})")
     if not args.transcript:
         # the page as it is, with the translation (the user, 27.12.2026: a hint
         # does not take the page's sections away, as those of --json show)
@@ -8445,9 +8485,12 @@ KEPT_MISSING = "no existing page to take --page and --transcript from"
 def kept_args(args: argparse.Namespace, page: Path | None) -> argparse.Namespace:
     """--json use:kept and refresh:kept: the options of the run, with the --page and
     --transcript the existing `page` was made with (its OPTIONS_TAG), so the
-    page is made again as it was; without srt (files next to the page, not
-    part of it; the user, 28.12.2026). An empty --page there: the defaults of
-    this version. ValueError without the page or its options."""
+    page is made again as it was. No SRT files are written (files next to
+    the page, not part of it; the user, 28.12.2026: transcript_srt stays
+    off), but srt stays among the page's options and in its Command row, so
+    a later command made from them still asks for the files (the user,
+    30.12.2026). An empty --page there: the defaults of this version.
+    ValueError without the page or its options."""
     options = read_page_options(page)
     if options is None:
         raise ValueError(KEPT_MISSING)
@@ -8455,7 +8498,7 @@ def kept_args(args: argparse.Namespace, page: Path | None) -> argparse.Namespace
     kept.page = page_spec(options["page"]) if options.get("page") else None
     apply_page_spec(kept)
     spec = transcript_spec(options["transcript"]) if options.get("transcript") else []
-    kept.transcript = [entry for entry in spec if entry not in (("srt", None), ("ovr", None))]
+    kept.transcript = [entry for entry in spec if entry != ("ovr", None)]
     return kept
 
 
@@ -8616,8 +8659,13 @@ def archive(source: str, args: argparse.Namespace, playlist: dict | None = None,
         idle = False   # an SRT file is missing: the page and its files are made again
     deferred = bool(idle and found)
     if deferred and args.video is None:
+        # (the options of this command: --json use alone would leave them out;
+        # the user, 30.12.2026)
+        again = (f"yt2html {command_source(info.get('id') or '')}{folder_option(output_dir)}"
+                 f" --json use" + kept_page({"page": format_page_spec(args.page), "transcript":
+                                             format_transcript_spec(args.transcript or [])}))
         log(f"{nothing}; the page stays as it is: {found} "
-            "(--json use makes it again from the data)")
+            f"(to make it again with these options: {again})")
         if not made_from(found, read_mark):
             log(PAGE_BEHIND_NOTE)
         outcome["target"] = found
@@ -8741,7 +8789,9 @@ def archive(source: str, args: argparse.Namespace, playlist: dict | None = None,
                            video_files=video_files, video_size=video_size,
                            audio_files=audio_files, data=mark,
                            image_notes=page_image_notes(found), srt_folder=output_dir,
-                           page_options_text=format_page_spec(args.page))
+                           page_options_text=format_page_spec(args.page),
+                           srt_written=(("srt", None) not in (args.transcript or [])
+                                        or bool(getattr(args, "transcript_srt", False))))
         return page
 
     def save(verb: str) -> None:
@@ -9796,6 +9846,22 @@ def has_wildcards(text: str) -> bool:
     return "*" in text or "?" in text
 
 
+def not_a_page(source: str) -> str | None:
+    """Why an .html file that is there cannot be a video's page, for --json
+    use, add, refresh and show (the user, 30.12.2026: "*.html" in a folder
+    with an index): an index made by this program (its INDEX_TAG, whatever
+    its name), or a name without a video's id (how pages, data and files are
+    found). None for a page, and for anything that is not such a file."""
+    path = Path(source)
+    if "://" in source or path.suffix.lower() != ".html" or not path.is_file():
+        return None
+    if INDEX_TAG in read_page_metadata(path):
+        return "an index, not a video's page"
+    if not id_in_name(path.name, playlists=False):
+        return "not a video's page: no [VIDEO_ID] in its name"
+    return None
+
+
 def expand_pattern(source: str) -> list[str]:
     """--json use paths with * or ?, expanded by the program (Windows shells
     pass them on as they are), sorted. Square brackets stay literal, since
@@ -9815,6 +9881,9 @@ def saved_data_path(source: str, output_dir: Path) -> Path:
     path = Path(source)
     if path.is_file() and path.name.lower().endswith(".json"):   # (else a name with the id)
         return path
+    other = not_a_page(source)
+    if other:
+        raise ValueError(other)
     if "://" in source:   # an address: its video's id, as with --json add (review D6)
         video_id = video_id_from_url(source)
         if not video_id:
@@ -9900,13 +9969,29 @@ def collect_sources(args: argparse.Namespace) -> list[str]:
     seen = set()
     args.sources = [placed_source(with_scheme(source), args.output_dir)
                     for source in args.sources]
+    passed = []
+
+    def pages(source: str) -> list[str]:
+        """A pattern's files without the .html ones that are not a video's
+        page (an index next to the pages: not_a_page()), each said once; a
+        file named as it is fails for the same reason later."""
+        found = expand_pattern(source)
+        if not has_wildcards(source) or args.merge_json:
+            return found
+        for path in found:
+            other = not_a_page(path)
+            if other:
+                log(f"Skipped ({other}): {path}")
+                passed.append(path)
+        return [path for path in found if path not in passed]
+
     if files:
-        args.sources = [path for source in args.sources for path in expand_pattern(source)]
+        args.sources = [path for source in args.sources for path in pages(source)]
     else:
         adding = args.update_json or args.refresh_json
         args.sources = [update_source(path) if adding else source_from_page_name(path)
                         for source in args.sources
-                        for path in (expand_pattern(source)
+                        for path in (pages(source)
                                      if adding and "://" not in source else [source])]
 
     def new(source: str) -> bool:
@@ -9922,6 +10007,8 @@ def collect_sources(args: argparse.Namespace) -> list[str]:
     if len(sources) < len(args.sources):
         log(f"Ignored {plural(len(args.sources) - len(sources), 'duplicate ' + what)} "
             f"given on the command line.")
+    if not sources and passed:
+        raise ValueError("nothing to do: none of the files given is a video's page")
     if not sources:   # (merge and --video formats do not take --index: review D7)
         raise ValueError('give the SRT files to merge, e.g. "Title [ID].pl.own.srt"'
                          if args.merge_json else "give at least one URL or video id"
@@ -10033,7 +10120,7 @@ def parse_args(argv=None) -> argparse.Namespace:
              "use (make the page only from them, as they are, without YouTube: .info.json "
              "files, also as patterns with * or ?, or video ids and page names looked up in "
              "-o; with --page for what it holds, not ovr; use:kept makes the page again with "
-             "the --page and --transcript it was made with, without srt) or show (list what "
+             "the --page and --transcript it was made with, writing no SRT files) or show (list what "
              "the saved data hold and what they lack, without YouTube: each part of the copy "
              "with its state, the versions --json use can show, the files next to them; "
              "sources as for use, or --index FILE; show:brief a line for each video with only "
@@ -10378,7 +10465,7 @@ def run_command(argv=None) -> int:
     if getattr(args, "reversed", None):
         import yt2html_index
         return yt2html_index.write_reverse(*args.reversed)
-    counts = {"saved": 0, "skipped": 0, "failed": 0, "left": 0}
+    counts = {"saved": 0, "skipped": 0, "failed": 0, "left": 0, "unchanged": 0}
     without_data = []   # --json use --index: videos of the list without saved data
     videos = {"downloaded": 0, "skipped": 0, "failed": 0}
     notes = set()   # --video: notes told once, and whether YouTube was asked
@@ -10440,8 +10527,9 @@ def run_command(argv=None) -> int:
         except CommentsInterrupted:
             counts["saved"] += 1  # the page was made, then the run stops
             raise
-        if result:
-            counts["skipped" if result == "skipped" else "saved"] += 1
+        if result:   # (unchanged: an SRT file merged before, same_merge())
+            counts["skipped" if result == "skipped" else
+                   "unchanged" if outcome.get("unchanged") else "saved"] += 1
         if result and result != "skipped":   # (a page there: YouTube was not asked)
             refused[0] = 0
         if args.video is not None and result and outcome.get("target"):
@@ -10611,8 +10699,12 @@ def run_command(argv=None) -> int:
             + (" or with --cookies BROWSER." if not args.cookies else "."))
     index_failed = listing and not index.write_index(args, lists)
     if sum(counts.values()) > 1 or playlists or listing or interrupted or offline or blocked:
-        log(f"Done: {counts['saved']} saved, {counts['skipped']} skipped (page exists), "
-            f"{counts['failed']} failed"
+        # --json merge counts files, not pages (the user, 30.12.2026)
+        done = (f"{counts['saved']} merged"
+                + (f", {counts['unchanged']} unchanged" if counts["unchanged"] else "")
+                if args.merge_json else
+                f"{counts['saved']} saved, {counts['skipped']} skipped (page exists)")
+        log(f"Done: {done}, {counts['failed']} failed"
             + (f", {len(without_data)} without saved data" if without_data else "")
             + (f", {counts['left']} left for the next run" if counts["left"] else "")
             + (", stopped: no connection" if offline else "")

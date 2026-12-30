@@ -782,3 +782,17 @@ def test_the_summary_counts_each_quality():
              video("480p, 15 fps", described=False)]
     assert ("video in 4 (1080p 25 fps: 1; 720p 30 fps: 2; 480p 15 fps: 1; 1 not described)"
             in yt2html.show_summary(found, []))
+
+
+def test_the_same_hint_once(tmp_path, monkeypatch):
+    """A page that shows both of two refused translations gives the same
+    command for each: said once (the user, 30.12.2026)."""
+    info = {"id": ID, yt2html.NOT_SAVED_KEY: {
+        "transcript de": {"reason": "refused", "date": "2026-12-08", "again": True},
+        "transcript ru": {"reason": "refused", "date": "2026-12-08", "again": True}}}
+    assert len(yt2html.show_hints(info, tmp_path)) == 2   # no page: one version each
+    monkeypatch.setattr(yt2html, "read_page_options",
+                        lambda page: {"transcript": "plain,dual:de,dual:ru,toc", "page": ""})
+    assert yt2html.show_hints(info, tmp_path, tmp_path / "page.html") == [
+        f'to try again: yt2html {ID} -o "{tmp_path}" --json add --transcript '
+        f"plain,dual:de,dual:ru,toc"]

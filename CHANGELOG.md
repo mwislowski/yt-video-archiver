@@ -4,6 +4,18 @@ All notable changes to this project. Versions before 1.0: the third number for f
 
 ## [Unreleased]
 
+### Changed
+
+- **`"*.html"` in a folder with an index no longer fails on it.** With `--json use`, `add`, `refresh` and `show`, an `.html` file matched by a pattern that is not a video's page is passed over with a line and is no failure: an index made by yt2html, whatever its name (`Skipped (an index, not a video's page): index.html`), and any other without a video's id in its name. Named as it is, such a file fails with that reason; before, `--json add` and `--json refresh` read it as saved data (`Expecting value: line 1 column 1 (char 0)`) and `--json use` said `no such file`.
+- **`--json merge` leaves the data as they are when a file was merged before and has not changed** (the same lines from a file of the same name, a translation or corrections): its day and the history of the data stay, and the console says `The same as the own translation into 'pl' added on 29.11.2026; the saved data stay as they are.` A pattern such as `"*.own.srt"` can so name all the files of a video every time. After several files the summary counts files: `Done: 1 merged, 2 unchanged, 0 failed.` (before: `… saved, 0 skipped (page exists) …`).
+- **A page made again with `--json use:kept` or `--json refresh:kept` keeps `srt` among its options** and in *Command*; the SRT files are still not written by these two. Before, `srt` was dropped from the page for good, so the `to try again` commands of `--json show` no longer asked for the files.
+- **`--json add` with nothing missing gives the whole command that makes the page with its options:** `… the page stays as it is: … (to make it again with these options: yt2html ID --json use --transcript plain,dual:pl)`. Before, `(--json use makes it again from the data)`, which alone leaves the transcript out.
+
+### Fixed
+
+- **`--json show` gives each `to try again` command once.** A page that already had both of two refused translations got the same command twice.
+- **After a refused translation, `--json add` no longer advises a kind of subtitles the command itself names** (`To show them, name the kind: plain:de.auto-generated` beside `timed:de.auto-generated`), as a first download already did not.
+
 ## [0.17.4] - 2026-12-29
 
 ### Changed
