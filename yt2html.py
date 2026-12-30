@@ -49,7 +49,7 @@ from yt_dlp.cookies import SUPPORTED_BROWSERS, SUPPORTED_KEYRINGS
 from yt_dlp.utils import ISO639Utils
 
 # The program version; pyproject.toml reads it from here (single source).
-__version__ = "0.17.4"
+__version__ = "0.17.5"
 
 # --------------------------------------------------------------------------
 # Configuration
@@ -4134,6 +4134,20 @@ def data_mark(content: bytes) -> str:
 PAGE_BEHIND_NOTE = ("  The page was not made from these saved data (after --json merge, an "
                     "interrupted run or an edit of the file); --json use makes it again from "
                     "them.")
+
+
+def page_shows(page: Path | None, data_path: Path, source: str | None = None) -> bool:
+    """Whether the page already shows what --json merge would point to: it
+    was made from the saved data as they are now (made_from()) and, for a
+    version in another language (`source`, e.g. "pl.own"), one of its
+    sections has it (page_options()). The way to make the page is then not
+    said (the user, 30.12.2026: it would make the same page)."""
+    if not page or not made_from(page, data_mark(data_path.read_bytes())):
+        return False
+    if source is None:
+        return True
+    sections = ((read_page_options(page) or {}).get("sections") or "").split(",")
+    return any(source in section.partition(":")[2].split("+") for section in sections)
 
 
 def made_from(page: Path, mark: str | None) -> bool:
@@ -8367,9 +8381,9 @@ def merge_fixed(path: Path, info: dict, data_path: Path, transcript: dict, langu
         write_atomically(data_path, data_text(info))
         log(f"Updated metadata: {data_path} (own corrections of the transcript, "
             f"{plural(len(cues), 'line')})")
-    if not page_next:
+    page = existing_page(data_path.parent, info.get("id"))
+    if not page_next and not page_shows(page, data_path):
         folder = folder_option(data_path.parent)
-        page = existing_page(data_path.parent, info.get("id"))
         log(f"  The page is unchanged; to show it: yt2html \"{data_path.name}\"{folder}"
             f"{again_as_it_is(page)}")
     return data_path
@@ -8453,11 +8467,12 @@ def merge_own_translation(source: str, args: argparse.Namespace,
         write_atomically(data_path, data_text(info))
         log(f"Updated metadata: {data_path} (own translation into '{language}', "
             f"{plural(len(cues), 'line')})")
-    if not args.transcript:
+    page = existing_page(data_path.parent, info.get("id"))
+    if not args.transcript and not page_shows(page, data_path, f"{language}.own"):
         # the page as it is, with the translation (the user, 27.12.2026: a hint
         # does not take the page's sections away, as those of --json show)
         folder = "" if args.output_dir == DEFAULT_OUTPUT_DIR else f' -o "{args.output_dir}"'
-        options = read_page_options(existing_page(data_path.parent, info.get("id")))
+        options = read_page_options(page)
         log(f"  The page is unchanged; to show the translation: yt2html \"{data_path.name}\""
             f"{folder}{kept_page(options, f'dual:{language}', load=True)}")
     return data_path

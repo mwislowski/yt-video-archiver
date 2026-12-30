@@ -496,11 +496,11 @@ def test_a_file_merged_before_changes_nothing(capsys, tmp_path, saved):
     assert code == 0 and "Done: 0 merged, 3 unchanged, 0 failed." in out
     assert saved.read_bytes() == before and out.count("Saved page:") == 1
     assert "German, own translation" in page(tmp_path)
-    # one file: no summary, and without --transcript the way to show it, as before
+    # one file: no summary; the page shows it already, so no way to show it is said
     code, out = run(capsys, "--json", "merge", str(tmp_path / "Title [TESTVIDEO01].de.own.srt"),
                     "-o", str(tmp_path))
     assert code == 0 and "Done:" not in out and "The same as the own translation into 'de'" in out
-    assert "The page is unchanged; to show the translation: " in out
+    assert "The page is unchanged" not in out
 
 
 def test_changed_lines_or_another_file_name_are_merged_again(capsys, tmp_path, saved):
@@ -522,3 +522,32 @@ def test_changed_lines_or_another_file_name_are_merged_again(capsys, tmp_path, s
     fixed_srt(tmp_path, texts=("Hello and welcome!", "Lines.", "[music]"))
     code, out = run(capsys, "--json", "merge", str(fixed), "-o", str(tmp_path))
     assert code == 0 and "Replaces the corrections added on" in out and "The same as" not in out
+
+
+def test_no_way_to_show_what_the_page_shows(capsys, tmp_path, saved):
+    """Without --transcript the console says how to show a merged file; not
+    for one the page already shows, made from the data as they are (the user,
+    30.12.2026: the command would make the same page)."""
+    german, french = own_srt(tmp_path, "de"), own_srt(tmp_path, "fr")
+    assert run(capsys, "--json", "merge", str(german), str(french), "-o", str(tmp_path),
+               "--transcript", "plain,dual:de+fr")[0] == 0
+    code, out = run(capsys, "--json", "merge", str(german), str(french), "-o", str(tmp_path))
+    assert code == 0 and "The page is unchanged" not in out   # both sides of the pair
+    # a page that shows only one of them: said for the other, with the page's versions
+    assert run(capsys, "TESTVIDEO01", "-o", str(tmp_path), "--json", "use",
+               "--transcript", "plain,dual:de")[0] == 0
+    code, out = run(capsys, "--json", "merge", str(german), str(french), "-o", str(tmp_path))
+    assert out.count("The page is unchanged; to show the translation: ") == 1
+    assert out.rstrip().splitlines()[-2].endswith("--json use --transcript plain,dual:de,dual:fr")
+    # new lines: the page is behind its data, so it is said again
+    own_srt(tmp_path, "de", texts=("Hallo", "Zeilen", "[Lied]"))
+    code, out = run(capsys, "--json", "merge", str(german), "-o", str(tmp_path))
+    assert "Replaces the own translation" in out
+    assert "The page is unchanged; to show the translation: " in out
+    # corrections: the same rule (a page made from these data has them)
+    fixed = fixed_srt(tmp_path)
+    code, out = run(capsys, "--json", "merge", str(fixed), "-o", str(tmp_path))
+    assert "The page is unchanged; to show it: " in out
+    assert run(capsys, "TESTVIDEO01", "-o", str(tmp_path), "--json", "use:kept")[0] == 0
+    code, out = run(capsys, "--json", "merge", str(fixed), "-o", str(tmp_path))
+    assert "The same as the corrections" in out and "The page is unchanged" not in out

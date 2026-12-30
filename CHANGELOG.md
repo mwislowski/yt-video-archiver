@@ -4,6 +4,8 @@ All notable changes to this project. Versions before 1.0: the third number for f
 
 ## [Unreleased]
 
+## [0.17.5] - 2026-12-30
+
 ### Changed
 
 - **`"*.html"` in a folder with an index no longer fails on it.** With `--json use`, `add`, `refresh` and `show`, an `.html` file matched by a pattern that is not a video's page is passed over with a line and is no failure: an index made by yt2html, whatever its name (`Skipped (an index, not a video's page): index.html`), and any other without a video's id in its name. Named as it is, such a file fails with that reason; before, `--json add` and `--json refresh` read it as saved data (`Expecting value: line 1 column 1 (char 0)`) and `--json use` said `no such file`.
@@ -13,6 +15,7 @@ All notable changes to this project. Versions before 1.0: the third number for f
 
 ### Fixed
 
+- **`--json merge` without `--transcript` no longer says how to show a translation or corrections the page already shows** (a page made from the data as they are now, the translation in one of its sections): the command would make the same page.
 - **`--json show` gives each `to try again` command once.** A page that already had both of two refused translations got the same command twice.
 - **After a refused translation, `--json add` no longer advises a kind of subtitles the command itself names** (`To show them, name the kind: plain:de.auto-generated` beside `timed:de.auto-generated`), as a first download already did not.
 
@@ -768,7 +771,8 @@ First release.
 - Themes with `--theme`: `auto` (follows the device), `dark`, `light`.
 - `--save-json` and `--from-json` to keep the data and rebuild pages without downloading.
 
-[Unreleased]: https://github.com/mwislowski/yt-video-archiver/compare/v0.17.4...HEAD
+[Unreleased]: https://github.com/mwislowski/yt-video-archiver/compare/v0.17.5...HEAD
+[0.17.5]: https://github.com/mwislowski/yt-video-archiver/compare/v0.17.4...v0.17.5
 [0.17.4]: https://github.com/mwislowski/yt-video-archiver/compare/v0.17.3...v0.17.4
 [0.17.3]: https://github.com/mwislowski/yt-video-archiver/compare/v0.17.2...v0.17.3
 [0.17.2]: https://github.com/mwislowski/yt-video-archiver/compare/v0.17.1...v0.17.2
