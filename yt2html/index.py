@@ -1364,7 +1364,7 @@ def write_index(args: argparse.Namespace, playlists: dict[str, dict | None]) -> 
         page, builder = render_index(args.list, playlists, output_dir,
                                      args.list.settings["theme"])
         output_dir.mkdir(parents=True, exist_ok=True)
-        cli.write_atomically(path, page)
+        common.write_atomically(path, page)
     except OSError as error:
         common.log(f"FAILED: index {path}: {error.strerror or error}")
         return False
@@ -1597,7 +1597,7 @@ def write_reverse(lines: list[str], count: int, target: Path, taken: Path | None
         target.parent.mkdir(parents=True, exist_ok=True)   # as -o makes its folder
         # as every file the program writes: bytes, the same line ends on every system
         # (as text, Windows would turn each "\n" into "\r\n")
-        cli.write_atomically(target, "".join(f"{line}\n" for line in lines))
+        common.write_atomically(target, "".join(f"{line}\n" for line in lines))
     except OSError as error:
         common.log(f"FAILED: cannot write the list '{target}': {error.strerror or error}; "
                    f"nothing was written")

@@ -4,7 +4,7 @@ import re
 
 import pytest
 
-from yt2html import cli, common, fetching
+from yt2html import cli, common, datafile, fetching
 
 
 def args_of(*argv):
@@ -204,7 +204,7 @@ def test_a_refresh_keeps_the_mark_of_the_limit_that_stays():
         new = {"comments": [], "comment_count": 0, LIMIT: fresh[0], GIVEN: fresh[1]}
         if fresh[1] is None:
             del new[GIVEN]
-        cli.refresh_saved(info, new)
+        datafile.refresh_saved(info, new)
         return info[LIMIT], info[GIVEN]
     LIMIT, GIVEN = common.LIMIT_KEY, common.LIMIT_GIVEN_KEY
     assert merged((5000, False), (None, True)) == (None, True)   # comments:all, given

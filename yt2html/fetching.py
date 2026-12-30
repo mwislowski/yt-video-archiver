@@ -272,6 +272,23 @@ def download_record(ydl, args: argparse.Namespace) -> dict:
     return record
 
 
+def audio_kind(fmt: dict) -> str | None:
+    """YouTube's kind of the audio track (acont: original, dubbed, dubbed-auto,
+    descriptive) from the xtags of the format's address (a query parameter,
+    or a path part in HLS addresses); None without it. Undocumented, so the
+    row falls back to yt-dlp's language preference when it is missing. The
+    data file keeps it without the address (AUDIO_KIND_KEY)."""
+    if fmt.get(common.AUDIO_KIND_KEY):
+        return fmt[common.AUDIO_KIND_KEY]
+    for key in ("url", "manifest_url"):
+        found = re.search(r"xtags[=/]([^&/?#]+)", str(fmt.get(key) or ""))
+        if found:
+            tags = dict(part.partition("=")[::2]
+                        for part in urllib.parse.unquote(found.group(1)).split(":"))
+            return tags.get("acont")
+    return None
+
+
 # A later page of a list that YouTube sends without its videos ("Incomplete
 # data received", after yt-dlp's retries) is only a warning by default: the
 # list then ends there, as if it were YouTube's whole list. With this, it is

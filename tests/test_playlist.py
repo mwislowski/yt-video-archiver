@@ -3,7 +3,7 @@
 import pytest
 import yt_dlp
 
-from yt2html import cli, common, fetching
+from yt2html import cli, common, datafile, fetching
 
 PLAYLIST = "https://www.youtube.com/playlist?list=PLtest1234567890"
 
@@ -261,9 +261,9 @@ def test_ctrl_c_elsewhere_stops_with_a_summary(tmp_path, capsys, youtube, monkey
 
 
 def test_disabled_comments_are_not_an_interruption(info):
-    assert not cli.comments_interrupted({**info, "comments": None, "comment_count": None})
-    assert not cli.comments_interrupted(info)
-    assert cli.comments_interrupted({**info, "comment_count": None})
+    assert not datafile.comments_interrupted({**info, "comments": None, "comment_count": None})
+    assert not datafile.comments_interrupted(info)
+    assert datafile.comments_interrupted({**info, "comment_count": None})
 
 
 def test_a_saved_data_file_after_its_playlist_is_a_duplicate(tmp_path, capsys, youtube, info):

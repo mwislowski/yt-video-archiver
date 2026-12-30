@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from yt2html import cli, common
+from yt2html import cli, common, datafile, transcripts
 from conftest import caption_formats
 from test_players import FULL, jumps, open_player, spy
 
@@ -51,13 +51,13 @@ def titles(html):
       "dual:en-US: the same as timed; shown once"]),
 ])
 def test_resolve_versions(info, spec, versions, notes):
-    assert cli.resolve_versions(spec, info[common.TRANSCRIPT_KEY]) == (versions, notes, [])
+    assert transcripts.resolve_versions(spec, info[common.TRANSCRIPT_KEY]) == (versions, notes, [])
 
 
 def test_the_languages_to_ask_for():
     spec = [("plain", None), ("timed", "pl"), ("dual", "pl"), ("plain", "en"), ("dual", "de")]
-    assert cli.source_keys(spec, "en") == ["pl", "de"]
-    assert cli.source_keys(spec, None) == ["pl", "en", "de"]
+    assert transcripts.source_keys(spec, "en") == ["pl", "de"]
+    assert transcripts.source_keys(spec, None) == ["pl", "en", "de"]
 
 
 # The page -----------------------------------------------------------------------------------
@@ -216,9 +216,9 @@ def test_page_ovr_with_an_own_version_makes_the_page(capsys, saved, youtube, mon
     data instead of failing after they were saved."""
     data = json.loads(saved.read_text("utf-8"))
     transcript = data[common.TRANSCRIPT_KEY]
-    cli.set_own(transcript, "de", {"language": "de", "name": "German",
-                                   "cues": transcript["cues"],
-                                   "own": {"file": "x.de.own.srt", "date": "2026-11-01"}})
+    transcripts.set_own(transcript, "de", {"language": "de", "name": "German",
+                                           "cues": transcript["cues"],
+                                           "own": {"file": "x.de.own.srt", "date": "2026-11-01"}})
     saved.write_text(json.dumps(data), encoding="utf-8")
     monkeypatch.setattr(cli, "fetch_info", lambda source, args: json.loads(json.dumps(info)))
     code = cli.main(["TESTVIDEO01", "-o", str(saved.parent), "--page", "ovr",
@@ -283,7 +283,7 @@ def with_own_work(saved):
     data = json.loads(saved.read_text("utf-8"))
     transcript = data[common.TRANSCRIPT_KEY]
     cues = transcript["cues"]
-    cli.set_own(transcript, "de", {
+    transcripts.set_own(transcript, "de", {
         "language": "de", "name": "German",
         "cues": [{"start": c["start"], "text": f"de {i}"} for i, c in enumerate(cues)],
         "own": {"file": "Title [TESTVIDEO01].de.own.srt", "date": "2026-11-01"}})
@@ -302,7 +302,7 @@ def test_ovr_without_captions_now_keeps_the_saved_transcript(capsys, saved, yout
     so the saved one stays whole, with a warning (before: all of it, one's
     own translations and corrections included, was gone without a word)."""
     before = with_own_work(saved)
-    monkeypatch.setattr(cli, "choose_caption_track", lambda info: None)
+    monkeypatch.setattr(transcripts, "choose_caption_track", lambda info: None)
     code = cli.main(["TESTVIDEO01", "-o", str(saved.parent), "--json", "add",
                      "--transcript", "plain,dual:de,ovr", *olang])
     out = capsys.readouterr().out
@@ -326,7 +326,7 @@ def test_ovr_with_another_olang_without_captions_drops_it_and_names_all(capsys, 
     data = json.loads(saved.read_text("utf-8"))
     data[common.TRANSCRIPT_KEY]["tracks"] = transcript_tracks
     saved.write_text(json.dumps(data), encoding="utf-8")
-    monkeypatch.setattr(cli, "choose_caption_track", lambda info: None)
+    monkeypatch.setattr(transcripts, "choose_caption_track", lambda info: None)
     code = cli.main(["TESTVIDEO01", "-o", str(saved.parent), "--json", "add",
                      "--transcript", "plain,ovr", "--olang", "de"])
     out = capsys.readouterr().out
@@ -404,7 +404,7 @@ def test_ovr_drops_youtube_translations_not_asked_for(capsys, saved, youtube):
 def test_transcript_parts():
     transcript = {"language": "en", "cues": [], "translations": {"pl": {}, "fr": {}},
                   "own": {"de": {"own": {"date": "2026-11-01"}}}, "fixed": {"cues": []}}
-    assert cli.transcript_parts(transcript) == [
+    assert datafile.transcript_parts(transcript) == [
         "the transcript in 'en'", "YouTube's translations into fr, pl", "own translation de"]
 
 
@@ -462,30 +462,30 @@ def dubbed():
 
 def test_olang_wins_over_what_the_program_finds():
     info = dubbed()
-    assert cli.transcript_language(info) == "en"
+    assert transcripts.transcript_language(info) == "en"
     info[common.OLANG_KEY] = "pl"
-    assert cli.transcript_language(info) == "pl"
-    assert cli.choose_caption_track(info)[:2] == ("auto", "pl")
+    assert transcripts.transcript_language(info) == "pl"
+    assert transcripts.choose_caption_track(info)[:2] == ("auto", "pl")
     # no captions in that language: none, rather than another language's
     info[common.OLANG_KEY] = "de"
     info["subtitles"] = {"fr": caption_formats("French")}
-    assert cli.choose_caption_track(info) is None
+    assert transcripts.choose_caption_track(info) is None
     del info[common.OLANG_KEY]
-    assert cli.choose_caption_track(info)[:2] == ("auto", "en")
+    assert transcripts.choose_caption_track(info)[:2] == ("auto", "en")
 
 
 def test_olang_ends_the_uncertainty():
     from test_transcript import without_audio_tracks
     info = without_audio_tracks()
-    assert cli.original_uncertain(info)
+    assert transcripts.original_uncertain(info)
     info[common.OLANG_KEY] = "pl"
-    assert not cli.original_uncertain(info)
+    assert not transcripts.original_uncertain(info)
 
 
 def test_olang_without_captions_in_it(fake_ydl):
     info = {**dubbed(), common.OLANG_KEY: "de"}
     gaps = {}
-    assert cli.fetch_transcript(fake_ydl(), info, gaps) is None
+    assert transcripts.fetch_transcript(fake_ydl(), info, gaps) is None
     assert gaps["transcript"]["reason"] == "no captions in 'de', the original language set with --olang"
 
 
@@ -500,9 +500,9 @@ def test_olang_picks_the_main_audio():
 
 def test_olang_in_fresh_data_and_the_page_choices():
     fresh = {"id": "x", common.OLANG_KEY: "pl"}
-    assert cli.with_page_choices(fresh, {common.OLANG_KEY: "de"})[common.OLANG_KEY] == "pl"
-    assert cli.with_page_choices({"id": "x"}, {common.OLANG_KEY: "de"})[common.OLANG_KEY] == "de"
-    assert common.OLANG_KEY not in cli.with_page_choices({"id": "x"}, None)
+    assert transcripts.with_page_choices(fresh, {common.OLANG_KEY: "de"})[common.OLANG_KEY] == "pl"
+    assert transcripts.with_page_choices({"id": "x"}, {common.OLANG_KEY: "de"})[common.OLANG_KEY] == "de"
+    assert common.OLANG_KEY not in transcripts.with_page_choices({"id": "x"}, None)
 
 
 def test_olang_on_the_page(info):
@@ -540,7 +540,7 @@ def test_srt_is_a_parameter_not_a_version():
     assert cli.transcript_spec("timed:pl,SRT") == [("timed", "pl"), ("srt", None)]
     args = cli.parse_args(["URL", "--transcript", "dual:pl,srt"])
     assert args.transcript_srt and ("srt", None) in args.transcript
-    assert cli.resolve_versions(args.transcript, {"language": "en", "translations": {
+    assert transcripts.resolve_versions(args.transcript, {"language": "en", "translations": {
         "pl": {"cues": []}}})[0] == [("dual", (None, "pl"))]
 
 
@@ -556,8 +556,8 @@ def test_cues_srt():
 def test_json3_cues_keep_their_end():
     data = {"events": [{"tStartMs": 1000, "dDurationMs": 1500, "segs": [{"utf8": "a"}]},
                        {"tStartMs": 3000, "segs": [{"utf8": "b"}]}]}
-    assert cli.parse_json3_captions(data) == [{"start": 1.0, "end": 2.5, "text": "a"},
-                                              {"start": 3.0, "text": "b"}]
+    assert transcripts.parse_json3_captions(data) == [{"start": 1.0, "end": 2.5, "text": "a"},
+                                                      {"start": 3.0, "text": "b"}]
 
 
 def test_srt_tracks(info):
@@ -685,11 +685,11 @@ def test_kind_errors(value, message):
 
 def test_subtitles_in():
     info = with_polish(auto=True)
-    assert cli.subtitles_in(info, "pl", "author")[0] == "pl"
-    assert cli.subtitles_in(info, "pl-PL", "author")[0] == "pl"      # the same language
-    assert cli.subtitles_in(info, "pl", "auto-generated")[0] == "pl"
-    assert cli.subtitles_in(info, "live_chat", "author") is None
-    assert cli.subtitles_in(info, "de", "author") is None
+    assert transcripts.subtitles_in(info, "pl", "author")[0] == "pl"
+    assert transcripts.subtitles_in(info, "pl-PL", "author")[0] == "pl"      # the same language
+    assert transcripts.subtitles_in(info, "pl", "auto-generated")[0] == "pl"
+    assert transcripts.subtitles_in(info, "live_chat", "author") is None
+    assert transcripts.subtitles_in(info, "de", "author") is None
 
 
 @pytest.mark.parametrize("spec, keys", [
@@ -703,17 +703,17 @@ def test_subtitles_in():
     ([("plain", "pl.own"), ("dual", "pl.own")], []),     # one's own: not asked
 ])
 def test_source_keys(spec, keys):
-    assert cli.source_keys(spec, "en") == keys
+    assert transcripts.source_keys(spec, "en") == keys
 
 
 def test_one_s_own_translation_is_not_asked_of_youtube():
     spec = [("plain", "pl"), ("dual", "pl")]   # without a kind one's own comes first
-    assert cli.source_keys(spec, "en", {"pl"}) == []
+    assert transcripts.source_keys(spec, "en", {"pl"}) == []
     # by name: YouTube's translation and the author's subtitles are still asked for
     spec = [("plain", "pl.translated"), ("timed", "pl.author")]
-    assert cli.source_keys(spec, "en", {"pl"}) == ["pl", "pl.author"]
-    assert cli.split_keys(["pt-BR", "pl", "fr.author"]) == (["pt-BR", "pl"], ["fr.author"])
-    assert cli.key_code("pt-BR.author") == "pt-BR"
+    assert transcripts.source_keys(spec, "en", {"pl"}) == ["pl", "pl.author"]
+    assert transcripts.split_keys(["pt-BR", "pl", "fr.author"]) == (["pt-BR", "pl"], ["fr.author"])
+    assert transcripts.key_code("pt-BR.author") == "pt-BR"
 
 
 def test_no_other_subtitles_in_place_of_a_refused_translation(fake_ydl, capsys):
@@ -724,31 +724,31 @@ def test_no_other_subtitles_in_place_of_a_refused_translation(fake_ydl, capsys):
     that shows them."""
     ydl = fake_ydl(fail_translations=99)
     gaps = {}
-    transcript = cli.fetch_transcript(ydl, with_polish(), gaps, ["pl"])
+    transcript = transcripts.fetch_transcript(ydl, with_polish(), gaps, ["pl"])
     assert "pl" not in transcript.get("translations", {}) and gaps["transcript pl"]["again"]
     assert "tracks" not in transcript and not any(url.startswith(PL_TT) for url in ydl.urls)
     out = capsys.readouterr().out
     assert ("  YouTube has subtitles of their own in 'pl': pl.author (by the author); other "
             "lines than the translation. To show them, name the kind: plain:pl.author.") in out
     assert "Instead" not in out
-    assert cli.version_source(transcript, "pl") == "pl"     # not there: as written
+    assert transcripts.version_source(transcript, "pl") == "pl"     # not there: as written
     # both kinds, and one asked for by its kind is not named again
-    cli.caption_cache.clear()
+    transcripts.caption_cache.clear()
     ydl = fake_ydl(fail_translations=99)
     both = {**with_polish(author=True, auto=True), "language": "en"}   # (two -orig tracks)
-    cli.fetch_transcript(ydl, both, {}, ["pl"])
+    transcripts.fetch_transcript(ydl, both, {}, ["pl"])
     assert ("in 'pl': pl.author (by the author), pl.auto-generated (from speech); other lines "
             "than the translation. To show them, name the kind: plain:pl.author.") \
         in capsys.readouterr().out
-    cli.caption_cache.clear()
+    transcripts.caption_cache.clear()
     ydl = fake_ydl(fail_translations=99)
-    cli.fetch_transcript(ydl, both, {}, ["pl", "pl.author"])
+    transcripts.fetch_transcript(ydl, both, {}, ["pl", "pl.author"])
     assert "in 'pl': pl.auto-generated (from speech); other lines" in capsys.readouterr().out
     # the translation comes, or YouTube has no subtitles of their own: nothing said
-    cli.caption_cache.clear()
-    cli.fetch_transcript(fake_ydl(), with_polish(), {}, ["pl"])
-    cli.caption_cache.clear()
-    cli.fetch_transcript(fake_ydl(fail_translations=99), with_polish(author=False), {}, ["pl"])
+    transcripts.caption_cache.clear()
+    transcripts.fetch_transcript(fake_ydl(), with_polish(), {}, ["pl"])
+    transcripts.caption_cache.clear()
+    transcripts.fetch_transcript(fake_ydl(fail_translations=99), with_polish(author=False), {}, ["pl"])
     assert "subtitles of their own" not in capsys.readouterr().out
 
 
@@ -759,25 +759,25 @@ def test_json_add_asks_for_the_translation_only(saved, capsys):
     data[common.NOT_SAVED_KEY] = {"transcript pl": {"reason": "refused", "again": True}}
     data["subtitles"] = {"pl": caption_formats("Polish", PL_TT)}
     args = cli.parse_args(["TESTVIDEO01", "--json", "add", "--transcript", "timed:pl"])
-    assert cli.missing_for_update(data, args) == (False, ["pl"])
+    assert datafile.missing_for_update(data, args) == (False, ["pl"])
     # subtitles of their own in the data (taken in its place until 0.15.7): still the
     # translation; the page names them
     transcript["tracks"] = {"pl.author": {"language": "pl", "name": "Polish", "kind": "author",
                                           "cues": [{"start": 0.5, "text": "Cześć"}]}}
-    assert cli.missing_for_update(data, args) == (False, ["pl"])
-    assert cli.tracks_hints([("timed", "pl"), ("dual", "pl")], transcript) == [
+    assert datafile.missing_for_update(data, args) == (False, ["pl"])
+    assert transcripts.tracks_hints([("timed", "pl"), ("dual", "pl")], transcript) == [
         "timed:pl: no translation in the saved data; they have subtitles of their own in 'pl': "
         "pl.author (by the author); other lines than the translation. To show them, name the "
         "kind: plain:pl.author.",
         "dual:pl: no translation in the saved data; they have subtitles of their own in 'pl': "
         "pl.author (by the author); other lines than the translation. To show them, name the "
         "kind: plain:pl.author."]
-    assert cli.tracks_hints([("timed", "pl"), ("plain", "pl.author")], transcript) == []
-    assert cli.tracks_hints([("timed", "de")], transcript) == []
-    assert cli.tracks_hints([("plain", "pl.auto-generated")], transcript) == []   # a kind
+    assert transcripts.tracks_hints([("timed", "pl"), ("plain", "pl.author")], transcript) == []
+    assert transcripts.tracks_hints([("timed", "de")], transcript) == []
+    assert transcripts.tracks_hints([("plain", "pl.auto-generated")], transcript) == []   # a kind
     # YouTube has no translation into pl at all: nothing asked for
     data[common.NOT_SAVED_KEY] = {"transcript pl": {"reason": "not offered", "again": False}}
-    assert cli.missing_for_update(data, args) == (False, [])
+    assert datafile.missing_for_update(data, args) == (False, [])
     saved.write_text(json.dumps(data), encoding="utf-8")
     capsys.readouterr()
     assert cli.main(["TESTVIDEO01", "-o", str(saved.parent), "--json", "use",
@@ -789,7 +789,7 @@ def test_json_add_asks_for_the_translation_only(saved, capsys):
 def test_the_author_s_subtitles_are_downloaded(fake_ydl, capsys):
     ydl = fake_ydl()
     gaps = {}
-    transcript = cli.fetch_transcript(ydl, with_polish(), gaps, ["pl.author", "de.author", "pl"])
+    transcript = transcripts.fetch_transcript(ydl, with_polish(), gaps, ["pl.author", "de.author", "pl"])
     assert list(transcript["tracks"]) == ["pl.author"]
     track = transcript["tracks"]["pl.author"]
     assert (track["language"], track["name"], track["kind"]) == ("pl", "Polish", "author")
@@ -816,12 +816,12 @@ def test_subtitles_of_their_own_on_the_page(info):
         "Polish, auto-translated (×1)")
     # the same source twice: once (without a kind YouTube's translation comes
     # before the author's subtitles)
-    versions, notes, _ = cli.resolve_versions([("timed", "pl"), ("timed", "pl.translated")],
-                                              transcript)
+    versions, notes, _ = transcripts.resolve_versions([("timed", "pl"), ("timed", "pl.translated")],
+                                                      transcript)
     assert versions == [("timed", "pl")]
     assert notes == ["timed:pl.translated: the same as timed:pl; shown once"]
     translation = transcript["translations"].pop("pl")
-    assert cli.version_source(transcript, "pl") == "pl"      # a kind shows them (16.12.2026)
+    assert transcripts.version_source(transcript, "pl") == "pl"      # a kind shows them (16.12.2026)
     transcript["translations"]["pl"] = translation
     # what the data have not: named with its reason
     info[common.NOT_SAVED_KEY] = {"transcript pl.auto-generated": {"reason": "YouTube has none",
@@ -843,14 +843,14 @@ def test_json_write_adds_subtitles_of_their_own(capsys, saved, youtube):
     saved.write_text(json.dumps(data), encoding="utf-8")
     args = cli.parse_args(["TESTVIDEO01", "--json", "add", "--transcript",
                            "timed:pl.author"])
-    assert cli.missing_for_update(data, args) == (False, ["pl.author"])
+    assert datafile.missing_for_update(data, args) == (False, ["pl.author"])
     # YouTube's data now lack them: noted, not asked for again
     assert cli.main(["TESTVIDEO01", "-o", str(saved.parent), "--json", "add",
                      "--transcript", "timed:pl.author"]) == 0
     after = json.loads(saved.read_text("utf-8"))[common.NOT_SAVED_KEY]
     assert after["transcript pl.author"]["reason"] == "YouTube has no subtitles by the author in 'pl'"
     capsys.readouterr()
-    assert cli.missing_for_update(json.loads(saved.read_text("utf-8")), args) == (False, [])
+    assert datafile.missing_for_update(json.loads(saved.read_text("utf-8")), args) == (False, [])
     assert ("No subtitles pl.author in the saved data (YouTube has no subtitles by the author "
             "in 'pl'); not asked for again.") in capsys.readouterr().out
 
@@ -860,14 +860,14 @@ def test_a_kind_names_whose_translation_it_is():
         "pl": {"language": "pl", "name": "Polish", "cues": []}},
         "own": {"de": {"language": "de", "name": "German", "cues": [], "own": {}},
                 "fr": {"language": "fr", "name": "French", "cues": [], "own": {}}}}
-    source = cli.version_source
+    source = transcripts.version_source
     assert source(transcript, "pl.translated") == "pl"
     assert source(transcript, "pl.own") == "pl.own"            # YouTube's, not one's own
-    assert not cli.available(transcript, "pl.own")
+    assert not transcripts.available(transcript, "pl.own")
     assert source(transcript, "de.own") == "de.own"
-    assert cli.available(transcript, "de.own") and cli.available(transcript, "fr.own")
+    assert transcripts.available(transcript, "de.own") and transcripts.available(transcript, "fr.own")
     assert source(transcript, "de.translated") == "de.translated"
-    assert not cli.available(transcript, "de.translated")
+    assert not transcripts.available(transcript, "de.translated")
     assert source(transcript, "de") == "de.own"                 # no kind: one's own
     assert source(transcript, "pl") == "pl"                     # … else YouTube's
     assert source(transcript, "fr") == "fr.own"
@@ -881,7 +881,7 @@ def test_a_kind_names_whose_translation_it_is():
 
 def with_own(info, language="pl", prefix="own"):
     transcript = info[common.TRANSCRIPT_KEY]
-    cli.set_own(transcript, language, {
+    transcripts.set_own(transcript, language, {
         "language": language, "name": {"pl": "Polish", "de": "German"}[language],
         "cues": [{"start": c["start"], "text": f"{prefix}: {c['text']}"} for c in transcript["cues"]],
         "own": {"file": f"x.{language}.own.srt", "date": "2026-11-25"}})
@@ -1455,14 +1455,14 @@ def test_the_original_of_the_other_kind_is_named(info):
     shown is the author's, named as for dual (review B4)."""
     transcript = info[common.TRANSCRIPT_KEY]
     transcript["kind"] = "manual"
-    versions, notes, _ = cli.resolve_versions([("timed", "en.auto-generated")], transcript)
+    versions, notes, _ = transcripts.resolve_versions([("timed", "en.auto-generated")], transcript)
     assert versions == [("timed", None)]
     assert notes == [f"timed:en.auto-generated: the original is {transcript['name']} (author); "
                      "shown as timed"]
-    assert cli.resolve_versions([("timed", "en.author")], transcript)[1] == []
+    assert transcripts.resolve_versions([("timed", "en.author")], transcript)[1] == []
     transcript["kind"] = "auto"
-    assert cli.resolve_versions([("plain", "en.auto-generated")], transcript)[1] == []
-    assert cli.resolve_versions([("plain", "en.author")], transcript)[1] == [
+    assert transcripts.resolve_versions([("plain", "en.auto-generated")], transcript)[1] == []
+    assert transcripts.resolve_versions([("plain", "en.author")], transcript)[1] == [
         f"plain:en.author: the original is {transcript['name']} (auto-generated); shown as plain"]
 
 
@@ -1505,8 +1505,8 @@ def test_a_note_of_the_translation_is_not_one_of_subtitles(info):
 
 def test_resolve_versions_edges(info):
     transcript = info[common.TRANSCRIPT_KEY]
-    assert cli.resolve_versions([("srt", None)], transcript) == ([], [], [])   # nothing asked
-    assert cli.resolve_versions([("dual", "fi")], transcript)[0] == [("timed", None)]
+    assert transcripts.resolve_versions([("srt", None)], transcript) == ([], [], [])   # nothing asked
+    assert transcripts.resolve_versions([("dual", "fi")], transcript)[0] == [("timed", None)]
 
 
 def test_ovr_names_an_own_translation_into_the_new_language(capsys, info):
@@ -1813,7 +1813,7 @@ def test_the_row_names_each_transcript_once(info, tmp_path):
     assert cli.srt_suffix(transcript, None) == ".en.auto-generated.srt"
     transcript["fixed"] = {"cues": [{"start": 0, "text": "x"}]}
     assert cli.srt_suffix(transcript, None) == ".en.fixed.srt"
-    assert cli.srt_suffix(transcript, cli.ORIGINAL_YOUTUBE) == ".en.auto-generated.srt"
+    assert cli.srt_suffix(transcript, transcripts.ORIGINAL_YOUTUBE) == ".en.auto-generated.srt"
     assert cli.srt_suffix(transcript, "de.author") == ".de.author.srt"
     assert cli.srt_suffix(transcript, "de") == ".de.translated.srt"
     # an HTTP error by its code alone, with the day of a refusal
@@ -1825,7 +1825,7 @@ def test_the_row_names_each_transcript_once(info, tmp_path):
 
 def test_the_six_cases_of_a_pair(info):
     transcript = with_pairs(info)
-    resolve = lambda *spec: cli.resolve_versions(list(spec), transcript)
+    resolve = lambda *spec: transcripts.resolve_versions(list(spec), transcript)
     # (1) both there, the same lines: dual; swapped columns are another card
     assert resolve(("dual", "de+pl"), ("dual", "pl+de"))[0] == [
         ("dual", ("de", "pl.own")), ("dual", ("pl.own", "de"))]
@@ -1855,17 +1855,17 @@ def test_the_six_cases_of_a_pair(info):
 
 def test_the_original_with_and_without_corrections(info):
     transcript = with_pairs(info, fixes=True)
-    resolve = lambda *spec: cli.resolve_versions(list(spec), transcript)
+    resolve = lambda *spec: transcripts.resolve_versions(list(spec), transcript)
     # without a kind and .fixed: with them; its own kind: YouTube's text
     assert resolve(("timed", None), ("timed", "en.fixed"))[0] == [("timed", None)]
-    assert resolve(("timed", "en.auto-generated"))[0] == [("timed", cli.ORIGINAL_YOUTUBE)]
+    assert resolve(("timed", "en.auto-generated"))[0] == [("timed", transcripts.ORIGINAL_YOUTUBE)]
     assert resolve(("dual", "en.auto-generated+en.fixed"))[0] == [
-        ("dual", (cli.ORIGINAL_YOUTUBE, None))]
+        ("dual", (transcripts.ORIGINAL_YOUTUBE, None))]
     # without corrections: its own kind is the original as it is, .fixed not there
     transcript.pop("fixed")
     assert resolve(("timed", "en.auto-generated"), ("timed", None)) == (
         [("timed", None)], ["timed: the same as timed; shown once"], [])
-    assert resolve(("timed", "en.fixed")) == ([], [], [("timed:en.fixed", cli.ORIGINAL_FIXED)])
+    assert resolve(("timed", "en.fixed")) == ([], [], [("timed:en.fixed", transcripts.ORIGINAL_FIXED)])
     html = render(info, [("plain", None), ("timed", "en.fixed")])
     assert row(html, "Transcript") == ("Original: English, auto-generated (×1); "
                                        "English, auto-generated, fixed: not available "
@@ -1905,13 +1905,13 @@ def test_pairs_and_the_srt_files_the_command_and_what_is_asked_for(info):
     # SRT: YouTube's of each column, never one's own or the corrections
     assert [t[:2] for t in cli.srt_tracks(info, spec)] == [
         ("de", "translated"), ("en", "auto-generated"), ("fr", "author")]
-    assert cli.source_keys([("timed", "de.fixed"), ("dual", "pl+en.fixed")], None) == ["pl"]
+    assert transcripts.source_keys([("timed", "de.fixed"), ("dual", "pl+en.fixed")], None) == ["pl"]
     # Command (step 5c): what YouTube gives from scratch
     html = render(info, spec)
     assert re.search(r'<code class="command">(.*?)</code>', html).group(1).endswith(
         "--transcript timed:de,dual:fr.author,timed")
     # --json add asks for each side as dual would (one's own and corrections: nothing)
-    assert cli.source_keys([("dual", "de+pl.own"), ("dual", "it+fr.author")], "en") == [
+    assert transcripts.source_keys([("dual", "de+pl.own"), ("dual", "it+fr.author")], "en") == [
         "de", "it", "fr.author"]
 
 
@@ -1957,8 +1957,8 @@ def test_pairs_made_by_the_program_in_the_player(info, chromium, tmp_path):
 def test_the_command_keeps_what_youtube_gives(info, spec, command):
     transcript = info[common.TRANSCRIPT_KEY]
     for code in ("de", "fr", "es"):
-        cli.set_own(transcript, code, {"language": code, "cues": transcript["cues"],
-                                       "own": {"file": f"x.{code}.own.srt", "date": "2026-12-01"}})
+        transcripts.set_own(transcript, code, {"language": code, "cues": transcript["cues"],
+                                               "own": {"file": f"x.{code}.own.srt", "date": "2026-12-01"}})
     with_own(info)
     # every version above is there, so that what is tested is what YouTube gives
     cues = transcript["cues"]
@@ -1996,14 +1996,14 @@ def test_no_advice_about_subtitles_the_command_names(fake_ydl, capsys):
     their own already saved are not among its keys; named in the command,
     they are not advised either (the user, 30.12.2026)."""
     info = with_polish()
-    transcript = cli.fetch_transcript(fake_ydl(), info, {}, [])
-    url = cli.json3_url(cli.choose_caption_track(info)[2])
+    transcript = transcripts.fetch_transcript(fake_ydl(), info, {}, [])
+    url = transcripts.json3_url(transcripts.choose_caption_track(info)[2])
     capsys.readouterr()
 
     def refused(**named):
-        cli.caption_cache.clear()
-        cli.add_sources(fake_ydl(fail_translations=99), info, transcript, url, ["pl"], {},
-                        **named)
+        transcripts.caption_cache.clear()
+        transcripts.add_sources(fake_ydl(fail_translations=99), info, transcript, url, ["pl"], {},
+                                **named)
         return capsys.readouterr().out
 
     assert "To show them, name the kind: plain:pl.author." in refused()
@@ -2019,10 +2019,10 @@ def test_json_add_tells_add_sources_what_the_command_names(saved, monkeypatch):
     data[common.NOT_SAVED_KEY] = {"transcript pl": {"reason": "refused", "again": True}}
     args = cli.parse_args(["TESTVIDEO01", "--json", "add", "--transcript",
                            "dual:pl,timed:fr.author"])
-    whole, targets = cli.missing_for_update(data, args)
+    whole, targets = datafile.missing_for_update(data, args)
     assert (whole, targets) == (False, ["pl"])   # the subtitles are there: not fetched
     seen = {}
-    monkeypatch.setattr(cli, "add_sources",
+    monkeypatch.setattr(transcripts, "add_sources",
                         lambda *a, **kw: seen.update(keys=a[4], named=a[7] if len(a) > 7
                                                      else kw.get("named")))
     fresh = {"id": "TESTVIDEO01",

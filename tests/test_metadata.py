@@ -5,7 +5,7 @@ import datetime as dt
 import pytest
 import yt_dlp
 
-from yt2html import cli, common, fetching
+from yt2html import cli, common, datafile, fetching
 
 EPOCH = int(dt.datetime(2026, 11, 6, 14, 5).timestamp())   # local time
 
@@ -37,12 +37,12 @@ def render(info):
     ({"comments": None, common.COMMENTS_MESSAGE_KEY: "Comments are turned off."}, "turned-off"),
 ])
 def test_comment_status(info, change, status):
-    assert cli.comment_status({**info, **change}) == status
+    assert datafile.comment_status({**info, **change}) == status
 
 
 def test_comment_status_without_comments(info):
     info.pop("comments")
-    assert cli.comment_status(info) == "not-downloaded"
+    assert datafile.comment_status(info) == "not-downloaded"
 
 
 def test_metadata_is_written_and_read_back(info, tmp_path):

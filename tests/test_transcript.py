@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from yt2html import cli, common, fetching
+from yt2html import cli, common, fetching, transcripts
 
 from conftest import (ORIGINAL_CAPTIONS, FakeHTTPError, FakeYDL, caption_formats,
                       translated_captions, watch_page)
@@ -65,27 +65,27 @@ class TestChooseTrack:
             auto[f"{lang}-orig"] = caption_formats(f"{lang} (Original)")
             auto[lang] = caption_formats(lang)
         info = {"automatic_captions": auto, common.CAPTION_KEY: {"language": "en", "kind": "asr"}}
-        assert cli.choose_caption_track(info)[:2] == ("auto", "en")
+        assert transcripts.choose_caption_track(info)[:2] == ("auto", "en")
 
     def test_author_subtitles_preferred(self):
         info = {"subtitles": {"en-US": caption_formats("English"), "live_chat": [{"ext": "json"}]},
                 "automatic_captions": {"en-orig": caption_formats("English (Original)")}}
-        assert cli.choose_caption_track(info)[:2] == ("manual", "en-US")
+        assert transcripts.choose_caption_track(info)[:2] == ("manual", "en-US")
 
     def test_subtitles_in_another_language_are_not_the_transcript(self):
         info = {"subtitles": {"de": caption_formats("German")},
                 "automatic_captions": {"en-orig": caption_formats("English (Original)")}}
-        assert cli.choose_caption_track(info)[:2] == ("auto", "en")
+        assert transcripts.choose_caption_track(info)[:2] == ("auto", "en")
 
     def test_original_language_from_yt_dlp_formats(self):
         auto = {f"{l}-orig": caption_formats(l) for l in ("ar", "en")}
         info = {"automatic_captions": auto,
                 "formats": [{"language": "ar", "language_preference": -1},
                             {"language": "en-US", "language_preference": 10}]}
-        assert cli.choose_caption_track(info)[:2] == ("auto", "en")
+        assert transcripts.choose_caption_track(info)[:2] == ("auto", "en")
 
     def test_nothing_available(self):
-        assert cli.choose_caption_track({}) is None
+        assert transcripts.choose_caption_track({}) is None
 
     def test_the_original_wins_over_a_dubs_default(self):
         # 8etkFuBLGZ0 (20.11.2026): Polish original, an English auto-dub; for
@@ -96,17 +96,17 @@ class TestChooseTrack:
                    {"format_id": "140-1", "language": "en-US", "language_preference": -1}]
         info = {"automatic_captions": auto, "formats": formats,
                 common.CAPTION_KEY: {"language": "en-US", "kind": "asr"}}
-        assert cli.transcript_language(info) == "pl"
-        assert cli.choose_caption_track(info)[:2] == ("auto", "pl")
+        assert transcripts.transcript_language(info) == "pl"
+        assert transcripts.choose_caption_track(info)[:2] == ("auto", "pl")
         # the author's Polish subtitles first: the dub's kind (asr) does not decide
         info["subtitles"] = {"pl": caption_formats("Polish")}
-        assert cli.choose_caption_track(info)[:2] == ("manual", "pl")
+        assert transcripts.choose_caption_track(info)[:2] == ("manual", "pl")
         # marked only by YouTube's kind in the address (no language preference)
         del info["subtitles"]
         address = "https://x/videoplayback?xtags=acont%3D"
         info["formats"] = [{"language": "pl", "url": address + "original%3Alang%3Dpl&n=1"},
                            {"language": "en-US", "url": address + "dubbed-auto%3Alang%3Den-US"}]
-        assert cli.choose_caption_track(info)[:2] == ("auto", "pl")
+        assert transcripts.choose_caption_track(info)[:2] == ("auto", "pl")
 
     def test_the_pages_default_stands_when_it_agrees_or_nothing_is_marked(self):
         auto = {f"{lang}-orig": caption_formats(lang) for lang in ("en", "pl")}
@@ -114,22 +114,22 @@ class TestChooseTrack:
         # the same language in another variant (en-US original, "en" captions)
         info = {"automatic_captions": auto, **default,
                 "formats": [{"language": "en-US", "language_preference": 10}]}
-        assert cli.transcript_language(info) == "en"
+        assert transcripts.transcript_language(info) == "en"
         # one audio language, nothing marked (the video's "language" is a guess)
         info = {"automatic_captions": auto, **default, "language": "pl",
                 "formats": [{"language": "pl", "language_preference": -1}]}
-        assert cli.transcript_language(info) == "en"
+        assert transcripts.transcript_language(info) == "en"
         # no default: a mark without a language is passed over; else the video's language
         info = {"automatic_captions": auto, "language": "pl",
                 "formats": [{"language_preference": 10},
                             {"language": "en-US", "language_preference": 10}]}
-        assert cli.transcript_language(info) == "en-US"
+        assert transcripts.transcript_language(info) == "en-US"
         info["formats"] = []
-        assert cli.transcript_language(info) == "pl"
+        assert transcripts.transcript_language(info) == "pl"
 
 
 def test_json3_captions():
-    cues = cli.parse_json3_captions(ORIGINAL_CAPTIONS)
+    cues = transcripts.parse_json3_captions(ORIGINAL_CAPTIONS)
     assert cues == [{"start": 0.0, "text": "Hello and welcome"},
                     {"start": 6.0, "text": "first line second line"},
                     {"start": 120.0, "text": "[Music]"}]
@@ -142,13 +142,13 @@ def english_info():
 
 class TestFetching:
     def test_transcript(self, fake_ydl):
-        transcript = cli.fetch_transcript(fake_ydl(), english_info(), {})
+        transcript = transcripts.fetch_transcript(fake_ydl(), english_info(), {})
         assert transcript["name"] == "English" and transcript["kind"] == "auto"
         assert len(transcript["cues"]) == 3
 
     def test_two_translations_keep_timing(self, fake_ydl):
         ydl = fake_ydl()
-        transcript = cli.fetch_transcript(ydl, english_info(), {}, ["pl", "de"])
+        transcript = transcripts.fetch_transcript(ydl, english_info(), {}, ["pl", "de"])
         assert set(transcript["translations"]) == {"pl", "de"}
         assert any("tlang=pl" in url for url in ydl.urls)
         texts = cli.align_translation(transcript["cues"], transcript["translations"]["pl"]["cues"])
@@ -158,7 +158,7 @@ class TestFetching:
         # asked once, not retried: the page is made without it (it counts as finished)
         ydl = fake_ydl(fail_translations=1)
         gaps = {}
-        transcript = cli.fetch_transcript(ydl, english_info(), gaps, ["pl", "de"])
+        transcript = transcripts.fetch_transcript(ydl, english_info(), gaps, ["pl", "de"])
         assert set(transcript["translations"]) == {"de"}
         assert gaps == {
             "transcript pl": {"reason": "YouTube refused to send it (HTTP 429 Too Many Requests)",
@@ -178,7 +178,7 @@ class TestFetching:
                     raise OSError("ERROR: [youtube] X: offline\nmore")
                 return super().urlopen(url)
         gaps = {}
-        cli.fetch_transcript(Broken(), english_info(), gaps, ["pl"])
+        transcripts.fetch_transcript(Broken(), english_info(), gaps, ["pl"])
         assert gaps["transcript pl"]["reason"] == "the download failed (offline)"
         assert gaps["transcript pl"]["again"] is True
 
@@ -188,7 +188,7 @@ class TestFetching:
         now = [100.0]
         monkeypatch.setattr(cli.time, "monotonic", lambda: now[0])
         monkeypatch.setattr(cli.time, "sleep", lambda seconds: now.__setitem__(0, now[0] + seconds))
-        monkeypatch.setattr(cli, "translation_wait", lambda: 75.0)
+        monkeypatch.setattr(transcripts, "translation_wait", lambda: 75.0)
         return now
 
     def test_each_translation_waits_after_the_one_before(self, fake_ydl, clock, capsys):
@@ -197,39 +197,39 @@ class TestFetching:
         # before (the user, 29.11.2026); the original does not wait. The console
         # gives the gap YouTube sees and the real wait (the user, 15.12.2026).
         clock[0] = 120.0
-        cli.fetch_transcript(fake_ydl(), english_info(), {}, ["pl", "de"],
-                             not_before=cli.Deadline(100.0, 80.0))
+        transcripts.fetch_transcript(fake_ydl(), english_info(), {}, ["pl", "de"],
+                                     not_before=transcripts.Deadline(100.0, 80.0))
         out = capsys.readouterr().out
         assert out.count("  Waiting 80 s (real 60 s)...") == 1
         assert out.count("  Waiting 75 s (real 75 s)...") == 1
         assert "requested too soon" not in out
         assert clock[0] == 255.0
-        cli.fetch_transcript(fake_ydl(), english_info(), {}, ["pl", "de"],
-                             not_before=cli.Deadline(100.0, 80.0))
+        transcripts.fetch_transcript(fake_ydl(), english_info(), {}, ["pl", "de"],
+                                     not_before=transcripts.Deadline(100.0, 80.0))
         assert "Waiting" not in capsys.readouterr().out      # downloaded already: no wait
 
     def test_the_next_video_s_translation_waits_after_this_one_s(self, fake_ydl, clock, capsys):
         # in one run (a list): the wait counts from the last translation asked for,
         # refused ones too, when that ends later than the video's own wait
-        cli.fetch_transcript(fake_ydl(fail_translations=1), english_info(), {}, ["pl"],
-                             not_before=cli.Deadline(30.0, 70.0))
+        transcripts.fetch_transcript(fake_ydl(fail_translations=1), english_info(), {}, ["pl"],
+                                     not_before=transcripts.Deadline(30.0, 70.0))
         assert clock[0] == 100.0
         assert "  Waiting 70 s (real 0 s)..." in capsys.readouterr().out   # said even so
-        cli.caption_cache.clear()                        # another video
-        cli.fetch_transcript(fake_ydl(), english_info(), {}, ["de"],
-                             not_before=cli.Deadline(60.0, 70.0))
+        transcripts.caption_cache.clear()                        # another video
+        transcripts.fetch_transcript(fake_ydl(), english_info(), {}, ["de"],
+                                     not_before=transcripts.Deadline(60.0, 70.0))
         assert "  Waiting 75 s (real 75 s)..." in capsys.readouterr().out and clock[0] == 175.0
 
     def test_a_gap_already_longer_is_given_as_it_is(self, fake_ydl, clock, capsys):
         # drawn 52 s, but the video's data took 70 s: YouTube sees 70 s, not 52
         clock[0] = 170.0
-        cli.fetch_transcript(fake_ydl(), english_info(), {}, ["pl"],
-                             not_before=cli.Deadline(100.0, 52.0))
+        transcripts.fetch_transcript(fake_ydl(), english_info(), {}, ["pl"],
+                                     not_before=transcripts.Deadline(100.0, 52.0))
         assert "  Waiting 70 s (real 0 s)..." in capsys.readouterr().out
 
     def test_wait_is_random_within_the_range(self, monkeypatch):
         monkeypatch.setattr(cli.random, "uniform", lambda a, b: (a, b))
-        assert cli.translation_wait() == (10, 30)
+        assert transcripts.translation_wait() == (10, 30)
 
     @pytest.mark.parametrize("target, kwargs, message", [
         ("fr", {}, "(available: de, pl)"),
@@ -238,8 +238,8 @@ class TestFetching:
     def test_translation_not_there(self, fake_ydl, target, kwargs, message, capsys):
         # what YouTube does not have: the transcript without it, with the reason
         gaps = {}
-        transcript = cli.fetch_transcript(fake_ydl(**kwargs), english_info(), gaps,
-                                          [target, "de"])
+        transcript = transcripts.fetch_transcript(fake_ydl(**kwargs), english_info(), gaps,
+                                                  [target, "de"])
         assert target not in transcript["translations"]
         assert ("de" in transcript["translations"]) is not bool(kwargs)   # the others still come
         assert message in gaps[f"transcript {target}"]["reason"]
@@ -250,18 +250,18 @@ class TestFetching:
     def test_no_translation_into_the_original_itself(self, fake_ydl, capsys):
         # plain:en of an English video is the original: nothing to ask, nothing missing
         gaps = {}
-        transcript = cli.fetch_transcript(fake_ydl(), english_info(), gaps, ["en-GB", "de"])
+        transcript = transcripts.fetch_transcript(fake_ydl(), english_info(), gaps, ["en-GB", "de"])
         assert list(transcript["translations"]) == ["de"] and gaps == {}
         assert "en-GB" not in capsys.readouterr().out
 
     def test_no_transcript(self, fake_ydl):
         gaps = {}
-        assert cli.fetch_transcript(fake_ydl(), {}, gaps, ["pl"]) is None   # a note, no error
+        assert transcripts.fetch_transcript(fake_ydl(), {}, gaps, ["pl"]) is None   # a note, no error
         assert gaps == {"transcript": {"reason": "the video has no captions",
                                        "date": dt.date.today().isoformat(), "again": False}}
 
     @pytest.mark.parametrize("signed_in, age, formats, reason, again", [
-        (False, 18, [], cli.AGE_GATE_REASON, True),       # kept back: asked again
+        (False, 18, [], transcripts.AGE_GATE_REASON, True),       # kept back: asked again
         (True, 18, [], "the video has no captions", False),   # signed in: none indeed
         (False, 18, [{"format_id": "18"}], "the video has no captions", False),  # it came
         (False, 0, [], "the video has no captions", False),
@@ -274,23 +274,23 @@ class TestFetching:
                 return type("Extractor", (), {"is_authenticated": signed_in})()
         gaps = {}
         info = {"age_limit": age, "formats": formats}
-        assert cli.fetch_transcript(Ydl(), info, gaps, []) is None
+        assert transcripts.fetch_transcript(Ydl(), info, gaps, []) is None
         assert gaps["transcript"]["reason"] == reason and gaps["transcript"]["again"] is again
         hint = "; try with --cookies BROWSER" in capsys.readouterr().out
         assert hint is again
         # a yt-dlp that cannot tell: not signed in
         if age and not formats:
             gaps = {}
-            cli.fetch_transcript(fake_ydl(), info, gaps, [])
-            assert gaps["transcript"]["reason"] == cli.AGE_GATE_REASON
+            transcripts.fetch_transcript(fake_ydl(), info, gaps, [])
+            assert gaps["transcript"]["reason"] == transcripts.AGE_GATE_REASON
 
     def test_failed_download_stops(self, fake_ydl):
         class Broken(fake_ydl):
             def urlopen(self, url):
                 raise OSError("offline")
         # may pass: nothing saved, so the next run tries again
-        with pytest.raises(cli.TranscriptError, match=r"could not download the transcript \(offline\); nothing was saved"):
-            cli.fetch_transcript(Broken(), english_info(), {})
+        with pytest.raises(transcripts.TranscriptError, match=r"could not download the transcript \(offline\); nothing was saved"):
+            transcripts.fetch_transcript(Broken(), english_info(), {})
 
 
 class TestSpec:
@@ -479,15 +479,15 @@ class TestOriginalFromTheWatchPage:
 
     def test_the_page_tells_the_original_when_the_formats_do_not(self):
         info = without_audio_tracks()
-        assert cli.transcript_language(info) == "en"      # the dub's captions, as before
+        assert transcripts.transcript_language(info) == "en"      # the dub's captions, as before
         info[common.ORIGINAL_AUDIO_KEY] = "pl"
-        assert cli.marked_original_language(info) == "pl"
-        assert cli.transcript_language(info) == "pl"
-        assert cli.choose_caption_track(info)[:2] == ("auto", "pl")
-        assert not cli.original_uncertain(info)
+        assert transcripts.marked_original_language(info) == "pl"
+        assert transcripts.transcript_language(info) == "pl"
+        assert transcripts.choose_caption_track(info)[:2] == ("auto", "pl")
+        assert not transcripts.original_uncertain(info)
         # the formats' mark comes first
         info["formats"] = [{"language": "de", "language_preference": 10}]
-        assert cli.transcript_language(info) == "de"
+        assert transcripts.transcript_language(info) == "de"
 
     def test_the_formats_table_takes_the_same_language(self):
         # an audio format without a language takes the original's (the guess of
@@ -507,33 +507,33 @@ class TestOriginalFromTheWatchPage:
         page = {common.CAPTION_KEY: {"language": "en"}, common.ORIGINAL_AUDIO_KEY: "pl",
                 common.TRANSLATIONS_KEY: {"de": "German"}, "title": "not taken"}
         fresh = {"id": "x", "title": "fresh", common.ORIGINAL_AUDIO_KEY: "stale"}
-        assert cli.with_page_choices(fresh, page) == {
+        assert transcripts.with_page_choices(fresh, page) == {
             "id": "x", "title": "fresh", common.CAPTION_KEY: {"language": "en"},
             common.ORIGINAL_AUDIO_KEY: "pl", common.TRANSLATIONS_KEY: {"de": "German"}}
-        assert cli.with_page_choices(fresh, None)[common.ORIGINAL_AUDIO_KEY] is None
+        assert transcripts.with_page_choices(fresh, None)[common.ORIGINAL_AUDIO_KEY] is None
 
 
 class TestOriginalUncertain:
     def test_when(self):
         info = without_audio_tracks()
-        assert cli.original_uncertain(info)
+        assert transcripts.original_uncertain(info)
         # one language recognised: no dubs to mistake it for
         del info["automatic_captions"]["pl-orig"]
-        assert not cli.original_uncertain(info)
+        assert not transcripts.original_uncertain(info)
         info["automatic_captions"]["pl-orig"] = []          # a track without formats
-        assert not cli.original_uncertain(info)
+        assert not transcripts.original_uncertain(info)
         # marked: in the formats, or on the page
-        assert not cli.original_uncertain(without_audio_tracks(
+        assert not transcripts.original_uncertain(without_audio_tracks(
             formats=[{"language": "pl", "language_preference": 10}]))
-        assert not cli.original_uncertain(without_audio_tracks(
+        assert not transcripts.original_uncertain(without_audio_tracks(
             **{common.ORIGINAL_AUDIO_KEY: "pl"}))
 
     def test_the_transcript_is_not_called_original(self):
         info = without_audio_tracks()
-        transcript = cli.fetch_transcript(FakeYDL(), info, {})
+        transcript = transcripts.fetch_transcript(FakeYDL(), info, {})
         assert transcript["language"] == "en" and transcript["original"] is False
         info[common.ORIGINAL_AUDIO_KEY] = "pl"
-        transcript = cli.fetch_transcript(FakeYDL(), info, {})
+        transcript = transcripts.fetch_transcript(FakeYDL(), info, {})
         assert transcript["language"] == "pl" and transcript["original"] is True
 
     def test_on_the_page(self, info):

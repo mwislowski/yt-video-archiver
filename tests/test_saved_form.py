@@ -6,7 +6,7 @@ import datetime as dt
 import json
 
 import yt2html
-from yt2html import cli, common
+from yt2html import cli, common, datafile, fetching, transcripts
 from conftest import caption_formats
 
 BUILT = dt.datetime(2026, 11, 27, 12, 0)
@@ -94,7 +94,7 @@ def youtube_data(info) -> dict:
 
 def through_file(info) -> dict:
     """The data as --json use reads them back from the data file."""
-    return json.loads(cli.data_text(info))
+    return json.loads(datafile.data_text(info))
 
 
 def render(info) -> str:
@@ -132,11 +132,11 @@ def test_the_data_file_keeps_what_the_program_reads(info):
                               "filesize": 7 * MB, "language": "en",
                               "language_preference": -1, "protocol": "https",
                               "format_note": "original, medium",
-                              cli.AUDIO_KIND_KEY: "original"}
-    assert formats["140-1"][cli.AUDIO_KIND_KEY] == "dubbed-auto"
-    assert formats["234"][cli.AUDIO_KIND_KEY] == "original"         # from the HLS path
-    assert cli.AUDIO_KIND_KEY not in formats["137"]
-    assert cli.audio_kind(formats["140-1"]) == "dubbed-auto"
+                              common.AUDIO_KIND_KEY: "original"}
+    assert formats["140-1"][common.AUDIO_KIND_KEY] == "dubbed-auto"
+    assert formats["234"][common.AUDIO_KIND_KEY] == "original"         # from the HLS path
+    assert common.AUDIO_KIND_KEY not in formats["137"]
+    assert fetching.audio_kind(formats["140-1"]) == "dubbed-auto"
     # captions: every language with its name (none without formats); live chat
     # as an empty entry
     assert saved["subtitles"] == {"pl": [{"name": "Polish"}], "live_chat": [{}]}
@@ -152,12 +152,12 @@ def test_the_data_file_keeps_what_the_program_reads(info):
                 common.TRANSLATIONS_KEY, common.DOWNLOAD_KEY, common.ARCHIVED_KEY):
         assert saved[key] == json.loads(json.dumps(info[key])), key
     # keys with None stay: "comments": None means turned off
-    assert cli.saved_form({"id": "x", "comments": None, "comment_count": None}) == \
+    assert datafile.saved_form({"id": "x", "comments": None, "comment_count": None}) == \
            {"id": "x", "comments": None, "comment_count": None}
 
 
 def test_no_ip_address_in_the_data_file(info):
-    text = cli.data_text(youtube_data(info)).decode("utf-8")
+    text = datafile.data_text(youtube_data(info)).decode("utf-8")
     assert IP not in text and "googlevideo" not in text and "timedtext" not in text
 
 
@@ -167,7 +167,7 @@ def test_an_address_with_an_ip_address_is_left_out_wherever_it_is(capsys):
             "thumbnails": [{"url": address}, {"url": "https://img.test/b.jpg"}],
             common.CARDS_KEY: [{"title": address, "image": address, "url": "https://x.test/"}],
             common.VIDEO_KEY: {"sources": [address, "kept"]}}
-    assert cli.saved_form(data) == {
+    assert datafile.saved_form(data) == {
         "id": "x", "description": address,      # what people wrote stays as it is
         "thumbnails": [{}, {"url": "https://img.test/b.jpg"}],
         common.CARDS_KEY: [{"title": address, "url": "https://x.test/"}],
@@ -175,7 +175,7 @@ def test_an_address_with_an_ip_address_is_left_out_wherever_it_is(capsys):
     assert ("Note: left out of the saved data, as they hold an IP address: thumbnail, "
             f"thumbnails[].url, {common.CARDS_KEY}[].image, {common.VIDEO_KEY}.sources[]"
             in capsys.readouterr().out)
-    cli.saved_form(data)
+    datafile.saved_form(data)
 
 
 def test_json_merge_writes_the_data_file_form(capsys, tmp_path, info):
@@ -186,7 +186,7 @@ def test_json_merge_writes_the_data_file_form(capsys, tmp_path, info):
     starts = (0, 6000, 120000)
     for language, kind in (("de", "own"), ("en", "fixed")):
         srt = tmp_path / f"Title [TESTVIDEO01].{language}.{kind}.srt"
-        srt.write_text("\n".join(f"{i}\n{cli.srt_time(s)} --> {cli.srt_time(s + 2000)}\n"
+        srt.write_text("\n".join(f"{i}\n{transcripts.srt_time(s)} --> {transcripts.srt_time(s + 2000)}\n"
                                  f"line {i}\n" for i, s in enumerate(starts, 1)), encoding="utf-8")
         assert cli.main(["--json", "merge", str(srt), "-o", str(tmp_path)]) == 0
         text = path.read_text("utf-8")

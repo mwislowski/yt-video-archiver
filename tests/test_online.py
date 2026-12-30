@@ -13,7 +13,7 @@ import warnings
 import pytest
 
 import yt2html
-from yt2html import cli, common, fetching, index
+from yt2html import cli, common, fetching, index, transcripts
 
 pytestmark = pytest.mark.online
 
@@ -149,9 +149,9 @@ def test_srt_made_from_the_transcript_is_youtubes_srt():
         info = ydl.sanitize_info(ydl.extract_info(URL + "hz6-3-7GGyI", download=False))
         tracks = cli.subtitle_tracks(info)
         url = next(iter(tracks["author"].values() or tracks["auto-generated"].values()))
-        theirs = cli.read_url(ydl, cli.with_query(url, fmt="srt")).decode("utf-8")
-        ours = cli.cues_srt(cli.parse_json3_captions(
-            json.loads(cli.read_url(ydl, url)))).decode("utf-8")
+        theirs = transcripts.read_url(ydl, transcripts.with_query(url, fmt="srt")).decode("utf-8")
+        ours = cli.cues_srt(transcripts.parse_json3_captions(
+            json.loads(transcripts.read_url(ydl, url)))).decode("utf-8")
 
     def blocks(text):
         return [re.sub(r"\s+", " ", block.strip()) for block in

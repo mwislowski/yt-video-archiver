@@ -7,7 +7,7 @@ import re
 
 import pytest
 
-from yt2html import cli, common
+from yt2html import cli, common, datafile, transcripts
 
 TODAY = dt.date.today()
 STARTS = (0, 6000, 120000)   # the transcript's lines in the test data (conftest.info)
@@ -19,7 +19,7 @@ def run(capsys, *argv):
 
 
 def stamp(ms):
-    return cli.srt_time(ms)
+    return transcripts.srt_time(ms)
 
 
 def own_srt(folder, language, texts=("Hallo", "Zeilen", "[Musik]"), starts=STARTS,
@@ -82,9 +82,9 @@ def test_merge_adds_the_translation_and_leaves_the_page(capsys, tmp_path, saved)
     # --json add then asks YouTube for nothing in that language, unless asked
     # for its translation by name
     args = argparse.Namespace(transcript=[("plain", None), ("dual", "de"), ("plain", "de")])
-    assert cli.missing_for_update(after, args) == (False, [])
+    assert datafile.missing_for_update(after, args) == (False, [])
     args = argparse.Namespace(transcript=[("dual", "de.translated")])
-    assert cli.missing_for_update(after, args) == (False, ["de"])
+    assert datafile.missing_for_update(after, args) == (False, ["de"])
 
 
 def test_the_hints_keep_the_page_as_it_is(capsys, tmp_path, saved):

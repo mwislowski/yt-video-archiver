@@ -158,7 +158,7 @@ def test_a_page_rule_reaches_the_index_only_on_purpose():
 # --------------------------------------------------------------------------
 
 PACKAGE = ROOT / "yt2html"
-LAYERS = ["common", "fetching", "player", "cli", "index"]   # from the lowest
+LAYERS = ["common", "fetching", "transcripts", "datafile", "player", "cli", "index"]
 # Imports inside functions, against the layers: (the module, what it imports).
 # cli starts the index, which is built on cli: the one circle left.
 INSIDE_FUNCTIONS = {("cli", "index")}

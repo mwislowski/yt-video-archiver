@@ -11,7 +11,7 @@ import urllib3
 import yt_dlp
 from yt_dlp.networking.exceptions import TransportError
 
-from yt2html import cli, common, fetching
+from yt2html import cli, common, fetching, transcripts
 from conftest import REAL_CONNECTED, caption_formats
 
 DNS = "[Errno 11001] getaddrinfo failed"
@@ -36,14 +36,14 @@ def with_page(capsys, saved):
 
 def failing(monkeypatch, error):
     """Translations (tlang) fail with `error`; the rest is YouTube as faked."""
-    real = cli.read_url
+    real = transcripts.read_url
 
     def read_url(ydl, url):
         if "tlang=" in url:
             raise error
         return real(ydl, url)
 
-    monkeypatch.setattr(cli, "read_url", read_url)
+    monkeypatch.setattr(transcripts, "read_url", read_url)
 
 
 def test_a_translation_without_connection_stops_and_writes_nothing(capsys, saved, youtube,
@@ -144,13 +144,13 @@ def test_the_transcript_and_subtitles_stop_on_a_reset_out_of_reach(monkeypatch):
     info = {"automatic_captions": {"en-orig": caption_formats("English (Original)")},
             "subtitles": {"pl": caption_formats("Polish")}}
     with pytest.raises(fetching.NoConnection, match=RESET):
-        cli.fetch_transcript(Reset(), info, {})
+        transcripts.fetch_transcript(Reset(), info, {})
     with pytest.raises(fetching.NoConnection, match=RESET):
-        cli.add_tracks(Reset(), info, {"language": "en", "cues": []}, ["pl.author"], {})
+        transcripts.add_tracks(Reset(), info, {"language": "en", "cues": []}, ["pl.author"], {})
     monkeypatch.setattr(fetching, "connected", lambda: True)   # in reach: as before
-    with pytest.raises(cli.TranscriptError,
+    with pytest.raises(transcripts.TranscriptError,
                        match=f"could not download the transcript \\({RESET}\\); nothing"):
-        cli.fetch_transcript(Reset(), info, {})
+        transcripts.fetch_transcript(Reset(), info, {})
 
 
 def test_the_system_s_words_wherever_they_are():
@@ -219,7 +219,7 @@ def test_the_videos_after_it_are_not_tried(capsys, tmp_path, two):
     assert calls == ["AAAAAAAAAAA", "BBBBBBBBBBB"] and "stopped" not in out, (calls, out)
     # an error of the program's own with the sign in it
     def archive(source, args, outcome):
-        raise cli.TranscriptError(f"could not download the transcript ({DNS})")
+        raise transcripts.TranscriptError(f"could not download the transcript ({DNS})")
     calls = two(archive)
     code, out = run(capsys, "AAAAAAAAAAA", "BBBBBBBBBBB", "-o", str(tmp_path))
     assert calls == ["AAAAAAAAAAA"] and "stopped: no connection" in out
@@ -275,7 +275,7 @@ def test_subtitles_of_their_own_without_connection():
     transcript = {"language": "en", "cues": []}
     gaps = {}
     with pytest.raises(fetching.NoConnection):
-        cli.add_tracks(Offline(), info, transcript, ["pl.author"], gaps)
+        transcripts.add_tracks(Offline(), info, transcript, ["pl.author"], gaps)
     assert gaps == {} and "tracks" not in transcript
 
 
@@ -353,7 +353,7 @@ def outcomes(*results):
         if result == "other":
             raise fetching.VideoUnavailable("ERROR", "Video unavailable")
         if result == "words":   # the words, but not a refusal of the video's data
-            raise cli.TranscriptError(f"could not download the transcript ({BOT})")
+            raise transcripts.TranscriptError(f"could not download the transcript ({BOT})")
         return result
     return archive
 

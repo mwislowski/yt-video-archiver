@@ -8,7 +8,7 @@ import re
 import pytest
 
 import yt2html
-from yt2html import cli, common, fetching
+from yt2html import cli, common, datafile, fetching, transcripts
 from conftest import caption_formats, watch_page
 
 DAY = dt.date(2026, 11, 5)
@@ -146,7 +146,7 @@ def test_fetch_info_keeps_the_download_settings(monkeypatch, info, capsys):
     monkeypatch.setattr(cli.yt_dlp, "YoutubeDL", Fake)
     monkeypatch.setattr(cli.shutil, "which", lambda name: None)  # whatever this computer has
     args = cli.parse_args(["u", "--cookies", "firefox:/home/me/profile"])
-    monkeypatch.setattr(cli, "fetch_transcript", lambda *a, **k: pytest.fail("no --transcript"))
+    monkeypatch.setattr(transcripts, "fetch_transcript", lambda *a, **k: pytest.fail("no --transcript"))
     fetched = cli.fetch_info("u", args)                  # no --transcript: not downloaded
     # --cookies without a YouTube sign-in: a note, nothing saved of it, no browser name
     assert fetched[common.DOWNLOAD_KEY] == {"yt2html": yt2html.__version__, "deno": False}
@@ -169,7 +169,7 @@ def test_fetch_info_keeps_the_download_settings(monkeypatch, info, capsys):
     assert cli.fetch_info("u", args)[common.DOWNLOAD_KEY]["deno"] is True
     # --transcript dual: translations a random 10-30 s after fetching started
     asked = []
-    monkeypatch.setattr(cli, "fetch_transcript",
+    monkeypatch.setattr(transcripts, "fetch_transcript",
                         lambda ydl, i, gaps, languages, not_before: asked.append((languages, not_before)))
     monkeypatch.setattr(cli.time, "monotonic", lambda: 1000.0)
     monkeypatch.setattr(cli.random, "uniform", lambda a, b: a + b)
@@ -177,7 +177,7 @@ def test_fetch_info_keeps_the_download_settings(monkeypatch, info, capsys):
     assert asked == [(["pl"], 1040.0)] and common.NOT_SAVED_KEY not in fetched
     assert asked[0][1].gap == 40.0          # the gap kept for the console
     # what did not come is in the data
-    monkeypatch.setattr(cli, "fetch_transcript", lambda ydl, i, gaps, languages, not_before:
+    monkeypatch.setattr(transcripts, "fetch_transcript", lambda ydl, i, gaps, languages, not_before:
                         fetching.note_gap(gaps, "transcript pl", "refused", again=True))
     fetched = cli.fetch_info("u", cli.parse_args(["u", "--transcript", "dual:pl"]))
     assert fetched[common.NOT_SAVED_KEY]["transcript pl"]["reason"] == "refused"
@@ -528,14 +528,14 @@ def test_author_subtitles_of_an_unknown_original_language(info):
 
 def test_fetch_transcript_keeps_the_reason_and_the_original_language(fake_ydl):
     gaps = {}
-    assert cli.fetch_transcript(fake_ydl(), {}, gaps) is None
+    assert transcripts.fetch_transcript(fake_ydl(), {}, gaps) is None
     assert gaps["transcript"]["reason"] == "the video has no captions"
     english = {"automatic_captions": {"en-orig": caption_formats("English (Original)")}}
-    assert cli.fetch_transcript(fake_ydl(), english, {})["original"] is True
+    assert transcripts.fetch_transcript(fake_ydl(), english, {})["original"] is True
     german = {"subtitles": {"de": caption_formats("German")}}  # original language unknown
-    assert cli.fetch_transcript(fake_ydl(), german, {})["original"] is False
+    assert transcripts.fetch_transcript(fake_ydl(), german, {})["original"] is False
     other = {"subtitles": {"de": caption_formats("German")}, "language": "en"}
-    assert cli.fetch_transcript(fake_ydl(), other, {})["original"] is False
+    assert transcripts.fetch_transcript(fake_ydl(), other, {})["original"] is False
 
 
 # --------------------------------------------------------------------------
@@ -959,15 +959,15 @@ def test_video_formats_main_audio_avoids_audio_descriptions(info):
 
 
 def test_audio_kind_from_the_format_address():
-    assert cli.audio_kind(kind("dubbed-auto", "pl")) == "dubbed-auto"
-    assert cli.audio_kind(   # HLS: a path part of the playlist address
+    assert fetching.audio_kind(kind("dubbed-auto", "pl")) == "dubbed-auto"
+    assert fetching.audio_kind(   # HLS: a path part of the playlist address
         {"url": "https://manifest.googlevideo.com/api/manifest/hls_playlist/itag/234/"
                 "xtags/acont%3Doriginal%3Alang%3Den-US/index.m3u8"}) == "original"
-    assert cli.audio_kind(
+    assert fetching.audio_kind(
         {"manifest_url": "https://x/hls_variant/xtags/acont%3Ddescriptive/file/index.m3u8"}
     ) == "descriptive"
-    assert cli.audio_kind({"url": "https://x/videoplayback?xtags=drc%3D1&itag=251"}) is None
-    assert cli.audio_kind({"url": None}) is None and cli.audio_kind({}) is None
+    assert fetching.audio_kind({"url": "https://x/videoplayback?xtags=drc%3D1&itag=251"}) is None
+    assert fetching.audio_kind({"url": None}) is None and fetching.audio_kind({}) is None
 
 
 def test_video_formats_edge_cases(info):
@@ -1650,7 +1650,7 @@ def test_a_page_fetch_names_the_bot_check(capsys, monkeypatch, info):
     fetched = cli.fetch_info("u", cli.parse_args(["u"]))
     assert ("  Note: YouTube asked to confirm you're not a bot, so some of the video's data may "
             "be missing; try later or with --cookies BROWSER") in capsys.readouterr().out
-    assert fetching.BOT_CHECK_KEY not in cli.saved_form(fetched)   # for the run only
+    assert fetching.BOT_CHECK_KEY not in datafile.saved_form(fetched)   # for the run only
     warning = cli.uncertain_warning(fetched)
     assert warning.endswith("--olang CODE; or make the page again later.")
     del fetched[fetching.BOT_CHECK_KEY]
@@ -1704,7 +1704,7 @@ def test_a_fetch_keeps_youtube_s_reason_while_there_are_no_formats(monkeypatch, 
     fetched = cli.fetch_info("u", cli.parse_args(["u"]))
     today = dt.date.today().isoformat()
     assert fetched[fetching.NO_FORMATS_KEY] == {"date": today, "message": SME}
-    assert cli.saved_form(fetched)[fetching.NO_FORMATS_KEY] == {"date": today, "message": SME}
+    assert datafile.saved_form(fetched)[fetching.NO_FORMATS_KEY] == {"date": today, "message": SME}
     monkeypatch.setattr(cli.yt_dlp, "YoutubeDL", bot_checking_ydl(info, None))
     assert cli.fetch_info("u", cli.parse_args(["u"]))[fetching.NO_FORMATS_KEY] == {
         "date": today}                                    # none given: the day only

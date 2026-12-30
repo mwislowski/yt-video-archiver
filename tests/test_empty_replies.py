@@ -8,7 +8,7 @@ import re
 
 import pytest
 
-from yt2html import cli, common, fetching
+from yt2html import cli, common, datafile, fetching
 from test_about import render, row
 
 DAY = "2026-12-29"
@@ -89,7 +89,7 @@ def test_fetch_info_marks_them(monkeypatch, info, capsys):
     assert fetched["comments"][2][common.REPLIES_MISSING_KEY] == fetched[common.ARCHIVED_KEY]
     assert "replies of 1 comment thread empty" in capsys.readouterr().out
     # kept in the saved data
-    saved = cli.saved_form(fetched)
+    saved = datafile.saved_form(fetched)
     assert saved["comments"][2][common.REPLIES_MISSING_KEY] == fetched[common.ARCHIVED_KEY]
 
 
@@ -117,15 +117,15 @@ def test_a_refresh_does_not_take_their_replies_for_gone(comments):
     fresh = [c for c in comments if c["id"] not in ("N2r1", "N2r2", "N2r2a")]
     empty = json.loads(json.dumps(fresh))
     next(c for c in empty if c["id"] == "N2")[common.REPLIES_MISSING_KEY] = DAY
-    merged, stats = cli.merge_comments(comments, empty, True, DAY)
+    merged, stats = datafile.merge_comments(comments, empty, True, DAY)
     assert [c["id"] for c in merged] == [c["id"] for c in comments]   # in their place
     assert stats["gone"] == 0 and not any(c.get(common.MISSING_SINCE_KEY) for c in merged)
     assert next(c for c in merged if c["id"] == "N2")[common.REPLIES_MISSING_KEY] == DAY
     # the replies did not come, and YouTube sent the thread: they are gone
-    merged, stats = cli.merge_comments(comments, fresh, True, DAY)
+    merged, stats = datafile.merge_comments(comments, fresh, True, DAY)
     assert stats["gone"] == 3
     # the mark is the last download's: they came, it goes
-    merged, _ = cli.merge_comments(merged_marked := [
+    merged, _ = datafile.merge_comments(merged_marked := [
         {**c, common.REPLIES_MISSING_KEY: "2026-12-01"} if c["id"] == "N2" else c
         for c in comments], comments, True, DAY)
     assert merged_marked[2][common.REPLIES_MISSING_KEY] == "2026-12-01"

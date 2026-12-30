@@ -6,7 +6,7 @@ and languages, which go with the saved transcript."""
 import datetime as dt
 import json
 
-from yt2html import cli, common
+from yt2html import cli, common, datafile
 
 SUMMARY = {"type": "video_summary", "title": "AI-generated video summary",
            "paragraphs": ["A fresh summary."]}
@@ -35,7 +35,7 @@ def test_a_watch_page_read_now_gives_the_top(info):
                  common.ORIGINAL_AUDIO_KEY: "en", common.TRANSLATIONS_KEY: {"pl": "Polish"},
                  common.NOT_SAVED_KEY: {"cards": {"reason": "the video page was not read"},
                                         "watch page": {"reason": "could not be read (x)"}}})
-    cli.refresh_saved(info, read_now(**{common.CARDS_KEY: CARD}))
+    datafile.refresh_saved(info, read_now(**{common.CARDS_KEY: CARD}))
     assert info[common.EXTRAS_KEY] == [SUMMARY] and info[common.LICENSE_KEY] == LICENSE
     assert info[common.CHANNEL_AVATAR_KEY] == AVATAR and info[common.CARDS_KEY] == CARD
     # the cards came: their note goes; the page's own note is the download's
@@ -46,11 +46,11 @@ def test_a_watch_page_read_now_gives_the_top(info):
     assert not any(key in entry for entry in info.get(common.PREVIOUS_KEY) or []
                    for key in (common.EXTRAS_KEY, common.LICENSE_KEY))   # no history of these
     # no license now: none; the avatar not found: the saved one; the cards not asked: kept
-    cli.refresh_saved(info, read_now(**{common.LICENSE_KEY: None,
-                                        common.CHANNEL_AVATAR_KEY: None}))
+    datafile.refresh_saved(info, read_now(**{common.LICENSE_KEY: None,
+                                             common.CHANNEL_AVATAR_KEY: None}))
     assert info[common.LICENSE_KEY] is None and info[common.CHANNEL_AVATAR_KEY] == AVATAR
     assert info[common.CARDS_KEY] == CARD
-    cli.refresh_saved(info, read_now(**{common.CARDS_KEY: []}))   # none now: none
+    datafile.refresh_saved(info, read_now(**{common.CARDS_KEY: []}))   # none now: none
     assert info[common.CARDS_KEY] == []
 
 
@@ -58,9 +58,9 @@ def test_a_watch_page_not_read_now_changes_nothing(info):
     info.update({common.EXTRAS_KEY: [SUMMARY], common.LICENSE_KEY: LICENSE,
                  common.CHANNEL_AVATAR_KEY: AVATAR, common.CARDS_KEY: CARD})
     before = json.loads(json.dumps(info))
-    cli.refresh_saved(info, {"id": "TESTVIDEO01", common.MARKERS_KEY: None,
-                             common.EXTRAS_KEY: None, common.LICENSE_KEY: None,
-                             common.CHANNEL_AVATAR_KEY: None, common.CARDS_KEY: None})
+    datafile.refresh_saved(info, {"id": "TESTVIDEO01", common.MARKERS_KEY: None,
+                                  common.EXTRAS_KEY: None, common.LICENSE_KEY: None,
+                                  common.CHANNEL_AVATAR_KEY: None, common.CARDS_KEY: None})
     for key in (common.EXTRAS_KEY, common.LICENSE_KEY, common.CHANNEL_AVATAR_KEY,
                 common.CARDS_KEY):
         assert info[key] == before[key]

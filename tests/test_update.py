@@ -8,7 +8,7 @@ import re
 import pytest
 
 import yt2html
-from yt2html import cli, common, fetching
+from yt2html import cli, common, datafile, fetching, transcripts
 from conftest import caption_formats
 
 URL = "https://www.youtube.com/watch?v=TESTVIDEO01"
@@ -161,14 +161,14 @@ def test_the_whole_transcript_when_the_data_have_none(capsys, saved, youtube):
     # a note to ask again: asked again
     data[common.NOT_SAVED_KEY]["transcript"]["again"] = True
     args = cli.parse_args(["TESTVIDEO01", "--json", "add", "--transcript"])
-    assert cli.missing_for_update(data, args) == (True, [])
+    assert datafile.missing_for_update(data, args) == (True, [])
 
 
 def test_a_video_without_captions_now(capsys, saved, youtube, monkeypatch):
     data = json.loads(saved.read_text("utf-8"))
     del data[common.TRANSCRIPT_KEY]
     saved.write_text(json.dumps(data), encoding="utf-8")
-    monkeypatch.setattr(cli, "choose_caption_track", lambda info: None)
+    monkeypatch.setattr(transcripts, "choose_caption_track", lambda info: None)
     assert run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "add",
                "--transcript")[0] == 0
     data = json.loads(saved.read_text("utf-8"))
@@ -178,7 +178,7 @@ def test_a_video_without_captions_now(capsys, saved, youtube, monkeypatch):
 
 
 def test_the_transcripts_track_gone(capsys, saved, youtube, monkeypatch):
-    monkeypatch.setattr(cli, "choose_caption_track",
+    monkeypatch.setattr(transcripts, "choose_caption_track",
                         lambda info: ("manual", "en", caption_formats("English")))
     code, out = run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "add",
                     "--transcript", "dual:pl,dual:it")
@@ -289,38 +289,38 @@ def test_a_translation_that_comes_leaves_no_note(fake_ydl):
     transcript = {"language": "en", "name": "English"}
     gaps = {"transcript pl": {"reason": "r", "date": "2026-11-05", "again": True},
             "audio de": {"reason": "r", "again": True}}
-    cli.add_translations(fake_ydl(), {}, transcript, caption_formats("x")[0]["url"], ["pl"],
-                         gaps)
+    transcripts.add_translations(fake_ydl(), {}, transcript, caption_formats("x")[0]["url"], ["pl"],
+                                 gaps)
     assert list(gaps) == ["audio de"] and list(transcript["translations"]) == ["pl"]
 
 
 def test_update_helpers():
     today = dt.date.today().isoformat()
-    assert cli.video_added({"video": {"date": "2000-01-01"}}, {}) == []
+    assert datafile.video_added({"video": {"date": "2000-01-01"}}, {}) == []
     # downloaded earlier today, as the saved data say: not added again
     there = {"file": "v.mp4", "date": today}
-    assert cli.video_added({"video": there}, {"video": there}) == []
-    assert cli.video_added({
+    assert datafile.video_added({"video": there}, {"video": there}) == []
+    assert datafile.video_added({
         "video": {"date": today},
         "extra_audio": [{"audio": "pl", "role": "dubbed", "date": today},
                         {"audio": "de", "role": None, "date": today},
                         {"audio": "fr", "role": None}]}, {}) == [
         "video", "extra audio pl (dubbed)", "extra audio de"]
     info, record = {}, {}
-    cli.note_update(info, record, [])
+    datafile.note_update(info, record, [])
     assert info == {} and record == {}                         # nothing happened: no entry
-    cli.note_update(info, record, ["translation pl"])
-    cli.note_update(info, record, ["translation pl", "video"])   # one run: one entry
+    datafile.note_update(info, record, ["translation pl"])
+    datafile.note_update(info, record, ["translation pl", "video"])   # one run: one entry
     assert info[common.UPDATES_KEY] == [record]
     assert record["added"] == ["translation pl", "video"] and record["date"] == today
-    cli.note_update(info, {}, ["translation de"])          # this run's entry: added to
+    datafile.note_update(info, {}, ["translation de"])          # this run's entry: added to
     assert info[common.UPDATES_KEY] == [record] and record["added"][-1] == "translation de"
     other = {common.UPDATES_KEY: [{"date": "2026-11-20", "time": "10:00", "added": ["x"]}]}
-    cli.note_update(other, {}, ["translation fr"])        # data whose last entry is not it
+    datafile.note_update(other, {}, ["translation fr"])        # data whose last entry is not it
     assert [u["added"] for u in other[common.UPDATES_KEY]] == [["x"], ["translation fr"]]
     assert record["added"][-1] == "translation de"
-    cli.run_entries.clear()                                # a new command (main())
-    cli.note_update(info, {}, [], refreshed=True)          # another run, the same day
+    datafile.run_entries.clear()                                # a new command (main())
+    datafile.note_update(info, {}, [], refreshed=True)          # another run, the same day
     assert [("refreshed" in u) for u in info[common.UPDATES_KEY]] == [False, True]
     assert cli.gap_text({"reason": "r", "again": False, "date": "2026-11-20"}) == "r"
     assert cli.gap_text({"reason": "r", "again": True, "date": "2026-11-20"}) == "r, 20.11.2026"
@@ -340,7 +340,7 @@ def test_merge_comments():
     saved = [comment("P"), comment("A"), comment("Ar", parent="A"), comment("B", "old text"),
              comment("C", **{common.MISSING_SINCE_KEY: "2026-11-10"}), comment("D")]
     fresh = [comment("N"), comment("P"), comment("B", "new text"), comment("C"), comment("D")]
-    merged, stats = cli.merge_comments(saved, fresh, True, DAY)
+    merged, stats = datafile.merge_comments(saved, fresh, True, DAY)
     assert stats == {"new": 1, "gone": 2, "back": 1}
     # the gone ones stay after their neighbours (A and its reply after P)
     assert [c["id"] for c in merged] == ["N", "P", "A", "Ar", "B", "C", "D"]
@@ -352,14 +352,14 @@ def test_merge_comments():
     assert by_id["C"][common.MISSING_HISTORY_KEY] == [{"from": "2026-11-10", "until": DAY}]
     assert common.EDITS_KEY not in by_id["D"] and common.MISSING_HISTORY_KEY not in by_id["D"]
     # gone at a later refresh again: the first day stays, the history too
-    again, stats = cli.merge_comments(merged, [comment("N")], True, "2026-12-03")
+    again, stats = datafile.merge_comments(merged, [comment("N")], True, "2026-12-03")
     by_id = {c["id"]: c for c in again}
     assert by_id["A"][common.MISSING_SINCE_KEY] == DAY and stats["gone"] == 4   # P, B, C, D
     assert by_id["N"][common.TIME_KEY] == {                   # the day it first came stays
         "first": {"text": "", "date": DAY, "timestamp": None}, "seen": "2026-12-03"}
     assert by_id["C"][common.MISSING_HISTORY_KEY] == [{"from": "2026-11-10", "until": DAY}]
     # gone before, still gone: nothing new; edits and history carried over
-    once_more, stats = cli.merge_comments(
+    once_more, stats = datafile.merge_comments(
         again, [comment("N"), comment("B", "third"), comment("C")], True, "2026-12-10")
     assert stats == {"new": 0, "gone": 0, "back": 2}          # B and C came back
     c = next(c for c in once_more if c["id"] == "C")
@@ -369,7 +369,7 @@ def test_merge_comments():
     assert [e["text"] for e in b[common.EDITS_KEY]] == ["old text", "new text"]
     assert b[common.MISSING_HISTORY_KEY] == [{"from": "2026-12-03", "until": "2026-12-10"}]
     # an incomplete download (a limit, Ctrl+C) marks nothing
-    merged, stats = cli.merge_comments(saved, fresh, False, DAY)
+    merged, stats = datafile.merge_comments(saved, fresh, False, DAY)
     assert stats["gone"] == 0 and not any(c.get(common.MISSING_SINCE_KEY) == DAY for c in merged)
 
 
@@ -384,7 +384,7 @@ def test_merge_keeps_the_first_time_and_the_day_seen():
                      **{common.FIRST_SEEN_KEY: "2026-11-12"})]
     fresh = [comment("N", _time_text="1 hour ago", timestamp=300),
              comment("A", _time_text="1 month ago", timestamp=90)]
-    merged, _ = cli.merge_comments(saved, fresh, False, "2026-12-15", "2026-11-15")
+    merged, _ = datafile.merge_comments(saved, fresh, False, "2026-12-15", "2026-11-15")
     by_id = {c["id"]: c for c in merged}
     assert by_id["A"][common.TIME_KEY] == {
         "first": {"text": "3 days ago", "date": "2026-11-15", "timestamp": 100},
@@ -397,8 +397,8 @@ def test_merge_keeps_the_first_time_and_the_day_seen():
     assert by_id["N"][common.TIME_KEY] == {
         "first": {"text": "1 hour ago", "date": "2026-12-15", "timestamp": 300},
         "seen": "2026-12-15"}
-    again, _ = cli.merge_comments(merged, [comment("A", _time_text="2 months ago",
-                                                   timestamp=80)], False, "2027-01-15")
+    again, _ = datafile.merge_comments(merged, [comment("A", _time_text="2 months ago",
+                                                        timestamp=80)], False, "2027-01-15")
     by_id = {c["id"]: c for c in again}
     assert by_id["A"][common.TIME_KEY]["first"]["text"] == "3 days ago"
     assert by_id["A"][common.TIME_KEY]["seen"] == "2027-01-15"
@@ -413,26 +413,26 @@ def test_merge_with_none_in_common_puts_the_new_ones_first():
     after day the same old ones). Threads stay whole."""
     saved = [comment("S1"), comment("S1r", parent="S1"), comment("S2")]
     fresh = [comment("N1"), comment("N1r", parent="N1"), comment("N2")]
-    merged, _ = cli.merge_comments(saved, fresh, False, DAY)
+    merged, _ = datafile.merge_comments(saved, fresh, False, DAY)
     assert [c["id"] for c in merged] == ["N1", "N1r", "N2", "S1", "S1r", "S2"]
     info = {"comments": merged}
-    cli.narrow_saved_comments(info, argparse.Namespace(no_comments=False, max_comments=3),
-                              note=False)
+    datafile.narrow_saved_comments(info, argparse.Namespace(no_comments=False, max_comments=3),
+                                   note=False)
     assert [c["id"] for c in info["comments"]] == ["N1", "N1r", "N2"]
     roots, children = cli.build_comment_tree(merged)
     assert [c["id"] for c in children["S1"]] == ["S1r"] and len(roots) == 4
     # one in common: a saved one before it stays first (a newest one deleted)
-    merged, _ = cli.merge_comments([comment("D"), comment("S")],
-                                   [comment("N"), comment("S")], False, DAY)
+    merged, _ = datafile.merge_comments([comment("D"), comment("S")],
+                                        [comment("N"), comment("S")], False, DAY)
     assert [c["id"] for c in merged] == ["D", "N", "S"]
 
 
 def test_refresh_takes_zero_likes(info):
     # zero likes come from the watch page (like_count()); 0 is a count, not "none"
     info["like_count"] = 5
-    cli.refresh_saved(info, {"like_count": 0})
+    datafile.refresh_saved(info, {"like_count": 0})
     assert info["like_count"] == 0
-    cli.refresh_saved(info, {"like_count": None})   # hidden now, or not read: kept
+    datafile.refresh_saved(info, {"like_count": None})   # hidden now, or not read: kept
     assert info["like_count"] == 0
 
 
@@ -440,32 +440,32 @@ def test_refresh_saved_counts_and_comments(info):
     fresh = {"view_count": 99, "like_count": None, common.YT_COUNT_KEY: "12",
              "channel_follower_count": 5, "comments": None}
     likes = info["like_count"]
-    assert cli.refresh_saved(info, fresh) is None           # comments off now: kept
+    assert datafile.refresh_saved(info, fresh) is None           # comments off now: kept
     assert (info["view_count"], info["like_count"], info[common.YT_COUNT_KEY],
             info["channel_follower_count"]) == (99, likes, "12", 5)
     assert len(info["comments"]) == 7
     fresh = {"comments": [comment("NEW")], "comment_count": 1, common.LIMIT_KEY: 1,
              common.YT_COUNT_KEY: "12"}
-    stats = cli.refresh_saved(info, fresh)
+    stats = datafile.refresh_saved(info, fresh)
     assert stats == {"new": 1, "gone": 0, "back": 0}             # limited: nothing gone
     # the saved data had all (no limit): they still say so (review B13)
     assert info["comment_count"] == 8 and info[common.LIMIT_KEY] is None
     info[common.LIMIT_KEY] = 1000
-    cli.refresh_saved(info, {**fresh, common.LIMIT_KEY: 2})
+    datafile.refresh_saved(info, {**fresh, common.LIMIT_KEY: 2})
     assert info[common.LIMIT_KEY] == 1000                      # the wider one
-    cli.refresh_saved(info, {**fresh, common.LIMIT_KEY: 2000})
+    datafile.refresh_saved(info, {**fresh, common.LIMIT_KEY: 2000})
     assert info[common.LIMIT_KEY] == 2000
-    cli.refresh_saved(info, {**fresh, common.LIMIT_KEY: None})
+    datafile.refresh_saved(info, {**fresh, common.LIMIT_KEY: None})
     assert info[common.LIMIT_KEY] is None
     old = {k: v for k, v in info.items() if k != common.LIMIT_KEY}   # none saved: the fresh one
-    cli.refresh_saved(old, {**fresh, common.LIMIT_KEY: 5})
+    datafile.refresh_saved(old, {**fresh, common.LIMIT_KEY: 5})
     assert old[common.LIMIT_KEY] == 5
     fresh = {"comments": [comment("NEW")], "comment_count": None}  # Ctrl+C
-    cli.refresh_saved(info, fresh)
+    datafile.refresh_saved(info, fresh)
     assert info["comment_count"] is None
     # saved without comments (--no-comments then): all fresh ones are new
     bare = {"comments": None}
-    assert cli.refresh_saved(bare, {"comments": [comment("X")], "comment_count": 1}) == {
+    assert datafile.refresh_saved(bare, {"comments": [comment("X")], "comment_count": 1}) == {
         "new": 1, "gone": 0, "back": 0}
 
 
@@ -475,13 +475,13 @@ def test_a_refresh_without_a_limit_completes_limited_comments(info):
     info["comments"] = info["comments"][:3]
     info[common.LIMIT_KEY] = 3
     info["comment_count"] = 3
-    assert cli.comment_status(info) == "limited"
+    assert datafile.comment_status(info) == "limited"
     fresh = json.loads(json.dumps(info))
     fresh["comments"] = fresh["comments"] + [comment("NEW1"), comment("NEW2")]
     fresh["comment_count"] = 5
     fresh[common.LIMIT_KEY] = None
-    assert cli.refresh_saved(info, fresh) == {"new": 2, "gone": 0, "back": 0}
-    assert len(info["comments"]) == 5 and cli.comment_status(info) == "complete"
+    assert datafile.refresh_saved(info, fresh) == {"new": 2, "gone": 0, "back": 0}
+    assert len(info["comments"]) == 5 and datafile.comment_status(info) == "complete"
 
 
 def test_refresh(capsys, saved, youtube, refreshed):
@@ -678,7 +678,7 @@ def test_comments_turned_off_after_the_download(capsys, saved, youtube, monkeypa
 
 def test_comments_no_longer_shown_and_nothing_to_close(info):
     fresh = {"comments": None}
-    cli.refresh_saved(info, fresh)
+    datafile.refresh_saved(info, fresh)
     assert info[common.COMMENTS_CLOSED_KEY][0]["turned_off"] is False
     note = cli.closed_note(info[common.COMMENTS_CLOSED_KEY][0])
     assert note.endswith("YouTube no longer shows comments on this video; the ones below can "
@@ -686,11 +686,11 @@ def test_comments_no_longer_shown_and_nothing_to_close(info):
     assert "; no longer shown on YouTube as of " in cli.about_comments(info)
     # saved without comments: nothing to note
     bare = {"comments": None}
-    cli.refresh_saved(bare, fresh)
+    datafile.refresh_saved(bare, fresh)
     assert common.COMMENTS_CLOSED_KEY not in bare
     # --no-comments now (no list at all): nothing either
     other = {"comments": [comment("A")]}
-    cli.refresh_saved(other, {})
+    datafile.refresh_saved(other, {})
     assert common.COMMENTS_CLOSED_KEY not in other
 
 
@@ -700,13 +700,13 @@ def test_refresh_title_description_and_markers(info):
     assert old_markers
     fresh = {"title": "New title", "description": old_description, "comments": None,
              common.MARKERS_KEY: []}
-    cli.refresh_saved(info, fresh)
+    datafile.refresh_saved(info, fresh)
     assert info["title"] == "New title" and info[common.MARKERS_KEY] == []
     # the timestamps YouTube no longer shows are kept (the user, 07.12.2026)
     assert info[common.PREVIOUS_KEY] == [{"until": dt.date.today().isoformat(), "title": old_title},
                                          {"until": dt.date.today().isoformat(),
                                           common.MARKERS_KEY: old_markers}]
-    cli.refresh_saved(info, {"description": "New text", common.MARKERS_KEY: None})
+    datafile.refresh_saved(info, {"description": "New text", common.MARKERS_KEY: None})
     assert info["description"] == "New text" and info[common.MARKERS_KEY] == []   # not read: kept
     assert info[common.PREVIOUS_KEY][-1] == {"until": dt.date.today().isoformat(),
                                              "description": old_description}
@@ -729,16 +729,16 @@ def test_earlier_timestamps_are_kept(info, capsys):
     today = dt.date.today().isoformat()
     info.pop(common.PREVIOUS_KEY, None)
     info[common.MARKERS_KEY] = lists(3, 2)
-    cli.refresh_saved(info, {common.MARKERS_KEY: None})
-    cli.refresh_saved(info, {common.MARKERS_KEY: lists(3, 2)})
+    datafile.refresh_saved(info, {common.MARKERS_KEY: None})
+    datafile.refresh_saved(info, {common.MARKERS_KEY: lists(3, 2)})
     assert common.PREVIOUS_KEY not in info and "timestamps" not in capsys.readouterr().out
-    cli.refresh_saved(info, {common.MARKERS_KEY: lists(None, 2)})
+    datafile.refresh_saved(info, {common.MARKERS_KEY: lists(None, 2)})
     assert info[common.PREVIOUS_KEY] == [{"until": today, common.MARKERS_KEY: lists(3, 2)}]
     assert ("  Note: the timestamps changed on YouTube (chapters (3), walkthroughs (2) saved, "
             "walkthroughs (2) now); the earlier ones are kept in the saved data"
             in capsys.readouterr().out)
-    cli.refresh_saved(info, {common.MARKERS_KEY: []})
-    cli.refresh_saved(info, {common.MARKERS_KEY: lists(4)})       # back: [] not kept
+    datafile.refresh_saved(info, {common.MARKERS_KEY: []})
+    datafile.refresh_saved(info, {common.MARKERS_KEY: lists(4)})       # back: [] not kept
     assert [p[common.MARKERS_KEY] for p in info[common.PREVIOUS_KEY]] == [
         lists(3, 2), lists(None, 2)]
     assert "(walkthroughs (2) saved, none now)" in capsys.readouterr().out
@@ -814,7 +814,7 @@ def test_the_same_video_twice_in_a_list_is_updated_once(capsys, saved, youtube, 
 
 def test_a_failed_update_with_a_list_file(capsys, saved, youtube, tmp_path, monkeypatch):
     def fails(*args):
-        raise cli.TranscriptError("could not download the transcript (offline)")
+        raise transcripts.TranscriptError("could not download the transcript (offline)")
     monkeypatch.setattr(cli, "update_transcript", fails)
     data = json.loads(saved.read_text("utf-8"))
     del data[common.TRANSCRIPT_KEY]
@@ -839,9 +839,9 @@ def test_the_whole_transcript_uses_the_saved_original(capsys, saved, youtube, mo
     seen = []
 
     def choose(info):
-        seen.append((cli.transcript_language(info), info.get(common.CAPTION_KEY)))
+        seen.append((transcripts.transcript_language(info), info.get(common.CAPTION_KEY)))
         return "auto", "en", caption_formats("English")
-    monkeypatch.setattr(cli, "choose_caption_track", choose)
+    monkeypatch.setattr(transcripts, "choose_caption_track", choose)
     assert run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "add",
                "--transcript")[0] == 0
     assert seen[0] == ("pl", {"language": "en", "kind": "asr"})
@@ -893,8 +893,8 @@ def test_only_the_transcript_s_notes_hold_back_its_versions(saved):
     data[common.NOT_SAVED_KEY] = {"audio pl": {"reason": "no such track", "again": False}}
     data[common.TRANSCRIPT_KEY]["translations"] = {}
     args = cli.parse_args(["TESTVIDEO01", "--json", "add", "--transcript", "dual:pl"])
-    assert cli.missing_for_update(data, args) == (False, ["pl"])
-    assert cli.transcript_gaps(data) == {}
+    assert datafile.missing_for_update(data, args) == (False, ["pl"])
+    assert transcripts.transcript_gaps(data) == {}
 
 
 def test_subtitles_that_come_take_their_note_away(fake_ydl):
@@ -905,10 +905,10 @@ def test_subtitles_that_come_take_their_note_away(fake_ydl):
         def urlopen(self, url):
             raise OSError("HTTP Error 429: Too Many Requests")
 
-    cli.add_tracks(Refusing(), info, transcript, ["pl.author"], gaps)   # asked again later
+    transcripts.add_tracks(Refusing(), info, transcript, ["pl.author"], gaps)   # asked again later
     assert "tracks" not in transcript and gaps["transcript pl.author"]["again"] is True
-    cli.caption_cache.clear()
-    cli.add_tracks(fake_ydl(), info, transcript, ["pl.author"], gaps)
+    transcripts.caption_cache.clear()
+    transcripts.add_tracks(fake_ydl(), info, transcript, ["pl.author"], gaps)
     assert list(transcript["tracks"]) == ["pl.author"] and gaps == {}
 
 
@@ -1011,10 +1011,10 @@ def test_a_download_without_captions_keeps_only_the_note(monkeypatch):
     info = cli.fetch_info(url, cli.parse_args([url, "--transcript"]))
     assert common.TRANSCRIPT_KEY not in info
     assert info[common.NOT_SAVED_KEY]["transcript"]["reason"] == "the video has no captions"
-    assert cli.transcript_asked(info)
+    assert transcripts.transcript_asked(info)
     info = cli.fetch_info(url, cli.parse_args([url]))
     assert common.TRANSCRIPT_KEY not in info and common.NOT_SAVED_KEY not in info
-    assert not cli.transcript_asked(info)
+    assert not transcripts.transcript_asked(info)
 
 
 def test_the_watch_page_notes_stay_beside_the_transcript_and_video(monkeypatch):
@@ -1049,7 +1049,7 @@ def test_the_watch_page_notes_stay_beside_the_transcript_and_video(monkeypatch):
     assert set(gaps) == {"watch page", "transcript"}
     # --json refresh takes only the markers of a page read now: the note stays
     saved = {**info, common.MARKERS_KEY: None}
-    cli.refresh_saved(saved, {"id": "TESTVIDEO01", common.MARKERS_KEY: []})
+    datafile.refresh_saved(saved, {"id": "TESTVIDEO01", common.MARKERS_KEY: []})
     assert "watch page" in saved[common.NOT_SAVED_KEY]
 
 
@@ -1071,26 +1071,26 @@ def test_the_comments_note_follows_them():
     not all there (the user, 26.11.2026: variant A), and goes when they come."""
     today = dt.date.today().isoformat()
     info = {"comments": None, common.COMMENTS_MESSAGE_KEY: "Comments are turned off."}
-    cli.note_comments(info)
+    datafile.note_comments(info)
     assert info["comments"] is None   # as yt-dlp gave it
     assert info[common.NOT_SAVED_KEY] == {"comments": {
         "reason": "Comments are turned off.", "date": today, "again": False}}
     info[common.NOT_SAVED_KEY]["comments"]["date"] = "2026-11-01"   # the same reason: first day
-    cli.note_comments(info)
+    datafile.note_comments(info)
     assert info[common.NOT_SAVED_KEY]["comments"]["date"] == "2026-11-01"
     info = {"comments": None}
-    cli.note_comments(info)
+    datafile.note_comments(info)
     assert info[common.NOT_SAVED_KEY]["comments"]["reason"] == "none came, reason unknown"
     info.update(comments=comments_of(3), comment_count=None)   # Ctrl+C
-    cli.note_comments(info)
+    datafile.note_comments(info)
     assert info[common.NOT_SAVED_KEY]["comments"] == {
         "reason": "interrupted (Ctrl+C)", "date": today, "again": True}
     info["comment_count"] = 3   # all came
     info[common.NOT_SAVED_KEY]["audio de"] = {"reason": "r", "again": True}
-    cli.note_comments(info)
+    datafile.note_comments(info)
     assert info[common.NOT_SAVED_KEY] == {"audio de": {"reason": "r", "again": True}}
     del info["comments"]   # not asked for: no note
-    cli.note_comments(info)
+    datafile.note_comments(info)
     assert "comments" not in info[common.NOT_SAVED_KEY]
 
 
@@ -1131,16 +1131,16 @@ def test_a_refresh_brings_the_rest_of_the_comments_and_the_note_goes():
              common.NOT_SAVED_KEY: {"comments": {"reason": "interrupted (Ctrl+C)",
                                                  "date": "2026-11-20", "again": True}}}
     fresh = {"comments": comments_of(5), "comment_count": 5, common.LIMIT_KEY: None}
-    cli.refresh_saved(saved, fresh)
+    datafile.refresh_saved(saved, fresh)
     assert len(saved["comments"]) == 5 and common.NOT_SAVED_KEY not in saved
     # interrupted again: noted again
-    cli.refresh_saved(saved, {"comments": comments_of(1), "comment_count": None,
-                              common.LIMIT_KEY: None})
+    datafile.refresh_saved(saved, {"comments": comments_of(1), "comment_count": None,
+                                   common.LIMIT_KEY: None})
     assert saved[common.NOT_SAVED_KEY]["comments"]["reason"] == "interrupted (Ctrl+C)"
     # turned off since: the saved comments stay, so does the state; no new note
     saved = {"comments": comments_of(2), "comment_count": 2, common.LIMIT_KEY: None}
-    cli.refresh_saved(saved, {"comments": None,
-                              common.COMMENTS_MESSAGE_KEY: "Comments are turned off."})
+    datafile.refresh_saved(saved, {"comments": None,
+                                   common.COMMENTS_MESSAGE_KEY: "Comments are turned off."})
     assert common.NOT_SAVED_KEY not in saved and saved[common.COMMENTS_CLOSED_KEY]
 
 

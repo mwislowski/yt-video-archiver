@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 
 import yt2html
-from yt2html import cli, common, fetching, player
+from yt2html import cli, common, datafile, fetching, player
 
 URL = "https://www.youtube.com/watch?v=TESTVIDEO01"
 MB = 1_000_000
@@ -1393,19 +1393,19 @@ def test_merging_the_record():
            "video": {"file": "a.mp4", "quality": "1080p"},
            "extra_audio": [{"audio": "pl", "role": "dubbed", "file": "a.pl.m4a", "size": 2},
                            {"audio": "de", "role": None, "file": "a.de.m4a"}]}
-    merged = cli.merge_video_record(old, new, image_new=True)
+    merged = datafile.merge_video_record(old, new, image_new=True)
     assert merged["date"] == "2026-11-26" and merged["video"]["quality"] == "1080p"
     assert [(e["audio"], e.get("size")) for e in merged["extra_audio"]] == [
         ("pl", 2), ("en", None), ("de", None)]               # the run's over the saved, in order
     assert merged["parameters"] == "ovr,1080p,audio:pl,audio:de"
     # the image not downloaded now: its parameters stay
-    assert cli.merge_video_record(old, {**new, "parameters": "audio:pl,audio:de"},
-                                  image_new=False)["parameters"] == "720p,audio:pl,audio:de"
+    assert datafile.merge_video_record(old, {**new, "parameters": "audio:pl,audio:de"},
+                                       image_new=False)["parameters"] == "720p,audio:pl,audio:de"
     # without a video file in the run: the saved one
     without = {k: v for k, v in new.items() if k != "video"}
-    assert cli.merge_video_record(old, without, image_new=False)["video"] == old["video"]
-    assert cli.merge_video_record({}, new, image_new=True) is new
-    assert "extra_audio" not in cli.merge_video_record({"date": "x"}, {"date": "y"}, False)
+    assert datafile.merge_video_record(old, without, image_new=False)["video"] == old["video"]
+    assert datafile.merge_video_record({}, new, image_new=True) is new
+    assert "extra_audio" not in datafile.merge_video_record({"date": "x"}, {"date": "y"}, False)
 
 
 # The video file noted when it does not come (notes 5.4, commit 5 of the series)
@@ -1494,8 +1494,8 @@ def test_video_skipped_notes_what_it_asked_for(tmp_path, youtube, monkeypatch, c
 def test_video_skipped_without_saved_data_notes_nothing(tmp_path, youtube, monkeypatch, capsys):
     monkeypatch.setattr(cli.shutil, "which", lambda name: None)
     written = []
-    real = cli.write_atomically
-    monkeypatch.setattr(cli, "write_atomically",
+    real = common.write_atomically
+    monkeypatch.setattr(common, "write_atomically",
                         lambda path, content: (written.append(Path(path).suffix),
                                                real(path, content)))
     assert cli.main([URL, "-o", str(tmp_path), "--video"]) == 0

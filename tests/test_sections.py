@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 import yt2html
-from yt2html import cli, common, fetching, player
+from yt2html import cli, common, datafile, fetching, player
 from conftest import (comments_panel, license_contents, people_item, podcast_item,
                       structured_description, summary_item, watch_page)
 
@@ -816,11 +816,11 @@ def test_a_refresh_reads_the_channels_from_the_watch_page_read_now():
     info = {"channel_follower_count": 161}       # saved before
     fresh = {common.MARKERS_KEY: [], common.COLLABORATORS_KEY: channels,
              "channel_follower_count": 161_000, "comments": None}
-    cli.refresh_saved(info, fresh)
+    datafile.refresh_saved(info, fresh)
     assert info[common.COLLABORATORS_KEY] == channels and info["channel_is_verified"] is True
     assert info["channel_follower_count"] == 161_000
     # the watch page not read now (MARKERS_KEY None): the saved channels stay
-    cli.refresh_saved(info, {common.MARKERS_KEY: None, "comments": None})
+    datafile.refresh_saved(info, {common.MARKERS_KEY: None, "comments": None})
     assert info[common.COLLABORATORS_KEY] == channels
 
 

@@ -5,7 +5,7 @@ import re
 
 import pytest
 
-from yt2html import cli, common, fetching
+from yt2html import cli, common, datafile, fetching
 from conftest import make_comment, make_comments, watch_page
 
 
@@ -211,7 +211,7 @@ def test_a_comment_keeps_no_handle_address():
     comment = make_comment("A", "root", "@alice", "Hi", 1, "1 day ago",
                            author_id="UCw3L8lysSdQpNaeGLBqnr5A",
                            author_url="https://www.youtube.com/@alice")
-    kept = cli.saved_form({"id": "TESTVIDEO01", "comments": [comment]})["comments"][0]
+    kept = datafile.saved_form({"id": "TESTVIDEO01", "comments": [comment]})["comments"][0]
     assert "author_url" not in kept
     assert kept["author"] == "@alice" and kept["author_id"] == "UCw3L8lysSdQpNaeGLBqnr5A"
 

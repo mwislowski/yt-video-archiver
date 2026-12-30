@@ -7,7 +7,7 @@ import re
 
 import pytest
 
-from yt2html import cli, common, player
+from yt2html import cli, common, datafile, player
 
 DAY = dt.date(2026, 11, 5)
 BUILT = dt.datetime(2026, 11, 27, 12, 0)
@@ -94,8 +94,8 @@ def test_the_on_youtube_row(info, state, text):
 
 def test_refresh_keeps_the_earlier_state(info):
     info.update(availability="public", age_limit=0, live_status="is_live")
-    cli.refresh_saved(info, {"availability": "unlisted", "age_limit": 0,
-                             "live_status": "was_live"})
+    datafile.refresh_saved(info, {"availability": "unlisted", "age_limit": 0,
+                                  "live_status": "was_live"})
     today = dt.date.today()
     assert info["availability"] == "unlisted" and info["live_status"] == "was_live"
     assert info[common.PREVIOUS_KEY] == [{"until": today.isoformat(), "availability": "public"},
@@ -109,9 +109,9 @@ def test_refresh_keeps_the_earlier_state(info):
 
 def test_refresh_takes_a_state_the_saved_data_lacked_without_an_earlier_one(info):
     """Data saved without these fields (yt2html 0.13.2): no "not known until"."""
-    cli.refresh_saved(info, {"availability": "public", "age_limit": 0})
+    datafile.refresh_saved(info, {"availability": "public", "age_limit": 0})
     assert info["availability"] == "public" and common.PREVIOUS_KEY not in info
-    cli.refresh_saved(info, {"availability": None})          # not given now: kept
+    datafile.refresh_saved(info, {"availability": None})          # not given now: kept
     assert info["availability"] == "public"
 
 

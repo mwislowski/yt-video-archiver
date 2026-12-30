@@ -16,7 +16,7 @@ import urllib.parse
 
 import pytest
 
-from yt2html import cli, common, fetching
+from yt2html import cli, common, fetching, transcripts
 
 
 # Chromium for the tests marked "browser" (one per test module)
@@ -77,8 +77,8 @@ def offline(monkeypatch, request):
     test writes to the service log of the computer the tests run on (tests
     of the log set YT2HTML_LOG themselves)."""
     monkeypatch.delenv(cli.SERVICE_LOG_ENV, raising=False)
-    monkeypatch.setattr(cli, "caption_cache", {})   # each test downloads afresh
-    monkeypatch.setattr(cli, "last_translation", None)   # no translation asked for yet
+    monkeypatch.setattr(transcripts, "caption_cache", {})   # each test downloads afresh
+    monkeypatch.setattr(transcripts, "last_translation", None)   # no translation asked for yet
     if "online" in request.keywords:
         return
     monkeypatch.setattr(fetching, "fetch_image", lambda url: None)
@@ -337,9 +337,9 @@ def info() -> dict:
         common.LICENSE_KEY: None,
         common.TRANSCRIPT_KEY: {
             "language": "en", "name": "English", "kind": "auto",
-            "cues": cli.parse_json3_captions(ORIGINAL_CAPTIONS),
+            "cues": transcripts.parse_json3_captions(ORIGINAL_CAPTIONS),
             "translations": {"pl": {"language": "pl", "name": "Polish",
-                                    "cues": cli.parse_json3_captions(translated_captions("pl"))}},
+                                    "cues": transcripts.parse_json3_captions(translated_captions("pl"))}},
         },
     }
 

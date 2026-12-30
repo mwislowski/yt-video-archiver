@@ -1,5 +1,6 @@
 """What every part of yt2html uses: the settings, the keys of its own data,
-the formatting of numbers, dates and times, and text made into HTML.
+the formatting of numbers, dates and times, text made into HTML, and a file
+written whole or not at all.
 
 The lowest module of the package: it imports none of the others.
 """
@@ -8,8 +9,10 @@ from __future__ import annotations
 
 import datetime as dt
 import html
+import os
 import re
 import zlib
+from pathlib import Path
 
 
 # --------------------------------------------------------------------------
@@ -156,6 +159,9 @@ DOWNLOAD_KEY = "yt2html_download"
 # was only found next to the page. The Video file row and the yellow marks
 # come from it.
 VIDEO_KEY = "yt2html_video"
+
+# The kind of an audio track (audio_kind()) as the format's address had it.
+AUDIO_KIND_KEY = "yt2html_audio_kind"
 
 # The playlist the video was archived from: {id, title, position, count}
 # (position and count on the download day); None if not from a playlist.
@@ -351,6 +357,23 @@ def utf8(text: str) -> bytes:
         return text.encode("utf-8")
     except UnicodeEncodeError:
         return text.encode("utf-16", "surrogatepass").decode("utf-16", "replace").encode("utf-8")
+
+
+def write_atomically(path: Path, content: str | bytes) -> None:
+    """Write to a temporary file and rename it, so an interrupted run never
+    leaves a cut-off file (a page or subtitles a later run would take as
+    finished, saved data that would be lost)."""
+    temporary = path.with_name(path.name + ".part")
+    try:
+        # bytes as they are, so a page has the same line ends on every system
+        temporary.write_bytes(content if isinstance(content, bytes) else utf8(content))
+        os.replace(temporary, path)
+    except BaseException:
+        try:
+            temporary.unlink(missing_ok=True)   # (also on Ctrl+C) no ".part" left behind
+        except OSError:
+            pass
+        raise
 
 
 # --------------------------------------------------------------------------
