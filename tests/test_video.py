@@ -12,6 +12,7 @@ from pathlib import Path
 import pytest
 
 import yt2html
+import yt2html_player as player
 
 URL = "https://www.youtube.com/watch?v=TESTVIDEO01"
 MB = 1_000_000
@@ -502,12 +503,12 @@ def test_audio_needs_no_image_within_the_limit(tmp_path, youtube):
 
 def test_player_audio_switches(info):
     # none without extra tracks
-    assert 'class="buttons audio"' not in yt2html.render_player(["x"], language="en")
-    html = yt2html.render_player(["x"], language="en-US", original_label="English (US), original",
-                                 audio_tracks=[("pl", "T [id].pl.auto-dubbed.m4a", "Polish, auto-dubbed",
-                                                "01 T [id].pl.auto-dubbed.m4a", ".pl.auto-dubbed.m4a"),
-                                               ("de-DE", "a&b.m4a", "German (DE), auto-dubbed", "",
-                                                ".de-DE.auto-dubbed.m4a")])
+    assert 'class="buttons audio"' not in player.render_page_player(["x"], language="en")
+    html = player.render_page_player(
+        ["x"], language="en-US", original_label="English (US), original",
+        audio_tracks=[("pl", "T [id].pl.auto-dubbed.m4a", "Polish, auto-dubbed",
+                       "01 T [id].pl.auto-dubbed.m4a", ".pl.auto-dubbed.m4a"),
+                      ("de-DE", "a&b.m4a", "German (DE), auto-dubbed", "", ".de-DE.auto-dubbed.m4a")])
     row_html = re.search(r'<div class="buttons audio">(.*?)</div>', html).group(1)
     # codes on the buttons; the language and role only as the spoken name (aria-label)
     assert row_html == (
@@ -522,9 +523,9 @@ def test_player_audio_switches(info):
     # the buttons' rows first, the sentences under the last one (the user, 29.11.2026)
     assert html.index('class="buttons audio"') < html.index('class="now-playing"') < html.index('</aside>')
     # an original of an unknown language
-    assert 'aria-label="Original audio">orig</button>' in yt2html.render_player(
+    assert 'aria-label="Original audio">orig</button>' in player.render_page_player(
         ["x"], audio_tracks=[("pl", "p.m4a", "Polish, dubbed", "", ".pl.dubbed.m4a")])
-    assert 'aria-label="a&lt;b">a&lt;b</button>' in yt2html.render_player(
+    assert 'aria-label="a&lt;b">a&lt;b</button>' in player.render_page_player(
         ["x"], audio_tracks=[("a<b", "p.m4a", "a<b", "", ".a<b.m4a")])
     # the page: the tracks --video downloaded with it, not files found next to it
     info["formats"] = json.loads(json.dumps(DUBS))
@@ -554,7 +555,7 @@ def test_player_audio_switches(info):
     # the script (the tracks found, greyed, played: test_players.py): a file
     # that fails only when its track is turned on gives way to the next name,
     # the last one to the original
-    js = yt2html.PLAYER_JS
+    js = player.PAGE_PLAYER_JS
     assert "if (i + 1 < names.length) { load(i + 1); return; }" in js
     assert "button.disabled = true;" in js and "setAudio(panel.querySelector('[data-audio=\"\"]'));" in js
     # averaged over a second, corrected only between 80 and 20 ms (each speed
@@ -608,14 +609,14 @@ def test_video_formats_lists_subtitles(info):
 
 
 def test_player_spoken_names_and_speeds():
-    html = yt2html.render_player(["x"])
+    html = player.render_page_player(["x"])
     for label in ("To the start", "10 seconds back", "Repeat sentence", "Play",
                   "10 seconds forward", "To the end"):
         assert f'aria-label="{label}">' in html
-    assert re.findall(r'aria-label="Speed ([0-9.]+)">', html) == list(yt2html.PLAYER_SPEEDS)
-    assert yt2html.PLAYER_SPEEDS == ("0.25", "0.5", "0.75", "1", "1.25", "1.5", "1.75", "2")
+    assert re.findall(r'aria-label="Speed ([0-9.]+)">', html) == list(player.PLAYER_SPEEDS)
+    assert player.PLAYER_SPEEDS == ("0.25", "0.5", "0.75", "1", "1.25", "1.5", "1.75", "2")
     # the extra track never slower than 0.25× (Firefox mutes slower sound)
-    assert "var rate = Math.max(0.25, video.playbackRate * (nudging" in yt2html.PLAYER_JS
+    assert "var rate = Math.max(0.25, video.playbackRate * (nudging" in player.PAGE_PLAYER_JS
 
 
 def test_language_names_and_the_guessed_original(info):

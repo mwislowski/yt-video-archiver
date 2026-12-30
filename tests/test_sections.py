@@ -10,6 +10,7 @@ from pathlib import Path
 import pytest
 
 import yt2html
+import yt2html_player as player
 from conftest import (comments_panel, license_contents, people_item, podcast_item,
                       structured_description, summary_item, watch_page)
 
@@ -347,7 +348,7 @@ def test_player_tile_panel_and_script(info):
     assert 'data-extensions="mp4 webm m4v mkv"' in html
     assert [b.split('"')[0] for b in html.split('data-speed="')[1:]] == \
         ["0.25", "0.5", "0.75", "1", "1.25", "1.5", "1.75", "2"]
-    assert html.count("<script>") == 1 and yt2html.PLAYER_JS in html
+    assert html.count("<script>") == 1 and player.PAGE_PLAYER_JS in html
 
 
 def test_player_knows_the_original_video_name(info):
@@ -395,7 +396,7 @@ def test_player_tile_label_gets_the_quality_and_the_language(info):
                                                                         dt.date(2026, 11, 6))
     # a size the data do not name: the script's rule and steps are those of
     # quality_from_size() (two copies, kept the same by this test)
-    js = yt2html.PLAYER_JS
+    js = player.PAGE_PLAYER_JS
     assert "Math.max(Math.min(w, h), Math.max(w, h) * 9 / 16)" in js
     assert f"var LADDER = {list(yt2html.QUALITY_LADDER)};" in js
     # the label never widens the tile; what does not fit is cut off
@@ -460,7 +461,7 @@ def test_player_buttons_repeat_and_no_pop_out(info):
 def player_function(name):
     """A function of the page's player, as its source text (they end with
     "  }" on a line of its own), to run in the browser on its own."""
-    js = yt2html.PLAYER_JS
+    js = player.PAGE_PLAYER_JS
     start = js.index(f"  function {name}(")
     return js[start:js.index("\n  }\n", start) + 4]
 
@@ -716,7 +717,7 @@ def test_the_full_avatar_is_kept_in_the_page_and_taken_from_it(capsys, info, tmp
     assert (f'<template class="full-avatar"><img class="full-avatar" '
             f'src="data:image/png;base64,AAAA" data-key="{key}" alt=""></template>') in channel
     assert "channel avatar, also at full size" in html
-    assert yt2html.PLAYER_JS + yt2html.AVATAR_JS in html     # one script
+    assert player.PAGE_PLAYER_JS + yt2html.AVATAR_JS in html     # one script
     # made again: taken from the page, YouTube not asked
     requested.clear()
     yt2html.main(["x.info.json", "-o", str(tmp_path), "--json", "use"])

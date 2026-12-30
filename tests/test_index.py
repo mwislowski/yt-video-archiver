@@ -12,6 +12,7 @@ import yt_dlp
 
 import yt2html
 import yt2html_index as index
+import yt2html_player as player
 
 REAL_FETCH_PLAYLIST = yt2html.fetch_playlist   # before the fixture replaces it
 
@@ -985,11 +986,11 @@ def test_the_player_is_shown_by_its_script(tmp_path):
     # index is a plain list; the script, the only one, opens it
     assert ".player{display:none}" in yt2html.CSS
     assert '<body>\n<aside class="player ix-player" aria-label="Video player">' in result
-    assert result.count("<script>") == 1 and f"<script>{index.PLAYER_JS}</script>" in result
+    assert result.count("<script>") == 1 and f"<script>{player.INDEX_PLAYER_JS}</script>" in result
 
 
 def test_the_player_panel():
-    panel = index.render_player()
+    panel = player.render_index_player()
     controls = re.findall(r'<button type="button" data-do="(\w+)"[^>]*>([^<]*)</button>', panel)
     assert controls == [("previous", "|◀◀"), ("start", "|◀"), ("back", "−10 s"),
                         ("toggle", "▶"), ("forward", "+10 s"), ("end", "▶|"),
@@ -1002,7 +1003,7 @@ def test_the_player_panel():
     assert ('data-do="autoplay" aria-pressed="false" title="Autoplay: play the next file when '
             'this one ends" aria-label="Autoplay">A</button>') in panel
     speeds = re.findall(r'data-speed="([\d.]+)" aria-pressed="(\w+)"', panel)
-    assert speeds == [(v, str(v == "1").lower()) for v in yt2html.PLAYER_SPEEDS]
+    assert speeds == [(v, str(v == "1").lower()) for v in player.PLAYER_SPEEDS]
     assert '<div class="ix-failed" hidden><div>This file could not be played.</div>' in panel
     assert '<video preload="none"></video>' in panel
     # only the title under the buttons: no link, no transcript or audio rows

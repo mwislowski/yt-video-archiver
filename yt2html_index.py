@@ -36,6 +36,7 @@ from pathlib import Path
 import yt_dlp
 
 import yt2html as core
+import yt2html_player as player
 
 
 # --------------------------------------------------------------------------
@@ -136,7 +137,7 @@ def link_line(text: str) -> tuple[str, str] | None:
     if core.VIDEO_ID.fullmatch(text):
         return "video", text
     if ("/" not in text and "\\" not in text
-            and Path(text).suffix.lower().lstrip(".") in core.VIDEO_EXTENSIONS):
+            and Path(text).suffix.lower().lstrip(".") in player.VIDEO_EXTENSIONS):
         return "file", text
     return None
 
@@ -150,7 +151,7 @@ def settle_own_files(listing: "ListFile", folder: Path) -> None:
     is one's own file then too; its id or address makes the page again."""
     for item in listing.items():
         if (item.kind == "video"
-                and Path(item.text).suffix.lower().lstrip(".") in core.VIDEO_EXTENSIONS
+                and Path(item.text).suffix.lower().lstrip(".") in player.VIDEO_EXTENSIONS
                 and "/" not in item.text and "\\" not in item.text
                 and (folder / item.text).is_file()
                 and not core.files_with_id(folder, item.ref, (".html", ".info.json"))):
@@ -1280,345 +1281,7 @@ INDEX_CSS = """
   .index{--indent:12px;--thumb-h:54px}
   .index .thumb{width:96px}
 }
-/* The player on the left (the page player's look, shown by the script):
-   one row of eight equal buttons that wraps in a narrow panel, the speeds
-   lower but as wide, each under a button (the user, 24.12.2026), the title
-   of the file playing; greyed until the first play */
-.player.ix-player .ix-controls button.main{width:50px}   /* (on a video's page two buttons wide) */
-.player.ix-player button[data-do=autoplay][aria-pressed=true]{background:var(--accent);
-  color:var(--on-accent)}
-.ix-player .seek input:disabled{opacity:.45}
-.ix-player .ix-screen{position:relative}
-.ix-player .ix-failed{position:absolute;inset:0;display:flex;flex-direction:column;gap:4px;
-  align-items:center;justify-content:center;padding:16px;color:var(--muted);text-align:center;
-  overflow-wrap:anywhere}
-.ix-player .ix-failed[hidden]{display:none}
-.ix-player .ix-playing{font-size:16px;line-height:22px;font-weight:600;overflow-wrap:anywhere}
-.player-open .index [data-file]{cursor:pointer}
-.player-open .index [data-file]:hover{filter:var(--hover)}
-.index .row.now .name{color:var(--accent-text)}
-.index .row.now .thumb{box-shadow:0 0 0 2px var(--accent)}
-.index .row.now .play{background:var(--accent);color:var(--on-accent)}
-.index .row.failed .thumb,.index .row.failed .play{opacity:.45}
-.player-open .index .row.failed [data-file]{cursor:default;filter:none}
-"""
-
-SPEEDS = core.PLAYER_SPEEDS
-
-
-def render_player() -> str:
-    """The player panel: hidden without the script (the index then is a plain
-    list), always shown with it. Buttons that show symbols have an
-    aria-label: the name screen readers and voice control use."""
-    speeds = "".join(f'<button type="button" data-speed="{v}" aria-pressed="{str(v == "1").lower()}" '
-                     f'aria-label="Speed {v}">{v}×</button>' for v in SPEEDS)
-    buttons = [
-        ("previous", "Previous file (Shift+P)", "Previous file", "|◀◀"),
-        ("start", "To the start (Ctrl+←)", "To the start", "|◀"),
-        ("back", "10 s back (←)", "10 seconds back", "−10 s"),
-        ("toggle", "Play / pause (space)", "Play", "▶"),
-        ("forward", "10 s forward (→)", "10 seconds forward", "+10 s"),
-        ("end", "To the end (Ctrl+→)", "To the end", "▶|"),
-        ("next", "Next file (Shift+N)", "Next file", "▶▶|"),
-    ]
-    main = ' class="main"'   # Play in the accent colour, as on a video's page
-    return (
-        '<aside class="player ix-player" aria-label="Video player">'
-        '<div class="screen ix-screen"><video preload="none"></video>'
-        '<div class="ix-failed" hidden><div>This file could not be played.</div>'
-        '<div class="ix-failed-title"></div></div></div>'
-        '<div class="seek"><span class="now">0:00</span>'
-        '<input type="range" min="0" max="0" step="0.1" value="0" aria-label="Position">'
-        '<span class="total">0:00</span></div>'
-        '<div class="buttons ix-controls">'
-        + "".join(f'<button type="button" data-do="{do}"{main if do == "toggle" else ""} '
-                  f'title="{core.esc(title)}" aria-label="{label}">{core.esc(text)}</button>'
-                  for do, title, label, text in buttons)
-        + '<button type="button" data-do="autoplay" aria-pressed="false" '
-        'title="Autoplay: play the next file when this one ends" aria-label="Autoplay">A</button>'
-        '</div>'
-        f'<div class="buttons speed">{speeds}</div>'
-        '<div class="ix-playing"></div>'
-        '</aside>')
-
-
-# The only script of the index: the player. The thumbnails (or round
-# buttons) of rows with a video file play it; the panel plays one file at a
-# time. Without the script the index is a plain list.
-PLAYER_JS = r"""
-(function () {
-  var body = document.body, panel = document.querySelector('.ix-player');
-  if (!panel) return;
-  function all(selector, root) {
-    return Array.prototype.slice.call((root || document).querySelectorAll(selector));
-  }
-  var video = panel.querySelector('video'), seek = panel.querySelector('.seek input');
-  var failedBox = panel.querySelector('.ix-failed'), playing = panel.querySelector('.ix-playing');
-  var buttons = {};
-  all('[data-do]', panel).forEach(function (b) { buttons[b.dataset.do] = b; });
-  var speeds = all('[data-speed]', panel);
-  // The files, in the order of the list; current: the one in the player
-  // (-1 before the first play); failed: files that could not be played,
-  // skipped until the page is loaded again (a file put right gets a new chance).
-  var items = all('.index [data-file]'), current = -1, failed = [];
-  // What previous / next carry over (user's decision 19.11.2026): playing
-  // goes on playing, stopped (paused, at the start, at the end) waits at the
-  // start of the other file. A file that failed has no state of its own: the
-  // one from before it stays. A thumbnail and Autoplay always play.
-  var playOn = true;
-  // A time clicked in a note of a file not yet loaded: where to go once the
-  // file says its duration (before that the browser ignores a new position).
-  var startAt = null;
-  function clock(s) {
-    s = Math.floor(s || 0);
-    var h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), sec = String(s % 60);
-    return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + sec.padStart(2, '0');
-  }
-  function rowOf(i) { return items[i].closest('.row'); }
-  function titleOf(i) {
-    var name = rowOf(i).querySelector('.name');
-    return name ? name.textContent : '';
-  }
-  function isFailed(i) { return failed.indexOf(i) >= 0; }
-  function playableFrom(i, step) {  // the next file to play before or after i, or -1
-    for (i += step; i >= 0 && i < items.length; i += step) if (!isFailed(i)) return i;
-    return -1;
-  }
-  function setState() {  // greyed: everything before the first play, the controls of a failed file
-    var started = current >= 0, usable = started && !isFailed(current);
-    ['start', 'back', 'toggle', 'forward', 'end'].forEach(function (k) {
-      buttons[k].disabled = !usable;
-    });
-    seek.disabled = !usable;
-    buttons.previous.disabled = !started || playableFrom(current, -1) < 0;
-    buttons.next.disabled = !started || playableFrom(current, 1) < 0;
-    buttons.autoplay.disabled = !started;
-    speeds.forEach(function (b) { b.disabled = !started; });
-  }
-  function showTime() {
-    seek.value = video.currentTime || 0;
-    panel.querySelector('.now').textContent = clock(video.currentTime);
-  }
-  function load(i, play) {
-    if (current >= 0) rowOf(current).classList.remove('now');
-    playOn = play;
-    startAt = null;
-    current = i;
-    rowOf(i).classList.add('now');
-    playing.textContent = titleOf(i);
-    failedBox.hidden = true;
-    seek.max = 0;
-    panel.querySelector('.total').textContent = clock(0);
-    video.preload = 'metadata';          // waiting: the duration and the first frame
-    video.src = items[i].dataset.file;   // keeps the speed (defaultPlaybackRate)
-    showTime();
-    setState();
-    if (play) video.play().catch(function () {});
-  }
-  function fail(i) {
-    failed.push(i);
-    rowOf(i).classList.add('failed');
-    failedBox.querySelector('.ix-failed-title').textContent = titleOf(i);
-    failedBox.hidden = false;
-    setState();
-  }
-  video.addEventListener('error', function () {
-    if (current >= 0 && video.getAttribute('src')) fail(current);
-  });
-  // The visible part of the window: below the panel when it stands above
-  // the list (narrow windows).
-  function edges() {
-    var top = getComputedStyle(panel).position === 'sticky'
-      ? Math.max(0, panel.getBoundingClientRect().bottom) : 0;
-    return {top: top, bottom: window.innerHeight};
-  }
-  function visible(row) {
-    var r = row.getBoundingClientRect(), e = edges();
-    return r.bottom > e.top && r.top < e.bottom;
-  }
-  // A row that would be out of sight comes into view, with a margin, by the
-  // shortest scroll (at the ends of the list the margin goes).
-  function reveal(row) {
-    var r = row.getBoundingClientRect(), e = edges(), by = 0, MARGIN = 48;
-    if (r.top < e.top) by = r.top - e.top - MARGIN;
-    else if (r.bottom > e.bottom) by = r.bottom - e.bottom + MARGIN;
-    if (!by) return;
-    var still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    window.scrollBy({top: by, behavior: still ? 'auto' : 'smooth'});
-  }
-  function go(step) {
-    var i = playableFrom(current, step);
-    if (i < 0) return;
-    load(i, isFailed(current) ? playOn : !video.paused);
-    reveal(rowOf(i));
-  }
-  // Autoplay: the next file that is not known to fail; scrolls only if the
-  // row that ended was in sight (it never pulls the reader away from the list).
-  video.addEventListener('ended', function () {
-    if (buttons.autoplay.getAttribute('aria-pressed') !== 'true') return;
-    var i = playableFrom(current, 1);
-    if (i < 0) return;
-    var follow = visible(rowOf(current));
-    load(i, true);
-    if (follow) reveal(rowOf(i));
-  });
-  function jump(t) { video.currentTime = Math.max(0, Math.min(video.duration || 0, t)); }
-  // Full screen (the user, 29.12.2026): F or a double click on the picture;
-  // the frame around the video goes full screen, so only the picture shows,
-  // without the browser's own controls (some show them for a video itself);
-  // Esc (the browser's) or F again leaves it; the keys keep working; the
-  // cursor hides after 2 s without moving.
-  var frame = panel.querySelector('.screen'), still = 0;
-  function fullScreen() {
-    if (document.fullscreenElement) document.exitFullscreen();
-    else if (frame.requestFullscreen) frame.requestFullscreen().catch(function () {});
-  }
-  function stillLater() {
-    frame.classList.remove('still');
-    clearTimeout(still);
-    if (document.fullscreenElement === frame) {
-      still = setTimeout(function () { frame.classList.add('still'); }, 2000);
-    }
-  }
-  video.addEventListener('dblclick', fullScreen);
-  frame.addEventListener('mousemove', stillLater);
-  document.addEventListener('fullscreenchange', stillLater);
-  // Shift held: the ±10 s buttons say and do 3 s (SHORT_STEP), as
-  // Shift+arrows (the user, 29.12.2026); no buttons of their own.
-  var SHORT_STEP = 3;
-  var steps = all('[data-do=back],[data-do=forward]', panel).map(function (button) {
-    var back = button.dataset.do === 'back';
-    return {button: button, long: [button.textContent, button.title,
-                                   button.getAttribute('aria-label')],
-            short: [(back ? '\u2212' : '+') + SHORT_STEP + ' s',
-                    SHORT_STEP + ' s ' + (back ? 'back (Shift+\u2190)' : 'forward (Shift+\u2192)'),
-                    SHORT_STEP + ' seconds ' + (back ? 'back' : 'forward')]};
-  });
-  var shiftOn = false;
-  function shiftHeld(on) {
-    if (on === shiftOn) return;
-    shiftOn = on;
-    steps.forEach(function (step) {
-      var words = on ? step.short : step.long;
-      step.button.textContent = words[0];
-      step.button.title = words[1];
-      step.button.setAttribute('aria-label', words[2]);
-    });
-  }
-  ['keydown', 'keyup', 'mousemove'].forEach(function (type) {   // (Shift pressed elsewhere)
-    document.addEventListener(type, function (e) { shiftHeld(e.shiftKey); });
-  });
-  window.addEventListener('blur', function () { shiftHeld(false); });
-  // a step: the seconds of a ±10 s button or key, 10 unless SHORT_STEP
-  // (the browser's media controls give an object: 10)
-  function seconds(step) { return typeof step === 'number' ? step : 10; }
-  var actions = {
-    previous: function () { go(-1); },
-    start: function () { video.pause(); jump(0); },  // always stopped at the start
-    back: function (step) { jump(video.currentTime - seconds(step)); },
-    toggle: function () { if (video.paused) video.play(); else video.pause(); },
-    forward: function (step) { jump(video.currentTime + seconds(step)); },
-    end: function () { jump(video.duration); },
-    next: function () { go(1); },
-    autoplay: function () {
-      var on = buttons.autoplay.getAttribute('aria-pressed') !== 'true';
-      buttons.autoplay.setAttribute('aria-pressed', String(on));
-    }
-  };
-  all('[data-do]', panel).forEach(function (button) {
-    button.addEventListener('click', function (e) {
-      var step = e.shiftKey && /^(back|forward)$/.test(button.dataset.do) ? SHORT_STEP : undefined;
-      actions[button.dataset.do](step);
-      button.blur();
-    });
-  });
-  speeds.forEach(function (button) {
-    button.addEventListener('click', function () {
-      video.defaultPlaybackRate = video.playbackRate = Number(button.dataset.speed);
-      speeds.forEach(function (other) { other.setAttribute('aria-pressed', String(other === button)); });
-      button.blur();
-    });
-  });
-  // A thumbnail plays its file; the file in the player, or one that failed,
-  // does nothing (the panel controls it).
-  items.forEach(function (item, i) {
-    item.setAttribute('role', 'button');
-    item.tabIndex = 0;
-    item.setAttribute('aria-label', 'Play: ' + titleOf(i));
-    function choose() { if (i !== current && !isFailed(i)) load(i, true); }
-    item.addEventListener('click', choose);
-    item.addEventListener('keydown', function (e) {  // other keys work as anywhere else
-      if (e.key !== 'Enter' && e.key !== ' ') return;
-      e.preventDefault();
-      e.stopPropagation();
-      choose();
-    });
-  });
-  // A time in a video's note (the user, 23.12.2026) plays its file from that
-  // moment, as its thumbnail would from the start. Ctrl, Shift, the middle
-  // button, a row without a file and a file that could not be played follow
-  // the link: YouTube at that second, or one's own file itself.
-  document.addEventListener('click', function (e) {
-    if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
-    var link = e.target.closest('.index .note a.t[data-t]');
-    if (!link) return;
-    var i = items.indexOf(link.closest('.row').querySelector('[data-file]'));
-    if (i < 0 || isFailed(i)) return;
-    e.preventDefault();
-    var t = Number(link.dataset.t);
-    if (i !== current) load(i, true);
-    if (video.readyState >= 1) jump(t); else startAt = t;
-    video.play().catch(function () {});
-  });
-  video.addEventListener('loadedmetadata', function () {
-    if (startAt !== null) jump(startAt);
-    startAt = null;
-  });
-  seek.addEventListener('input', function () { jump(Number(seek.value)); });
-  video.addEventListener('loadedmetadata', function () {
-    seek.max = video.duration;
-    panel.querySelector('.total').textContent = clock(video.duration);
-  });
-  video.addEventListener('timeupdate', showTime);
-  video.addEventListener('play', function () {
-    buttons.toggle.textContent = '❚❚'; buttons.toggle.setAttribute('aria-label', 'Pause');
-  });
-  video.addEventListener('pause', function () {
-    buttons.toggle.textContent = '▶'; buttons.toggle.setAttribute('aria-label', 'Play');
-  });
-  video.addEventListener('enterpictureinpicture', function () { body.classList.add('pip'); });
-  video.addEventListener('leavepictureinpicture', function () { body.classList.remove('pip'); });
-  if ('mediaSession' in navigator) {  // the browser's own controls (picture-in-picture, media keys)
-    [['seekbackward', 'back'], ['seekforward', 'forward'],
-     ['previoustrack', 'previous'], ['nexttrack', 'next']].forEach(function (pair) {
-      try {
-        navigator.mediaSession.setActionHandler(pair[0], function () {
-          if (!buttons[pair[1]].disabled) actions[pair[1]]();
-        });
-      } catch (e) { /* not supported */ }
-    });
-  }
-  // Keys as on a video's page (space, arrows, Ctrl+arrows), Shift+P and
-  // Shift+N the previous and next file; a greyed button's key does nothing.
-  document.addEventListener('keydown', function (e) {
-    if (e.altKey || e.metaKey
-        || /^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test(e.target.tagName)) return;
-    var key = (e.ctrlKey ? 'Ctrl+' : '') + (e.shiftKey ? 'Shift+' : '')
-      + (e.key.length === 1 ? e.key.toUpperCase() : e.key);
-    var action = {' ': ['toggle'], 'ArrowLeft': ['back'], 'ArrowRight': ['forward'],
-                  'Shift+ArrowLeft': ['back', SHORT_STEP], 'Shift+ArrowRight': ['forward', SHORT_STEP],
-                  'Ctrl+ArrowLeft': ['start'], 'Ctrl+ArrowRight': ['end'],
-                  'Shift+P': ['previous'], 'Shift+N': ['next'], 'F': ['fullScreen']}[key];
-    // (full screen has no button: it waits for the first play as Play does)
-    if (action && !(buttons[action[0]] || buttons.toggle).disabled) {
-      e.preventDefault();
-      if (action[0] === 'fullScreen') fullScreen(); else actions[action[0]](action[1]);
-    }
-  });
-  body.classList.add('player-open');
-  setState();
-})();
-"""
+""" + player.INDEX_PLAYER_CSS
 
 
 def render_banner(listing: ListFile, builder: "Builder") -> str:
@@ -1667,7 +1330,7 @@ def render_index(listing: ListFile, playlists: dict[str, dict | None], output_di
         f"<style>{core.CSS}\n{INDEX_CSS}\n{core.theme_css(theme)}\n</style>",
         "</head>",
         "<body>",
-        render_player(),
+        player.render_index_player(),
         f'<main class="page index layout-{builder.layout}">',
         render_banner(listing, builder),
         # data-text: the "#" line as written, only when the title is it (not a
@@ -1679,7 +1342,7 @@ def render_index(listing: ListFile, playlists: dict[str, dict | None], output_di
         f'</footer>',
         "</main>",
         f'<script type="application/json" id="{DATA_ID}">{data}</script>',
-        f"<script>{PLAYER_JS}</script>",
+        f"<script>{player.INDEX_PLAYER_JS}</script>",
         "</body>",
         "</html>",
         "",
@@ -1855,7 +1518,7 @@ def folder_lines(folder: Path) -> list[str]:
     Names the list would read otherwise (#…, >…) are written too: he
     corrects them by hand."""
     names = [path.name for path in folder.iterdir()
-             if path.is_file() and path.suffix.lower().lstrip(".") in core.VIDEO_EXTENSIONS
+             if path.is_file() and path.suffix.lower().lstrip(".") in player.VIDEO_EXTENSIONS
              and not core.FORMAT_PART_RE.search(path.name)]
     return sorted(names, key=lambda name: (name.casefold(), name))
 

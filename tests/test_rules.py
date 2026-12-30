@@ -4,6 +4,7 @@ would notice until much later, checked at every offline run."""
 import ast
 import datetime as dt
 import re
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -12,6 +13,7 @@ import yt2html
 import yt2html_index as index
 
 ONLINE = Path(__file__).with_name("test_online.py")
+ROOT = Path(__file__).parent.parent
 
 
 # --------------------------------------------------------------------------
@@ -142,3 +144,33 @@ def test_a_page_rule_reaches_the_index_only_on_purpose():
             reaching.append(selector)
     assert reaching == []
     assert len(of_index) > 20   # the index's classes were found
+
+
+# --------------------------------------------------------------------------
+# The modules: the tests import them from the folder, the installed command
+# from the wheel, so a module the wheel lacks would fail only after a release;
+# and a module that others import at the top imports none of them back
+# --------------------------------------------------------------------------
+
+def imported_modules(path: Path) -> set[str]:
+    """The program's modules a file imports, anywhere in it."""
+    found = set()
+    for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+        names = ([alias.name for alias in node.names] if isinstance(node, ast.Import)
+                 else [node.module or ""] if isinstance(node, ast.ImportFrom) else [])
+        found.update(name.split(".")[0] for name in names if name.startswith("yt2html"))
+    return found
+
+
+def test_every_module_is_in_the_wheel():
+    project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    packed = project["tool"]["hatch"]["build"]["targets"]["wheel"]["only-include"]
+    assert sorted(packed) == sorted(path.name for path in ROOT.glob("yt2html*.py"))
+
+
+def test_the_player_module_imports_nothing_of_the_program():
+    """yt2html.py and yt2html_index.py import it at the top (its CSS is part
+    of theirs), so it cannot import them."""
+    assert imported_modules(ROOT / "yt2html_player.py") == set()
+    assert "yt2html_player" in imported_modules(ROOT / "yt2html.py")
+    assert "yt2html_player" in imported_modules(ROOT / "yt2html_index.py")

@@ -8,6 +8,7 @@ import re
 import pytest
 
 import yt2html
+import yt2html_player as player
 
 DAY = dt.date(2026, 11, 5)
 BUILT = dt.datetime(2026, 11, 27, 12, 0)
@@ -121,7 +122,7 @@ def test_every_tile_is_made_by_fact(info):
     info[yt2html.UPDATES_KEY] = [{"date": "2026-11-20", "time": "10:00", "refreshed": True}]
     html = facts(render(info))
     assert len(re.findall(r'class="fact[ "]', html)) == len(tiles(render(info))) + 1  # + Player
-    assert yt2html.PLAYER_TILE.startswith('<button class="fact play"')
+    assert player.PLAYER_TILE.startswith('<button class="fact play"')
 
 
 @pytest.mark.parametrize("number, long", [(999_999_999, False), (1_000_000_000, True),
