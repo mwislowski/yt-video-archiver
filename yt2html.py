@@ -51,7 +51,7 @@ from yt_dlp.utils import ISO639Utils
 import yt2html_player as player
 
 # The program version; pyproject.toml reads it from here (single source).
-__version__ = "0.17.5"
+__version__ = "0.18.0"
 
 # --------------------------------------------------------------------------
 # Configuration

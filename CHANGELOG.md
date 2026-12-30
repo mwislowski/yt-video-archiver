@@ -4,6 +4,8 @@ All notable changes to this project. Versions before 1.0: the third number for f
 
 ## [Unreleased]
 
+## [0.18.0] - 2026-12-30
+
 ### Changed
 
 - **The players of a video's page and of an index are one piece of code** (inside the program: the module `yt2html_player.py`, with one script core that both players build on). They look and work as before. Pages and indexes made from now on carry the new script, about 2 kilobytes more; those made before keep their own and work as they did.
@@ -775,7 +777,8 @@ First release.
 - Themes with `--theme`: `auto` (follows the device), `dark`, `light`.
 - `--save-json` and `--from-json` to keep the data and rebuild pages without downloading.
 
-[Unreleased]: https://github.com/mwislowski/yt-video-archiver/compare/v0.17.5...HEAD
+[Unreleased]: https://github.com/mwislowski/yt-video-archiver/compare/v0.18.0...HEAD
+[0.18.0]: https://github.com/mwislowski/yt-video-archiver/compare/v0.17.5...v0.18.0
 [0.17.5]: https://github.com/mwislowski/yt-video-archiver/compare/v0.17.4...v0.17.5
 [0.17.4]: https://github.com/mwislowski/yt-video-archiver/compare/v0.17.3...v0.17.4
 [0.17.3]: https://github.com/mwislowski/yt-video-archiver/compare/v0.17.2...v0.17.3
