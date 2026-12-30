@@ -36,7 +36,7 @@ from pathlib import Path
 import yt_dlp
 
 import yt2html
-from yt2html import cli, common, player
+from yt2html import cli, common, fetching, player
 
 
 # --------------------------------------------------------------------------
@@ -426,12 +426,12 @@ def read_playlists(listing: ListFile, args: argparse.Namespace, run: cli.Run,
             found[item.ref] = playlist_data(cli.read_playlist(url, args, run))
             continue
         except Exception as error:
-            reason = cli.failure_reason(error)
+            reason = fetching.failure_reason(error)
         if item.ref in kept:
             found[item.ref] = kept[item.ref]
             when = kept[item.ref].get("read") or ""
             common.log(f"Playlist {item.ref} could not be read ({reason}); using the list kept "
-                     f"in the index" + (f" (read {when_text(when)})" if when else "") + ".")
+                       f"in the index" + (f" (read {when_text(when)})" if when else "") + ".")
         else:
             found[item.ref] = None
             failed += 1
@@ -995,7 +995,7 @@ class Builder:
         if page and "yt2html:metadata" not in meta:
             self.old_pages.add(page.name)
         file = cli.first_of(cli.video_files(self.output_dir, video_id), self.output_dir,
-                             video_id, "video files")
+                            video_id, "video files")
         original = meta.get("yt2html:title")
         title = (row.title or original or name_without_id(row.name, video_id)
                  or (name_without_id(page.name, video_id) if page else None)
@@ -1137,7 +1137,7 @@ class Builder:
         # the advice names --index, so only after --index-only
         lines = [(line, text + (tip if advice else "")) for line, text, tip in self.notes]
         for line, videos in self.missing.items():
-            what = videos[0] if len(videos) == 1 else cli.plural(len(videos), "video")
+            what = videos[0] if len(videos) == 1 else common.plural(len(videos), "video")
             lines.append((line, f"line {line}: {what} not downloaded"
                           + (" (--index downloads it)" if advice and len(videos) == 1 else
                              " (--index downloads them)" if advice else "")))
@@ -1296,7 +1296,7 @@ def render_banner(listing: ListFile, builder: "Builder") -> str:
         data = path.read_bytes() if path.is_file() else None
     except OSError:
         data = None
-    kind = cli.sniff_image_type(data) if data else None
+    kind = fetching.sniff_image_type(data) if data else None
     if not kind:
         builder.notes.append((line, f"line {line}: !banner: "
                               + (f"not an image: {name}" if data else
@@ -1600,7 +1600,7 @@ def write_reverse(lines: list[str], count: int, target: Path, taken: Path | None
         cli.write_atomically(target, "".join(f"{line}\n" for line in lines))
     except OSError as error:
         common.log(f"FAILED: cannot write the list '{target}': {error.strerror or error}; "
-                 f"nothing was written")
+                   f"nothing was written")
         return 1
     if taken:
         common.log(f"Note: {taken} exists, so the list went to {target}.")
@@ -1740,9 +1740,9 @@ def fetch_channel(url: str, args: argparse.Namespace):
     when it is reached (so stopping early saves the rest)."""
     opts = {"skip_download": True, "extract_flat": "in_playlist", "noprogress": True,
             "quiet": True, "extractor_args": {"youtubetab": {"approximate_date": [""]},
-                                              "youtube": cli.WHOLE_LIST}}
+                                              "youtube": fetching.WHOLE_LIST}}
     if args.cookies:
-        opts["cookiesfrombrowser"] = cli.cookies_spec(args.cookies)
+        opts["cookiesfrombrowser"] = fetching.cookies_spec(args.cookies)
     with yt_dlp.YoutubeDL(opts) as ydl:
         info = ydl.extract_info(url, download=False, process=False)
         for _ in range(3):  # follow a redirect to the real list, as fetch_playlist()
@@ -1786,8 +1786,8 @@ def channel_list(args: argparse.Namespace) -> int:
             approximate = (approximate_day(entry) or [None])[0]
             if read % PROGRESS_EVERY == 0:
                 common.log(f"Reading the channel's list: {read:,} videos"
-                         + (f", now at {approximate.strftime('%m.%Y')}" if approximate else "")
-                         + "...")
+                           + (f", now at {approximate.strftime('%m.%Y')}" if approximate else "")
+                           + "...")
             if period is None:
                 chosen.append([video_id, entry.get("title"), approximate_comment(entry),
                                approximate, None])
@@ -1807,20 +1807,20 @@ def channel_list(args: argparse.Namespace) -> int:
         common.log(f"FAILED: {url}")              # yt-dlp has already said why
         return 1
     except yt_dlp.utils.ExtractorError as error:   # from a later page, read lazily
-        common.log(f"FAILED: {url}: {cli.failure_reason(error)}")
+        common.log(f"FAILED: {url}: {fetching.failure_reason(error)}")
         return 1
     if period:
-        common.log(f"Read {cli.plural(read, 'video')} of the list; "
-                 f"{cli.plural(len(chosen), 'video')} may be from the period.")
+        common.log(f"Read {common.plural(read, 'video')} of the list; "
+                   f"{common.plural(len(chosen), 'video')} may be from the period.")
         if limit is not None and len(chosen) > limit:
             default = " (the default)" if getattr(args, "take", None) is None else ""
             common.log(f"That is more than --take {limit}{default} to check one by one (a "
-                     f"request each); give --take {len(chosen)} or --take all, or a shorter "
-                     f"period. Nothing was written.")
+                       f"request each); give --take {len(chosen)} or --take all, or a shorter "
+                       f"period. Nothing was written.")
             return 1
         if chosen:
             common.log(f"Checking the date of each, with a pause of {CHECK_PAUSE[0]}–"
-                     f"{CHECK_PAUSE[1]} s between them...")
+                       f"{CHECK_PAUSE[1]} s between them...")
         try:
             for number, video in enumerate(chosen, 1):
                 if number > 1:
@@ -1828,13 +1828,13 @@ def channel_list(args: argparse.Namespace) -> int:
                 try:
                     video[2], video[4] = check_video(video[0], args)
                 except Exception as error:
-                    if cli.no_connection(error):   # every check after it would fail too
+                    if fetching.no_connection(error):   # every check after it would fail too
                         common.log(f"FAILED: no connection to YouTube "
-                                 f"({cli.failure_reason(error)}): nothing was written. Run "
-                                 f"the same command again when the connection is back.")
+                                   f"({fetching.failure_reason(error)}): nothing was written. Run "
+                                   f"the same command again when the connection is back.")
                         return 1
                     common.log(f"  {number}/{len(chosen)} {video[0]}: date not read "
-                             f"({cli.failure_reason(error)}); kept in the list")
+                               f"({fetching.failure_reason(error)}); kept in the list")
                     continue
                 shown = video[2].strftime(common.DATE_FORMAT) if video[2] else "no date"
                 common.log(f"  {number}/{len(chosen)} {video[0]}: {shown}")

@@ -99,7 +99,7 @@ def through_file(info) -> dict:
 
 def render(info) -> str:
     return cli.render_page(json.loads(json.dumps(info)), None, {}, DAY, built=BUILT,
-                               from_json=True)
+                           from_json=True)
 
 
 def test_a_page_from_the_data_file_is_the_page_from_the_whole_data(info):

@@ -7,7 +7,7 @@ import datetime as dt
 
 import pytest
 
-from yt2html import cli, common, index
+from yt2html import cli, common, fetching, index
 
 TODAY = dt.datetime.now(dt.timezone.utc).date()
 CHANNEL = "https://www.youtube.com/@somebody/videos"
@@ -126,7 +126,7 @@ def test_it_takes_nothing_else_but_cookies(capsys, tmp_path, extra, named):
     assert (f"--channel only writes a list of a channel's videos, so it cannot be used "
             f"with {named}") in capsys.readouterr().err
     args = cli.parse_args(["--channel", "@x", str(tmp_path / "x.txt"), "2019",
-                               "--cookies", "firefox", "--take", "300"])
+                           "--cookies", "firefox", "--take", "300"])
     assert args.channel_job[0] == "https://www.youtube.com/@x/videos"
     assert args.take_limit == 300
     with pytest.raises(SystemExit):
@@ -456,14 +456,14 @@ def test_fetch_channel_reads_lazily_with_approximate_dates(monkeypatch):
 
     monkeypatch.setattr(index.yt_dlp, "YoutubeDL", FakeYDL)
     args = cli.parse_args(["--channel", "@somebody", "x.txt", "last:1",
-                               "--cookies", "firefox"])
+                           "--cookies", "firefox"])
     found = index.fetch_channel(CHANNEL, args)
     assert next(found)["channel"] == "Some Body"
     assert next(found)["id"] == "CHANNELVI01"
     found.close()
     opts = calls[0][1]
     assert opts["extractor_args"] == {"youtubetab": {"approximate_date": [""]},
-                                      "youtube": cli.WHOLE_LIST}
+                                      "youtube": fetching.WHOLE_LIST}
     assert opts["extract_flat"] == "in_playlist" and opts["cookiesfrombrowser"][0] == "firefox"
     assert calls[1:] == [("extract", CHANNEL, False, None),
                          ("extract", "https://real/videos", False, "YoutubeTab"),

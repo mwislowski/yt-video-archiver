@@ -9,10 +9,11 @@ avatars, photos) are embedded as data URIs, so the result is one file that
 works offline, like a page saved with SingleFile. The video itself is not
 downloaded.
 
-Layout of this file: fetching (yt-dlp, then the watch page for what yt-dlp
-does not return); transcript; images; HTML rendering; command line. The
-settings, the keys of the data and the formatting helpers are in common.py,
-the players in player.py, the index of a list file in index.py.
+Layout of this file: a video's data put together; transcript; HTML
+rendering; command line. The settings, the keys of the data and the
+formatting helpers are in common.py, what comes from YouTube and how (yt-dlp,
+the watch page, images) in fetching.py, the players in player.py, the index
+of a list file in index.py.
 
 Usage (installed as a command, or with "uv run yt2html" in the project):
     yt2html URL [URL ...] [options]
@@ -34,224 +35,31 @@ import os
 import random
 import re
 import shutil
-import socket
 import subprocess
 import sys
 import time
 import urllib.parse
-import urllib.request
 from collections import Counter, defaultdict
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import yt_dlp
-from yt_dlp.cookies import SUPPORTED_BROWSERS, SUPPORTED_KEYRINGS
 from yt_dlp.utils import ISO639Utils
 
 import yt2html
-from yt2html import common, player
+from yt2html import common, fetching, player
 
 
 # --------------------------------------------------------------------------
-# Fetching data
+# A video's data, put together (its parts: fetching.py)
 # --------------------------------------------------------------------------
-
-# The format yt-dlp is told to "choose" when nothing is downloaded: a single
-# format, so it does not plan to merge image and sound and warn about a missing
-# ffmpeg (needed only to download a video).
-NO_MERGE_FORMAT = "bv*/b/ba"
-
-
-# "Sign in to confirm you're not a bot": YouTube's reason when it sends no
-# formats, which yt-dlp passes on as a warning (raise_no_formats(), as the
-# program sets ignore_no_formats_error); "Sign in to confirm your age" is not it.
-BOT_CHECK_WORDS = "not a bot"
-# what the run tells about it ((what happened, the advice)): in the fetched data
-# only, as saved_form() keeps only the listed fields and the program's own keys
-BOT_CHECK_KEY = "_bot_check"
-
-
-def watch_bot_check(ydl) -> list[str]:
-    """The warnings of `ydl` that say YouTube asked to confirm one is not a
-    bot, as yt-dlp reports them; yt-dlp prints them as before."""
-    seen = []
-    report = getattr(ydl, "report_warning", None)
-    if report is None:   # (the tests' stand-ins for yt-dlp)
-        return seen
-
-    def watched(message, *more, **named):
-        if BOT_CHECK_WORDS in str(message).lower():
-            seen.append(message)
-        return report(message, *more, **named)
-    ydl.report_warning = watched
-    return seen
-
-
-# yt-dlp's warning when YouTube sends a request for comments back without any
-# (it asks again extractor_retries times, then goes on without them), and its
-# note before it asks for the replies of a thread: "reply thread K (N/~T)", N
-# the comments it has so far, the thread's comment the N-th (depth first;
-# checked on real data, 28.12.2026).
-EMPTY_REPLIES_WORDS = ("incomplete data received", "giving up")
-REPLY_THREAD_NOTE = re.compile(r"Downloading comment API JSON reply thread \d+ \((\d+)/")
-
-
-def watch_empty_replies(ydl) -> list[int]:
-    """The reply threads YouTube sent empty while `ydl` runs, each as the
-    number of its comment in yt-dlp's list (REPLY_THREAD_NOTE); yt-dlp
-    prints its notes and warnings as before. Only threads its notes name:
-    another request that comes back empty is not a thread's."""
-    empty, thread = [], [None]
-    screen = getattr(ydl, "to_screen", None)
-    report = getattr(ydl, "report_warning", None)
-    if screen is None or report is None:   # (the tests' stand-ins for yt-dlp)
-        return empty
-
-    def screened(message, *more, **named):
-        if "API JSON" in str(message):
-            found = REPLY_THREAD_NOTE.search(str(message))
-            thread[0] = int(found.group(1)) if found else None
-        return screen(message, *more, **named)
-
-    def watched(message, *more, **named):
-        text = str(message).lower()
-        if thread[0] is not None and all(words in text for words in EMPTY_REPLIES_WORDS):
-            empty.append(thread[0])
-        return report(message, *more, **named)
-    ydl.to_screen, ydl.report_warning = screened, watched
-    return empty
-
-
-def thread_of(comment: dict, by_id: dict) -> dict:
-    """The top-level comment of `comment`'s thread (itself at the top)."""
-    seen = set()
-    while comment.get("parent") not in (None, "root") and comment.get("parent") in by_id \
-            and id(comment) not in seen:
-        seen.add(id(comment))
-        comment = by_id[comment.get("parent")]
-    return comment
-
-
-def mark_empty_replies(info: dict, numbers: list[int], day: str) -> None:
-    """REPLIES_MISSING_KEY on the comments whose replies came empty
-    (watch_empty_replies()), with the console's note."""
-    comments = info.get("comments")
-    if not numbers or not isinstance(comments, list):
-        return
-    by_id = {c.get("id"): c for c in comments}
-    marked = {}
-    for number in numbers:
-        if 1 <= number <= len(comments):
-            comment = thread_of(comments[number - 1], by_id)   # (a reply came with it)
-            comment[common.REPLIES_MISSING_KEY] = day
-            marked[comment.get("id")] = comment
-    if marked:
-        common.log(f"  Note: YouTube sent the replies of {plural(len(marked), 'comment thread')} "
-            "empty (also after 3 retries); the page says where.")
-
-
-# Videos refused in a row with "not a bot" that stop a run (the user,
-# 28.12.2026): the next ones would be refused too.
-BOT_STOP_AFTER = 2
-
-
-class BotStop(Exception):
-    """BOT_STOP_AFTER videos in a row refused because YouTube asked to
-    confirm one is not a bot: the run stops, as at a lost connection."""
-
-
-def bot_refusal(error: Exception) -> bool:
-    """Whether a video failed because YouTube asked to confirm one is not a
-    bot (its player data refused, playability_refusal())."""
-    return isinstance(error, VideoUnavailable) and BOT_CHECK_WORDS in str(error).lower()
-
-
-def bot_check(seen: list[str], args: argparse.Namespace) -> tuple[str, str] | None:
-    """What to say when YouTube asked to confirm one is not a bot, and what
-    may help: --cookies, or, when given, only time (the user, 06.12.2026)."""
-    if not seen:
-        return None
-    if getattr(args, "cookies", None):
-        return ("YouTube asked to confirm you're not a bot even with your browser's cookies",
-                "try later")
-    return "YouTube asked to confirm you're not a bot", "try later or with --cookies BROWSER"
-
-
-# YouTube's words when it sends no video or audio formats (e.g. "Video
-# unavailable. It was blocked due to the claimed content by SME."), kept with
-# the day while the data have no formats (the user, 20.12.2026): {"date",
-# "message"}; no message when YouTube gave none. Gone when a --video run
-# saves a list with formats; a --json refresh leaves the formats as they are.
-NO_FORMATS_KEY = "yt2html_no_formats"
-# what yt-dlp adds to YouTube's words: its advice (cookies, the rate limit, a
-# captcha), cut off
-YT_DLP_ADVICE = (". YouTube is requiring a captcha", ". Your account has been rate-limited",
-                 ". The current session has been rate-limited")
-
-
-def youtube_words(text: str, advice: str = "") -> str:
-    """YouTube's reason as yt-dlp passes it on, without what yt-dlp adds
-    (`advice`: its sign-in hint), on one line."""
-    for marker in (advice, *YT_DLP_ADVICE):
-        if marker and marker in text:
-            text = text[:text.index(marker)]
-    return " ".join(text.split())
-
-
-def watch_no_formats(ydl) -> list[str]:
-    """YouTube's reasons for sending no formats, as yt-dlp's YouTube
-    extractor passes them to raise_no_formats() (a warning, as the program
-    sets ignore_no_formats_error); yt-dlp prints them as before."""
-    said = []
-    try:
-        extractor = ydl.get_info_extractor("Youtube")
-    except Exception:   # (the tests' stand-ins for yt-dlp)
-        return said
-    passing = getattr(extractor, "raise_no_formats", None)
-    if passing is None:
-        return said
-
-    def watched(message, *more, **named):
-        try:
-            advice = extractor._youtube_login_hint
-        except Exception:
-            advice = ""
-        said.append(youtube_words(str(message), advice))
-        return passing(message, *more, **named)
-    extractor.raise_no_formats = watched
-    return said
-
 
 def note_no_formats(info: dict, said: list[str]) -> None:
     """Fetched data without video or audio formats: YouTube's reason and the
     day (NO_FORMATS_KEY)."""
     if video_choice(info) is None:
         reason = next((text for text in said if text), None)   # (yt-dlp says one)
-        info[NO_FORMATS_KEY] = {"date": dt.date.today().isoformat(),
-                                **({"message": reason} if reason else {})}
-
-
-def no_formats_text(info: dict, console: bool = False) -> str:
-    """The one wording for data without formats (the user, 20.12.2026), on
-    the page, in "About this copy" and in --json show; in the console
-    (`console`) without the day."""
-    said = info.get(NO_FORMATS_KEY) or {}
-    day = said.get("date") or info.get(common.ARCHIVED_KEY)
-    text = "YouTube sent no video or audio formats" + (
-        f" on {format_date(day)}" if day and not console else "")
-    if said.get("message"):
-        return f"{text} with the message: {said['message']}"
-    return (f"{text} without a message. This usually passes, so "
-            + ("try again later." if console else "make the page again later."))
-
-
-def note_bot_check(info: dict, seen: list[str], args: argparse.Namespace) -> None:
-    """Fetched data for a page: the console says it once, and the data keep it
-    for the run (uncertain_warning())."""
-    said = bot_check(seen, args)
-    if said:
-        info[BOT_CHECK_KEY] = said
-        common.log(f"  Note: {said[0]}, so some of the video's data may be missing; {said[1]}")
+        info[fetching.NO_FORMATS_KEY] = {"date": dt.date.today().isoformat(),
+                                         **({"message": reason} if reason else {})}
 
 
 def fetch_formats(url: str, args: argparse.Namespace) -> dict:
@@ -259,40 +67,19 @@ def fetch_formats(url: str, args: argparse.Namespace) -> dict:
     Notes, like fetch_info(), whether Deno was there and whether signed in."""
     opts = {"skip_download": True, "noplaylist": True, "extract_flat": "in_playlist",
             "ignore_no_formats_error": True, "noprogress": True, "quiet": True,
-            "format": NO_MERGE_FORMAT}
+            "format": fetching.NO_MERGE_FORMAT}
     if args.cookies:
-        opts["cookiesfrombrowser"] = cookies_spec(args.cookies)
+        opts["cookiesfrombrowser"] = fetching.cookies_spec(args.cookies)
     with yt_dlp.YoutubeDL(opts) as ydl:
-        seen, said = watch_bot_check(ydl), watch_no_formats(ydl)
+        seen, said = fetching.watch_bot_check(ydl), fetching.watch_no_formats(ydl)
         info = ydl.sanitize_info(ydl.extract_info(url, download=False))
-        download = download_record(ydl, args)
-    note_bot_check(info, seen, args)
+        download = fetching.download_record(ydl, args)
+    fetching.note_bot_check(info, seen, args)
     note_no_formats(info, said)
     if getattr(args, "olang", None):
         info[common.OLANG_KEY] = args.olang
     info[common.DOWNLOAD_KEY] = download
     return info
-
-
-def download_record(ydl, args: argparse.Namespace) -> dict:
-    """DOWNLOAD_KEY of a download: the version, whether Deno was there (yt-dlp
-    needs a JavaScript runtime, by default Deno, for YouTube's full list of
-    formats: Video formats section) and, only when so, that the browser's
-    cookies signed in to YouTube: yt-dlp's is_authenticated after its
-    requests (a session's cookies, not rotated away by YouTube meanwhile).
-    --cookies that sign in to nothing: a note, the copy as a visitor's (the
-    user, 16.12.2026)."""
-    record = {"yt2html": yt2html.__version__, "deno": shutil.which("deno") is not None}
-    if args.cookies:
-        try:
-            signed = bool(ydl.get_info_extractor("Youtube").is_authenticated)
-        except Exception:   # (an older yt-dlp, a fake)
-            signed = False
-        if signed:
-            record["signed_in"] = True
-        else:
-            common.log("  Note: the browser's cookies have no YouTube sign-in; downloaded as a visitor.")
-    return record
 
 
 def fetch_info(url: str, args: argparse.Namespace) -> dict:
@@ -307,7 +94,7 @@ def fetch_info(url: str, args: argparse.Namespace) -> dict:
         "getcomments": not args.no_comments,
         # The video is not downloaded, so a missing format must not be fatal.
         "ignore_no_formats_error": True,
-        "format": NO_MERGE_FORMAT,   # no warning about a missing ffmpeg
+        "format": fetching.NO_MERGE_FORMAT,   # no warning about a missing ffmpeg
         "noprogress": True,
         "extractor_args": {
             "youtube": {
@@ -320,26 +107,26 @@ def fetch_info(url: str, args: argparse.Namespace) -> dict:
         },
     }
     if args.cookies:
-        opts["cookiesfrombrowser"] = cookies_spec(args.cookies)
+        opts["cookiesfrombrowser"] = fetching.cookies_spec(args.cookies)
     started = time.monotonic()
     with yt_dlp.YoutubeDL(opts) as ydl:
-        seen, said = watch_bot_check(ydl), watch_no_formats(ydl)
-        empty = watch_empty_replies(ydl)
+        seen, said = fetching.watch_bot_check(ydl), fetching.watch_no_formats(ydl)
+        empty = fetching.watch_empty_replies(ydl)
         info = ydl.sanitize_info(ydl.extract_info(url, download=False))
-        note_bot_check(info, seen, args)
+        fetching.note_bot_check(info, seen, args)
         if info.get("_type") not in ("playlist", "multi_video"):
             note_no_formats(info, said)
         info[common.ARCHIVED_KEY] = dt.date.today().isoformat()
-        mark_empty_replies(info, empty, info[common.ARCHIVED_KEY])
+        fetching.mark_empty_replies(info, empty, info[common.ARCHIVED_KEY])
         stamp_comment_times(info.get("comments"), info[common.ARCHIVED_KEY])
         if getattr(args, "olang", None):
             info[common.OLANG_KEY] = args.olang
-        info[common.DOWNLOAD_KEY] = download_record(ydl, args)
+        info[common.DOWNLOAD_KEY] = fetching.download_record(ydl, args)
         if not args.no_comments:
             info[common.LIMIT_KEY] = args.comment_limit
             info[common.LIMIT_GIVEN_KEY] = args.page is not None and args.page["comments"] is not None
         if info.get("_type") not in ("playlist", "multi_video"):
-            add_watch_page_data(ydl, info, cards=not args.no_cards)
+            fetching.add_watch_page_data(ydl, info, cards=not args.no_cards)
             if not args.no_comments:
                 note_comments(info)   # (after the watch page: YouTube's message)
             if args.transcript:
@@ -349,1010 +136,8 @@ def fetch_info(url: str, args: argparse.Namespace) -> dict:
                     not_before=Deadline(started, translation_wait()))
                 if transcript:   # none: only its note says so (transcript_gap())
                     info[common.TRANSCRIPT_KEY] = transcript
-                set_gaps(info, gaps)
+                fetching.set_gaps(info, gaps)
         return info
-
-
-# --------------------------------------------------------------------------
-# Reading the watch page (what yt-dlp does not return)
-# --------------------------------------------------------------------------
-
-class VideoUnavailable(Exception):
-    """YouTube refused the video: the watch page has no video, only a
-    playability status other than OK. `status` and `reason` as YouTube gives
-    them; str() is the reason."""
-
-    def __init__(self, status: str, reason: str):
-        super().__init__(reason)
-        self.status, self.reason = status, reason
-
-    @property
-    def gone(self) -> bool:
-        """Removed (YouTube's status ERROR, except "try again later") or
-        private: --json refresh records it. Any other refusal ("not a bot",
-        sign in to confirm the age, try again later) may not last."""
-        if self.status == "ERROR":
-            return "try again later" not in self.reason.lower()
-        return self.status == "LOGIN_REQUIRED" and self.reason.startswith("Private video")
-
-
-def playability_refusal(player_response: dict) -> VideoUnavailable | None:
-    """The refusal in the watch page's player data, or None. yt-dlp, told to
-    ignore missing formats, only warns and returns an empty shell
-    ("youtube video #ID"), so the program checks it itself. The text joins
-    YouTube's reason and the error screen's description as yt-dlp does
-    ("Video unavailable. This video is no longer available because ...")."""
-    status = player_response.get("playabilityStatus") or {}
-    if status.get("status") in (None, "OK") or player_response.get("videoDetails"):
-        return None
-    screen = (((status.get("errorScreen") or {}).get("playerInterstitialRenderer") or {})
-              .get("content") or {}).get("interstitialViewModel") or {}
-    reason = status.get("reason") or (screen.get("title") or {}).get("content") or status["status"]
-    detail = (screen.get("description") or {}).get("content")
-    if detail and detail != reason:
-        reason = f"{reason}. {detail}"
-    return VideoUnavailable(status["status"], reason)
-
-
-def add_watch_page_data(ydl: yt_dlp.YoutubeDL, info: dict, cards: bool = True) -> None:
-    """Fill PAGE_KEYS from the watch page, fetched once more.
-
-    yt-dlp keeps only one timestamp list, as `chapters`, without its name and
-    origin, replaces YouTube's comment count with the downloaded number, and
-    returns nothing of the description extras, the license link or the
-    default caption track. The page is fetched with yt-dlp's cookies and
-    consent; ytInitialData and ytInitialPlayerResponse are read from it.
-    If it cannot be read, all PAGE_KEYS are None and the page falls back to
-    yt-dlp's data where it can; NOT_SAVED_KEY notes it (WATCH_PAGE_GAP, and
-    CARDS_GAP for the cards), as it notes a page read without its player
-    data (watch_page_status()). Info cards are read only if `cards` is true
-    (--page cards:no leaves CARDS_KEY out and does nothing for them). Raises
-    VideoUnavailable when YouTube refuses the video (playability_refusal()).
-    """
-    url = f"{common.YOUTUBE}/watch?v={info.get('id')}&hl=en"
-    gaps = info.get(common.NOT_SAVED_KEY) or {}
-    set_gaps(info, {key: entry for key, entry in gaps.items()   # this reading decides them
-                    if key not in (common.WATCH_PAGE_GAP, common.CARDS_GAP)})
-    try:
-        common.log("Downloading chapters, timestamp lists and description extras...")
-        with ydl.urlopen(url) as response:
-            webpage = response.read().decode("utf-8", errors="replace")
-        data = initial_data_of(webpage)
-    except Exception as error:
-        common.log(f"  Could not read them ({error}); using yt-dlp chapters instead.")
-        info.update(dict.fromkeys(common.PAGE_KEYS))
-        gaps = dict(info.get(common.NOT_SAVED_KEY) or {})
-        note_gap(gaps, common.WATCH_PAGE_GAP, f"could not be read ({error_line(error)})", again=False)
-        if cards:
-            info.pop(common.CARDS_KEY, None)
-            note_gap(gaps, common.CARDS_GAP, "the video page was not read", again=False)
-        set_gaps(info, gaps)
-        return
-    refusal = None
-    try:
-        player_response = embedded_json(webpage, "ytInitialPlayerResponse")
-        refusal = playability_refusal(player_response)
-        info[common.CAPTION_KEY] = default_caption_track(player_response)
-        info[common.ORIGINAL_AUDIO_KEY] = page_original_language(player_response)
-        info[common.TRANSLATIONS_KEY] = translation_languages(player_response)
-        if info.get("like_count") is None:
-            info["like_count"] = like_count(player_response)
-    except Exception as error:
-        info[common.CAPTION_KEY] = info[common.TRANSLATIONS_KEY] = info[common.ORIGINAL_AUDIO_KEY] = None
-        gaps = dict(info.get(common.NOT_SAVED_KEY) or {})
-        note_gap(gaps, common.WATCH_PAGE_GAP, f"read without the player data ({error_line(error)})",
-                 again=False)
-        set_gaps(info, gaps)
-    if refusal:
-        raise refusal
-    info[common.MARKERS_KEY] = parse_marker_lists(data, info.get("description") or "",
-                                           info.get("duration"))
-    info[common.EXTRAS_KEY] = parse_description_extras(data)
-    # the exact number when the comment section gives it, else the panel's
-    # short form ("2K"): from the same moment as the views and likes
-    info[common.YT_COUNT_KEY] = comment_header_count(ydl, info.get("id"), webpage, data) \
-        or parse_comment_count(data)
-    info[common.COMMENTS_MESSAGE_KEY] = parse_comments_message(data)
-    info[common.LICENSE_KEY] = parse_license(data)
-    info[common.CHANNEL_AVATAR_KEY] = parse_channel_avatar(data)
-    set_collaborators(info, parse_collaborators(data))
-    if cards:
-        info[common.CARDS_KEY] = parse_cards(data)
-        resolve_card_links(ydl, info[common.CARDS_KEY])
-
-
-def unwrap_redirect(url: str) -> str:
-    """YouTube's /redirect?q=<target> links -> the target address."""
-    if "youtube.com/redirect" in url or url.startswith("/redirect"):
-        target = urllib.parse.parse_qs(urllib.parse.urlparse(url).query).get("q")
-        if target:
-            return target[0]
-    return urllib.parse.urljoin(common.YOUTUBE, url)
-
-
-def secondary_info(data: dict) -> list[dict]:
-    """The videoSecondaryInfoRenderer blocks (channel row, license) of the watch page."""
-    contents = ((((data.get("contents") or {}).get("twoColumnWatchNextResults") or {})
-                 .get("results") or {}).get("results") or {}).get("contents") or []
-    return [c["videoSecondaryInfoRenderer"] for c in contents
-            if isinstance(c.get("videoSecondaryInfoRenderer"), dict)]
-
-
-def parse_channel_avatar(data: dict) -> str | None:
-    """The channel's avatar from the owner row under the video (largest size;
-    the download asks for a small one anyway)."""
-    for secondary in secondary_info(data):
-        owner = (secondary.get("owner") or {}).get("videoOwnerRenderer") or {}
-        sources = [t for t in (owner.get("thumbnail") or {}).get("thumbnails") or []
-                   if t.get("url")]
-        if sources:
-            url = max(sources, key=lambda t: t.get("width") or 0)["url"]
-            return urllib.parse.urljoin("https:", url)  # sometimes "//yt3..."
-    return None
-
-
-def set_collaborators(info: dict, channels: list[dict] | None) -> None:
-    """COLLABORATORS_KEY (none for a video of one channel), and the owner's
-    avatar, count and badge from it: yt-dlp reads these wrongly for such a
-    video (the count from the words for screen readers, "161 thousand
-    subscribers" as 161; no badge; no avatar)."""
-    if not channels:
-        info.pop(common.COLLABORATORS_KEY, None)
-        return
-    info[common.COLLABORATORS_KEY] = channels
-    owner = channels[0]
-    info[common.CHANNEL_AVATAR_KEY] = info.get(common.CHANNEL_AVATAR_KEY) or owner.get("avatar")
-    if owner.get("subscribers") is not None:
-        info["channel_follower_count"] = owner["subscribers"]
-    info["channel_is_verified"] = owner.get("verified") or None
-
-
-# Invisible marks of the text's direction around the parts of a line
-DIRECTION_MARKS = re.compile("[\u200e\u200f\u2066-\u2069]")
-VERIFIED_ICONS = ("CHECK_CIRCLE_FILLED", "CHECK_CIRCLE_THICK", "CHECK", "OFFICIAL_ARTIST_BADGE")
-
-
-def subscriber_number(text: str) -> int | None:
-    """"161K subscribers" -> 161000, "1.23M subscribers" -> 1230000 (as
-    YouTube rounds it; None for anything else)."""
-    found = re.fullmatch(r"([\d.,]+)([KMB]?) subscribers?", text.strip())
-    if not found:
-        return None
-    try:
-        number = float(found.group(1).replace(",", ""))
-    except ValueError:
-        return None
-    return round(number * {"": 1, "K": 1e3, "M": 1e6, "B": 1e9}[found.group(2)])
-
-
-def parse_collaborators(data: dict) -> list[dict] | None:
-    """The channels of a video made together, from the Collaborators window
-    of the owner row (YOUTUBE.local.md 1.3): each with its name, id, handle,
-    subscribers (from "@handle • 161K subscribers"), badge and avatar; None
-    for a video of one channel."""
-    for secondary in secondary_info(data):
-        owner = (secondary.get("owner") or {}).get("videoOwnerRenderer") or {}
-        runs = (owner.get("attributedTitle") or {}).get("commandRuns") or []
-        items = [(((((((run.get("onTap") or {}).get("innertubeCommand") or {})
-                      .get("showDialogCommand") or {}).get("panelLoadingStrategy") or {})
-                    .get("inlineContent") or {}).get("dialogViewModel") or {})
-                  .get("customContent") or {}).get("listViewModel", {}).get("listItems")
-                 for run in runs]
-        items = next((found for found in items if found), None)
-        if not items:
-            continue
-        channels = []
-        for item in items:
-            view = item.get("listItemViewModel") or {}
-            title = view.get("title") or {}
-            browse = next((((r.get("onTap") or {}).get("innertubeCommand") or {})
-                           .get("browseEndpoint") for r in title.get("commandRuns") or []
-                           if (((r.get("onTap") or {}).get("innertubeCommand") or {})
-                               .get("browseEndpoint"))), {})
-            parts = [part.strip() for part in DIRECTION_MARKS.sub(
-                "", (view.get("subtitle") or {}).get("content") or "").split(" • ")]
-            handle = next((part for part in parts if part.startswith("@")), None)
-            count = next((part for part in parts if part.endswith(("subscriber", "subscribers"))), "")
-            icons = json.dumps(title.get("attachmentRuns") or [])
-            sources = [source for source in (((view.get("leadingAccessory") or {})
-                                              .get("avatarViewModel") or {}).get("image") or {})
-                       .get("sources") or [] if source.get("url")]
-            if not title.get("content"):
-                continue
-            channels.append({
-                "name": title["content"],
-                "channel_id": browse.get("browseId"),
-                "handle": handle,
-                "subscribers": subscriber_number(count),
-                "verified": any(f'"{icon}"' in icons for icon in VERIFIED_ICONS),
-                "avatar": (urllib.parse.urljoin("https:", max(
-                    sources, key=lambda t: t.get("width") or 0)["url"]) if sources else None)})
-        return channels if len(channels) > 1 else None
-    return None
-
-
-def parse_license(data: dict) -> dict | None:
-    """The "License" row (e.g. Creative Commons) from the video's metadata rows.
-
-    It is in videoSecondaryInfoRenderer.metadataRowContainer, not in the
-    expanded description's "Video details", and only on videos whose author
-    chose a license other than the standard YouTube one.
-    """
-    for secondary in secondary_info(data):
-        rows = (((secondary.get("metadataRowContainer") or {})
-                 .get("metadataRowContainerRenderer") or {}).get("rows") or [])
-        for row in rows:
-            renderer = row.get("metadataRowRenderer") or {}
-            title = text_of(renderer.get("title")).strip()
-            if title.lower() != "license":
-                continue
-            runs = []
-            for part in renderer.get("contents") or []:
-                if runs:
-                    runs.append({"text": ", ", "url": None})
-                for run in part.get("runs") or [{"text": text_of(part)}]:
-                    url = (((run.get("navigationEndpoint") or {}).get("urlEndpoint") or {})
-                           .get("url"))
-                    runs.append({"text": run.get("text") or "",
-                                 "url": unwrap_redirect(url) if url else None})
-            if any(r["text"].strip() for r in runs):
-                return {"title": title, "runs": runs}
-    return None
-
-
-def license_of(info: dict) -> dict | None:
-    """License to show; falls back to yt-dlp's plain-text `license`."""
-    if common.LICENSE_KEY in info and watch_page_status(info) != "failed":
-        return info[common.LICENSE_KEY]
-    # Watch page not read (or an older JSON file): yt-dlp's text, no link.
-    text = info.get("license")
-    return {"title": "License", "runs": [{"text": text, "url": None}]} if text else None
-
-
-def comment_section_token(data: dict) -> str | None:
-    """The continuation token of the watch page's comment section (the
-    itemSectionRenderer "comment-item-section"), with which YouTube sends
-    its first part, the header with the count; None without the section."""
-    results = (((data.get("contents") or {}).get("twoColumnWatchNextResults") or {})
-               .get("results") or {}).get("results") or {}
-
-    def token(node):
-        if isinstance(node, dict):
-            command = node.get("continuationCommand")
-            if isinstance(command, dict) and command.get("token"):
-                return command["token"]
-            node = list(node.values())
-        if isinstance(node, list):
-            return next((found for found in map(token, node) if found), None)
-        return None
-
-    return next((token(item["itemSectionRenderer"]) for item in results.get("contents") or []
-                 if (item.get("itemSectionRenderer") or {}).get("sectionIdentifier")
-                 == "comment-item-section"), None)
-
-
-def header_count(response: dict) -> str | None:
-    """The comment count of the comment section's header in YouTube's
-    answer ("1,522,077 Comments"; commentsHeaderRenderer, as yt-dlp reads
-    it): its digits ("1522077"), "0" for "No comments"; None without a
-    header or for a short form ("1.5K", never seen there)."""
-    items = [item for endpoint in response.get("onResponseReceivedEndpoints") or []
-             if isinstance(endpoint, dict)
-             for action in endpoint.values() if isinstance(action, dict)
-             for item in action.get("continuationItems") or [] if isinstance(item, dict)]
-    header = next((item["commentsHeaderRenderer"] for item in items
-                   if isinstance(item.get("commentsHeaderRenderer"), dict)), None)
-    if header is None:
-        return None
-    text = (text_of(header.get("countText")) or text_of(header.get("commentsCount"))).strip()
-    if text.lower().startswith("no "):
-        return "0"
-    if re.search(r"\d\s*[KMB]\b", text, re.IGNORECASE):   # a short form
-        return None
-    number = re.match(r"\d[\d,.\s\u00a0\u202f]*", text)
-    return re.sub(r"\D", "", number.group()) if number else None
-
-def comment_header_count(ydl: yt_dlp.YoutubeDL, video_id: str | None, webpage: str,
-                         data: dict) -> str | None:
-    """YouTube's exact comment count, as the comment section's header gives
-    it (the user, 18.12.2026: the panel of the watch page has only "2K"; the
-    header has "1,522,077 Comments" even in millions, with the replies, and
-    comes whatever --page comments says). One request, the first of the
-    comment section (`next` with comment_section_token()), in yt-dlp's
-    session with its headers (extract_ytcfg(), generate_api_headers());
-    None without a comment section or when it fails: the panel's text then."""
-    token = comment_section_token(data)
-    if not token:
-        return None
-    try:
-        extractor = ydl.get_info_extractor("Youtube")
-        ytcfg = extractor.extract_ytcfg(video_id, webpage) or {}   # (no context: KeyError)
-        headers = {**extractor.generate_api_headers(ytcfg=ytcfg),
-                   "Content-Type": "application/json"}
-        body = json.dumps({"context": ytcfg["INNERTUBE_CONTEXT"], "continuation": token})
-        request = yt_dlp.networking.Request(f"{common.YOUTUBE}/youtubei/v1/next?prettyPrint=false",
-                                            data=body.encode(), headers=headers)
-        with ydl.urlopen(request) as response:
-            return header_count(json.loads(response.read().decode("utf-8", errors="replace")))
-    except Exception:
-        return None
-
-
-def parse_comment_count(data: dict) -> str | None:
-    """Comment count text from the comments panel header ("116", "1.2K")."""
-    for panel in data.get("engagementPanels") or []:
-        renderer = panel.get("engagementPanelSectionListRenderer") or {}
-        if renderer.get("panelIdentifier") in ("engagement-panel-comments-section",
-                                               "comment-item-section"):
-            header = (renderer.get("header") or {}).get("engagementPanelTitleHeaderRenderer") or {}
-            text = text_of(header.get("contextualInfo")).strip()
-            if text:
-                return text
-    return None
-
-
-def parse_comments_message(data: dict) -> str | None:
-    """YouTube's message in place of the comments, from the comment section
-    of the watch page (itemSectionRenderer "comment-item-section" with a
-    messageRenderer): "Comments are turned off." without the "Learn more"
-    link. None when the section holds comments, or there is no section."""
-    results = (((data.get("contents") or {}).get("twoColumnWatchNextResults") or {})
-               .get("results") or {}).get("results") or {}
-    for item in results.get("contents") or []:
-        section = item.get("itemSectionRenderer") or {}
-        if section.get("sectionIdentifier") != "comment-item-section":
-            continue
-        for part in section.get("contents") or []:
-            runs = ((part.get("messageRenderer") or {}).get("text") or {}).get("runs") or []
-            text = "".join(run.get("text", "") for run in runs
-                           if "navigationEndpoint" not in run).strip()
-            if text:
-                return text
-    return None
-
-
-def youtube_comment_count(info: dict) -> tuple[str | None, int | None]:
-    """(text for the Comments tile, number) of the count YouTube shows.
-
-    Exact counts (the comment section's header since 0.16.3,
-    comment_header_count(); the panel below a thousand) are formatted like
-    the other numbers; short forms such as "1.2K" (the panel, when the
-    header could not be read, and data from before) are shown as they are,
-    since the exact number is unknown.
-    """
-    text = info.get(common.YT_COUNT_KEY)
-    if text:
-        digits = text.replace(",", "").replace("\u00a0", "").replace(" ", "")
-        if digits.isdigit():
-            return common.format_int(int(digits)), int(digits)
-        return text, yt_dlp.utils.parse_count(text)
-    # Without the page data: yt-dlp's count is YouTube's when comments were
-    # not downloaded; otherwise it is the downloaded number, which equals the
-    # available comments only for a complete download without a limit.
-    count = info.get("comment_count")
-    complete = common.LIMIT_KEY in info and info[common.LIMIT_KEY] is None
-    if count is not None and ("comments" not in info or complete):
-        return common.format_int(count), count
-    return None, None
-
-
-def text_of(node) -> str:
-    """Text of a YouTube text object ({'simpleText': ...} or {'runs': [...]})."""
-    if not isinstance(node, dict):
-        return ""
-    if "simpleText" in node:
-        return str(node["simpleText"])
-    if "content" in node:
-        return str(node["content"])
-    return "".join(str(run.get("text", "")) for run in node.get("runs") or [])
-
-
-def embedded_json(webpage: str, name: str) -> dict:
-    """A JSON object assigned to a variable in a watch page (e.g. ytInitialData)."""
-    match = re.search(rf"""(?:window\s*\[\s*["']{name}["']\s*\]|\b{name})\s*=\s*""", webpage)
-    if not match:
-        raise ValueError(f"{name} not found")
-    data, _ = json.JSONDecoder().raw_decode(webpage, match.end())
-    return data
-
-
-def initial_data_of(webpage: str) -> dict:
-    """The ytInitialData object embedded in a watch page."""
-    return embedded_json(webpage, "ytInitialData")
-
-
-def translation_languages(player_response: dict) -> dict[str, str]:
-    """{code: name} of the languages YouTube's auto-translate offers."""
-    tracklist = (player_response.get("captions") or {}).get("playerCaptionsTracklistRenderer") or {}
-    return {lang["languageCode"]: text_of(lang.get("languageName")) or lang["languageCode"]
-            for lang in tracklist.get("translationLanguages") or [] if lang.get("languageCode")}
-
-
-def like_count(player_response: dict) -> int | None:
-    """The like count in the player data, for when yt-dlp has none.
-
-    yt-dlp reads the count only from the like button's spoken label ("like
-    this video along with 1,234 other people"), which has no number when
-    nobody liked the video yet, so it gives None for zero likes. The player
-    data's microformat has `likeCount` "0" then; when the author hides the
-    count the field is not there (and `allowRatings` is false), so None
-    stays and the Likes tile shows "—" as before.
-    """
-    renderer = (player_response.get("microformat") or {}).get("playerMicroformatRenderer") or {}
-    count = renderer.get("likeCount")
-    return int(count) if isinstance(count, str) and count.isdecimal() else None
-
-
-def page_original_language(player_response: dict) -> str | None:
-    """The language of the audio track the watch page marks as the original,
-    by yt-dlp's rule for its language preference 10 (get_language_code_and_
-    preference): "original" in the track's name ("Polish original"; the page
-    is asked for in English), the part of its id before the dot ("pl.4"); an
-    audio description is not the original. None without such a track."""
-    for fmt in (player_response.get("streamingData") or {}).get("adaptiveFormats") or []:
-        name = ((fmt.get("audioTrack") or {}).get("displayName") or "").lower()
-        if "original" in name and "descriptive" not in name:
-            return (fmt["audioTrack"].get("id") or "").split(".")[0] or None
-    return None
-
-
-def default_caption_track(player_response: dict) -> dict | None:
-    """Language and kind of the caption track the transcript panel opens with.
-
-    The player lists one audio track per language (auto-dubbed videos have
-    many); `defaultAudioTrackIndex` points to the original audio, and its
-    `defaultCaptionTrackIndex`, when present, to the caption track YouTube
-    picks for it. Without that index, the original audio language is used.
-    Returns {language, kind: "asr" | "manual" | None} or None.
-    """
-    tracklist = (player_response.get("captions") or {}).get("playerCaptionsTracklistRenderer") or {}
-    captions = tracklist.get("captionTracks") or []
-    audio_tracks = tracklist.get("audioTracks") or []
-    if not captions:
-        return None
-    index = tracklist.get("defaultAudioTrackIndex") or 0
-    audio = audio_tracks[index] if 0 <= index < len(audio_tracks) else {}
-    caption_index = audio.get("defaultCaptionTrackIndex")
-    if isinstance(caption_index, int) and 0 <= caption_index < len(captions):
-        track = captions[caption_index]
-        if track.get("languageCode"):
-            return {"language": track["languageCode"],
-                    "kind": "asr" if track.get("kind") == "asr" else "manual"}
-    # Original audio language: the audio stream marked "original", else the
-    # audio track the player starts with.
-    language = (page_original_language(player_response)
-                or (audio.get("audioTrackId") or "").split(".")[0])
-    if not language:
-        indices = audio.get("captionTrackIndices") or [0]
-        track = captions[indices[0]] if 0 <= indices[0] < len(captions) else captions[0]
-        return {"language": track.get("languageCode"),
-                "kind": "asr" if track.get("kind") == "asr" else "manual"}
-    return {"language": language, "kind": None}
-
-
-def read_panels(data: dict) -> list[dict]:
-    """Every engagement panel with a timestamp list (macroMarkersListRenderer)."""
-    lists = []
-    for panel in data.get("engagementPanels") or []:
-        renderer = panel.get("engagementPanelSectionListRenderer") or {}
-        contents = (((renderer.get("content") or {})
-                     .get("macroMarkersListRenderer") or {})
-                    .get("contents") or [])
-        items = []
-        for content in contents:
-            # Info rows ("These chapters are auto-generated") are skipped.
-            marker = content.get("macroMarkersListItemRenderer")
-            if not marker:
-                continue
-            time_text = text_of(marker.get("timeDescription"))
-            start = ((marker.get("onTap") or {}).get("watchEndpoint") or {}).get("startTimeSeconds")
-            if start is None:
-                start = parse_clock(time_text)
-            items.append({"start_time": start, "time_text": time_text,
-                          "title": text_of(marker.get("title"))})
-        if items:
-            header = (renderer.get("header") or {}).get("engagementPanelTitleHeaderRenderer") or {}
-            lists.append({"id": renderer.get("panelIdentifier") or "",
-                          "title": text_of(header.get("title")),
-                          "items": items})
-    return lists
-
-
-def read_player_bar(data: dict) -> list[dict]:
-    """Chapters marked on the progress bar: [{key, items}].
-
-    The key says where YouTube took them from (DESCRIPTION_CHAPTERS,
-    AUTO_CHAPTERS). Heatmap entries have no chapters and are skipped.
-    """
-    bar = (((((data.get("playerOverlays") or {})
-              .get("playerOverlayRenderer") or {})
-             .get("decoratedPlayerBarRenderer") or {})
-            .get("decoratedPlayerBarRenderer") or {})
-           .get("playerBar") or {})
-    entries = []
-    for marker in (bar.get("multiMarkersPlayerBarRenderer") or {}).get("markersMap") or []:
-        chapters = (marker.get("value") or {}).get("chapters") or []
-        entries.append({"key": marker.get("key") or "", "chapters": chapters})
-    # Older page layout without a key.
-    old = (bar.get("chapteredPlayerBarRenderer") or {}).get("chapters")
-    if old:
-        entries.append({"key": "", "chapters": old})
-    result = []
-    for entry in entries:
-        items = []
-        for chapter in entry["chapters"]:
-            renderer = chapter.get("chapterRenderer") or {}
-            millis = renderer.get("timeRangeStartMillis")
-            if millis is None:
-                continue
-            start = int(millis) // 1000
-            items.append({"start_time": start, "time_text": common.format_duration(start),
-                          "title": text_of(renderer.get("title"))})
-        if items:
-            result.append({"key": entry["key"], "items": items})
-    return result
-
-
-CLOCK_RE = re.compile(r"(?<![\d:])(?:\d{1,2}:)?\d{1,2}:\d{2}(?![\d:])")
-
-
-def parse_clock(text: str) -> int | None:
-    """'1:02:03' -> 3723; None if the text is not a clock time."""
-    if not re.fullmatch(r"\d+(?::\d{1,2}){1,2}", text or ""):
-        return None
-    return sum(int(p) * 60 ** i for i, p in enumerate(reversed(text.split(":"))))
-
-
-def description_chapter_starts(description: str, duration) -> list[int] | None:
-    """Start times of a chapter list in the description, or None if none is valid.
-
-    YouTube's rules: the list starts at 0:00, has at least three timestamps in
-    ascending order, and every chapter is at least 10 seconds long. The list
-    is the run of consecutive timestamped lines that begins with the first
-    0:00 line; it ends at the first line without a timestamp.
-    """
-    starts = []
-    for line in description.splitlines():
-        match = CLOCK_RE.search(line)
-        if not match:
-            if starts:
-                break
-            continue
-        seconds = parse_clock(match.group(0))
-        if not starts:
-            if seconds == 0:
-                starts.append(0)
-            continue
-        if seconds <= starts[-1]:
-            break
-        starts.append(seconds)
-    if len(starts) < 3:
-        return None
-    ends = starts[1:] + ([duration] if duration else [])
-    if any(end - start < 10 for start, end in zip(starts, ends)):
-        return None
-    return starts
-
-
-# Where YouTube says the chapters come from, by progress-bar key and panel id.
-BAR_SOURCES = {"DESCRIPTION_CHAPTERS": "description", "AUTO_CHAPTERS": "auto"}
-PANEL_SOURCES = {
-    "engagement-panel-macro-markers-description-chapters": "description",
-    "engagement-panel-macro-markers-auto-chapters": "auto",
-}
-
-
-def decide_chapter_source(claims: list[str], items: list[dict],
-                          description: str, duration) -> tuple[str, str | None]:
-    """Combine YouTube's own markings with a check of the description.
-
-    Returns (source, problem): source is "description", "auto" or "uncertain";
-    problem explains an "uncertain" result.
-    """
-    unknown = [c for c in claims if c not in ("description", "auto")]
-    if unknown:
-        return "uncertain", f"unknown chapter type {', '.join(unknown)}"
-    if not claims:
-        return "uncertain", "YouTube does not say where the chapters come from"
-    if len(set(claims)) > 1:
-        return "uncertain", "YouTube's own markings disagree: " + ", ".join(claims)
-    claim = claims[0]
-    listed = description_chapter_starts(description, duration)
-    shown = [item["start_time"] for item in items]
-    matches = listed is not None and listed == shown
-    if claim == "description":
-        if matches:
-            return "description", None
-        return "uncertain", ("YouTube says the chapters come from the description, "
-                             "but the description has no matching chapter list")
-    if listed is None:
-        return "auto", None
-    return "uncertain", ("YouTube says the chapters are auto-generated, "
-                         "but the description has a valid chapter list")
-
-
-def parse_marker_lists(data: dict, description: str = "", duration=None) -> list[dict]:
-    """Chapters first, then every other timestamp list (e.g. Walkthroughs).
-
-    Each list: {id, title, source, items: [{start_time, time_text, title}]},
-    where source is "description", "auto", "uncertain" (chapters) or None.
-    """
-    panels = read_panels(data)
-    bar = read_player_bar(data)
-    chapter_panels = [p for p in panels if "chapters" in p["id"]]
-    other_panels = [p for p in panels if "chapters" not in p["id"]]
-
-    lists = []
-    if bar or chapter_panels:
-        # The progress bar defines the chapters; panels give name and origin.
-        items = bar[0]["items"] if bar else chapter_panels[0]["items"]
-        claims = [BAR_SOURCES.get(b["key"], b["key"] or "(no key)") for b in bar[:1]]
-        claims += [PANEL_SOURCES.get(p["id"], p["id"]) for p in chapter_panels]
-        source, problem = decide_chapter_source(claims, items, description, duration)
-        if problem:
-            common.log(f"  Chapter source unclear: {problem}. Shown without a source note.")
-        title = next((p["title"] for p in chapter_panels if p["title"]), "") or "Chapters"
-        lists.append({"id": "chapters", "title": title, "source": source,
-                      "source_problem": problem, "items": items})
-    for panel in other_panels:
-        lists.append({**panel, "title": panel["title"] or "Timestamps", "source": None})
-    return lists
-
-
-def structured_description_items(data: dict) -> list[dict]:
-    """Items of the expanded description panel, in YouTube's display order."""
-    for panel in data.get("engagementPanels") or []:
-        renderer = panel.get("engagementPanelSectionListRenderer") or {}
-        if renderer.get("panelIdentifier") == "engagement-panel-structured-description":
-            content = (renderer.get("content") or {}).get("structuredDescriptionContentRenderer") or {}
-            return content.get("items") or []
-    return []
-
-
-def parse_description_extras(data: dict) -> list[dict]:
-    """Extra elements YouTube shows below the description text.
-
-    In YouTube's order. Types:
-      video_summary   AI-generated video summary: {title, paragraphs}
-      people          "People mentioned": {title, subtitle, info, people:
-                      [{name, description, image}]}
-      playlists       "Explore the podcast" (or course): {title, items:
-                      [{title, url, byline, count, image}]}; also from
-                      YouTube's newer podcast card ("Podcast", no byline)
-    `info` is attributed text: {text, links: [{start, length, url}]}.
-    """
-    extras = []
-    for item in structured_description_items(data):
-        if "videoAttributesSectionViewModel" in item:
-            people = parse_people_section(item["videoAttributesSectionViewModel"])
-            if people:
-                extras.append(people)
-            continue
-        if "videoDescriptionCourseSectionRenderer" in item:
-            playlists = parse_playlist_section(item["videoDescriptionCourseSectionRenderer"])
-            if playlists:
-                extras.append(playlists)
-            continue
-        podcast = parse_podcast_card(item)
-        if podcast:
-            extras.append(podcast)
-            continue
-        metadata = item.get("expandableMetadataRenderer")
-        if metadata:
-            summary = (metadata.get("expandedContent") or {}).get("videoSummaryContentViewModel")
-            if summary:
-                paragraphs = [
-                    ((p.get("videoSummaryParagraphViewModel") or {}).get("text") or {}).get("content") or ""
-                    for p in summary.get("paragraphs") or []
-                ]
-                paragraphs = [p for p in paragraphs if p.strip()]
-                if paragraphs:
-                    title = text_of((metadata.get("header") or {}).get("expandedTitle"))
-                    extras.append({"type": "video_summary",
-                                   "title": title or "AI-generated video summary",
-                                   "paragraphs": paragraphs})
-    return extras
-
-
-def best_image_url(sources: list[dict], wanted: int = 240) -> str | None:
-    """The smallest image at least `wanted` px wide, else the largest one."""
-    sources = [s for s in sources or [] if s.get("url")]
-    if not sources:
-        return None
-    sized = sorted(sources, key=lambda s: s.get("width") or 0)
-    return next((s["url"] for s in sized if (s.get("width") or 0) >= wanted), sized[-1]["url"])
-
-
-def attributed_text(node: dict) -> dict:
-    """{text, links} from a YouTube attributed text ({content, commandRuns}).
-
-    Only runs that open a web address become links; runs that trigger
-    YouTube's own scripts (e.g. "send feedback") stay plain text.
-    """
-    links = []
-    for run in node.get("commandRuns") or []:
-        command = ((run.get("onTap") or {}).get("innertubeCommand") or {})
-        url = (command.get("urlEndpoint") or {}).get("url")
-        if url and run.get("startIndex") is not None and run.get("length"):
-            url = unwrap_redirect(url)   # "/t/terms" and "//x" as full addresses (review B15)
-            links.append({"start": run["startIndex"], "length": run["length"], "url": url})
-    return {"text": node.get("content") or "", "links": links}
-
-
-def parse_people_section(section: dict) -> dict | None:
-    """The "People mentioned" section (videoAttributesSectionViewModel)."""
-    people = []
-    for attribute in section.get("videoAttributeViewModels") or []:
-        model = attribute.get("videoAttributeViewModel") or {}
-        name = model.get("title")
-        if isinstance(name, dict):
-            name = text_of(name)
-        if not name:
-            continue
-        description = model.get("subtitle")
-        if isinstance(description, dict):
-            description = text_of(description)
-        people.append({"name": name, "description": description or "",
-                       "image": best_image_url((model.get("image") or {}).get("sources"))})
-    if not people:
-        return None
-    # The text of the (i) dialog next to the heading.
-    dialog = (((((((section.get("headerInfoButton") or {}).get("buttonViewModel") or {})
-                  .get("onTap") or {}).get("innertubeCommand") or {})
-                .get("showDialogCommand") or {}).get("panelLoadingStrategy") or {})
-              .get("inlineContent") or {}).get("dialogViewModel") or {}
-    paragraphs = ((dialog.get("content") or {}).get("basicContentViewModel") or {}).get("paragraphs") or []
-    info = attributed_text(paragraphs[0].get("text") or {}) if paragraphs else None
-    return {"type": "people", "title": section.get("headerTitle") or "People mentioned",
-            "subtitle": section.get("headerSubtitle") or "", "info": info, "people": people}
-
-
-def parse_playlist_section(section: dict) -> dict | None:
-    """The "Explore the podcast" section (videoDescriptionCourseSectionRenderer).
-
-    The large "Podcasts" button below it (topicLink) is left out.
-    """
-    items = []
-    for lockup in section.get("mediaLockups") or []:
-        model = lockup.get("structuredDescriptionPlaylistLockupRenderer")
-        if not model:
-            continue
-        browse_id = (((model.get("navigationEndpoint") or {}).get("browseEndpoint") or {})
-                     .get("browseId") or "")
-        playlist_id = browse_id[2:] if browse_id.startswith("VL") else browse_id
-        items.append({
-            "title": text_of(model.get("title")),
-            "url": f"{common.YOUTUBE}/playlist?list={playlist_id}" if playlist_id else None,
-            "byline": text_of(model.get("shortBylineText")),
-            "count": text_of(model.get("videoCountShortText")),
-            "image": best_image_url((model.get("thumbnail") or {}).get("thumbnails")),
-        })
-    if not items:
-        return None
-    return {"type": "playlists", "title": text_of(section.get("sectionTitle")) or "Explore the podcast",
-            "items": items}
-
-
-def parse_podcast_card(item: dict) -> dict | None:
-    """YouTube's newer form of the podcast section (seen 23.11.2026 on
-    Z8lf5oWKfj0, in place of "Explore the podcast"): an itemSectionRenderer
-    holding a cardViewModel marked "podcast_hero_card", with the podcast's
-    title and episode count as metadata rows, its square cover as the
-    background and the playlist as the tap target. As a "playlists" element
-    headed "Podcast" (the card's badge; it has no heading) and without a
-    byline (it names no author); parts of a row joined with " · ". None for
-    anything else."""
-    for content in (item.get("itemSectionRenderer") or {}).get("contents") or []:
-        card = content.get("cardViewModel") or {}
-        if card.get("accessibilityId") != "podcast_hero_card":
-            continue
-        body = (card.get("bodyContent") or {}).get("heroCardBodyViewModel") or {}
-        layout = (body.get("bodyContent") or {}).get("linearLayoutViewModel") or {}
-        rows = []   # the podcast's title, then "8 episodes"
-        for entry in layout.get("items") or []:
-            for row in (entry.get("contentMetadataViewModel") or {}).get("metadataRows") or []:
-                rows.append(" · ".join(text_of(part.get("text"))
-                                     for part in row.get("metadataParts") or []))
-        if not rows or not rows[0]:
-            continue
-        tap = (((card.get("rendererContext") or {}).get("commandContext") or {})
-               .get("onTap") or {}).get("innertubeCommand") or {}
-        browse_id = (tap.get("browseEndpoint") or {}).get("browseId") or ""
-        playlist_id = browse_id[2:] if browse_id.startswith("VL") else browse_id
-        image = (((card.get("background") or {}).get("heroCardBackgroundViewModel") or {})
-                 .get("image") or {}).get("sources")
-        return {"type": "playlists", "title": "Podcast", "items": [{
-            "title": rows[0],
-            "url": f"{common.YOUTUBE}/playlist?list={playlist_id}" if playlist_id else None,
-            "byline": None, "count": rows[1] if len(rows) > 1 else None,
-            "image": best_image_url(image)}]}
-    return None
-
-
-# Info cards: the content is a lockup in the description panel's infocards
-# section; the time and the teaser text are in ytInitialData["cards"], in the
-# same order. (ytInitialPlayerResponse["cards"] holds only YouTube's own
-# "View corrections" teaser, not the author's cards.)
-CARD_TYPES = {
-    "structuredDescriptionVideoLockupRenderer": "video",
-    "structuredDescriptionPlaylistLockupRenderer": "playlist",
-    "structuredDescriptionChannelLockupRenderer": "channel",
-    "mediaLockupRenderer": "link",
-}
-
-
-def card_cues(data: dict) -> list[dict]:
-    """[{start (seconds or None), message}] of the cards, in order."""
-    cues = []
-    collection = (data.get("cards") or {}).get("cardCollectionRenderer") or {}
-    for card in collection.get("cards") or []:
-        renderer = card.get("cardRenderer") or {}
-        cue = (renderer.get("cueRanges") or [{}])[0]
-        try:
-            start = int(cue.get("startCardActiveMs")) / 1000
-        except (TypeError, ValueError):
-            start = None
-        teaser = (renderer.get("teaser") or {}).get("simpleCardTeaserRenderer") or {}
-        cues.append({"start": start, "message": text_of(teaser.get("message")).strip()})
-    return cues
-
-
-def parse_card(content: dict) -> dict | None:
-    """One info card's target from its lockup; None for unknown kinds."""
-    kind = next((CARD_TYPES[key] for key in CARD_TYPES if key in content), None)
-    if not kind:
-        return None
-    model = next(content[key] for key in CARD_TYPES if key in content)
-    navigation = model.get("navigationEndpoint") or {}
-    title = text_of(model.get("title")).strip()
-    byline = re.sub(r"^by\s+", "", text_of(model.get("shortBylineText")).strip())
-    url, details = None, []
-    if kind == "video":
-        video_id = (navigation.get("watchEndpoint") or {}).get("videoId")
-        url = f"{common.YOUTUBE}/watch?v={video_id}" if video_id else None
-        details = [byline, text_of(model.get("lengthText")), text_of(model.get("metadataDetails"))]
-    elif kind == "playlist":
-        playlist_id = (navigation.get("watchEndpoint") or {}).get("playlistId")
-        if not playlist_id:
-            browse_id = (navigation.get("browseEndpoint") or {}).get("browseId") or ""
-            playlist_id = browse_id[2:] if browse_id.startswith("VL") else browse_id
-        url = f"{common.YOUTUBE}/playlist?list={playlist_id}" if playlist_id else None
-        count = text_of(model.get("videoCountShortText")).strip()
-        details = [byline, f"{count} video{'' if count == '1' else 's'}" if count.isdigit() else count]
-    elif kind == "channel":
-        url = channel_address((navigation.get("browseEndpoint") or {}).get("browseId"))
-        details = [text_of(model.get("subscriberCountText"))]
-    else:  # link: a YouTube redirect; the target address is not in the data
-        target = ((model.get("endpoint") or {}).get("urlEndpoint") or {}).get("url")
-        url = unwrap_redirect(target) if target else None
-        subtitle = text_of(model.get("subtitle")).strip()
-        details = [subtitle if subtitle != title else ""]
-    image = best_image_url(((model.get("thumbnail") or model.get("thumbnailDetails") or {})
-                            .get("thumbnails")), wanted=160)
-    return {"type": kind, "title": title, "url": url, "image": image,
-            "details": [d.strip() for d in details if d and d.strip()]}
-
-
-# The "Are you sure you want to leave YouTube?" page behind a link card's
-# redirect has the target in this button.
-LEAVE_BUTTON_RE = re.compile(r'<a\b[^>]*\bid="invalid-token-redirect-goto-site-button"[^>]*>')
-HREF_RE = re.compile(r'\bhref="([^"]*)"')
-
-
-def resolve_card_links(ydl, cards: list[dict]) -> None:
-    """Replace the one-time YouTube redirects of link cards with their target
-    address and add its domain to the details. One request per link card;
-    if it fails, the card keeps the redirect and the video is archived as usual."""
-    links = [c for c in cards if c.get("type") == "link"
-             and "youtube.com/redirect" in (c.get("url") or "")]
-    if links:
-        common.log(f"Reading the target{'s' if len(links) > 1 else ''} of "
-            f"{plural(len(links), 'info card link')}...")
-    for card in links:
-        try:
-            with ydl.urlopen(card["url"]) as response:
-                page = response.read().decode("utf-8", errors="replace")
-            button = LEAVE_BUTTON_RE.search(page)
-            href = HREF_RE.search(button.group(0)) if button else None
-            target = html.unescape(href.group(1)) if href else ""
-            if not re.match(r"https?://", target):
-                raise ValueError("no target address on the page")
-        except Exception as error:
-            common.log(f"  Info card link {card.get('title')!r} kept as a YouTube redirect ({error}).")
-            continue
-        card["url"] = target
-        domain = urllib.parse.urlsplit(target).netloc.removeprefix("www.")
-        if domain:
-            card["details"] = [*card.get("details", []), domain]
-
-
-def parse_cards(data: dict) -> list[dict]:
-    """The author's info cards, sorted by time, each with its time and the teaser
-    text if it differs from the title (e.g. "Check out Nonstop Eurotrip!").
-    Times are used only when there are as many as cards, so a card never
-    gets another card's time."""
-    contents = []
-    for item in structured_description_items(data):
-        section = item.get("videoDescriptionInfocardsSectionRenderer")
-        if section:
-            contents += [(c.get("compactInfocardRenderer") or {}).get("content") or {}
-                         for c in section.get("infocards") or []]
-    cues = card_cues(data)
-    if len(cues) != len(contents):
-        cues = [{}] * len(contents)
-    cards = []
-    for content, cue in zip(contents, cues):
-        card = parse_card(content)
-        if card:
-            message = cue.get("message") or ""
-            card["start"] = cue.get("start")
-            card["message"] = message if message.casefold() != card["title"].casefold() else ""
-            cards.append(card)
-    # In the order of the video, like chapters; cards without a time last.
-    return sorted(cards, key=lambda c: (c["start"] is None, c["start"] or 0))
-
-
-def extra_image_urls(info: dict) -> set[str]:
-    """Images used by the description extras (people photos, podcast covers)
-    and by the info cards."""
-    urls = set()
-    for extra in info.get(common.EXTRAS_KEY) or []:
-        for entry in (extra.get("people") or []) + (extra.get("items") or []):
-            if entry.get("image"):
-                urls.add(entry["image"])
-    for card in info.get(common.CARDS_KEY) or []:
-        if card.get("image"):
-            urls.add(card["image"])
-    return urls
-
-
-def marker_lists_of(info: dict) -> list[dict]:
-    """Timestamp lists to show; falls back to yt-dlp's `chapters`.
-
-    The fallback has no source note: yt-dlp may even return a Walkthroughs
-    list as chapters.
-    """
-    lists = info.get(common.MARKERS_KEY)
-    if lists is not None:
-        return lists
-    chapters = info.get("chapters") or []
-    items = [{"start_time": int(c.get("start_time") or 0),
-              "time_text": common.format_duration(c.get("start_time") or 0),
-              "title": c.get("title") or ""} for c in chapters]
-    return ([{"id": "chapters", "title": "Chapters", "source": None, "items": items}]
-            if items else [])
-
-
-def markers_summary(lists: list[dict]) -> str:
-    """Timestamp lists by name and count, chapters first: "chapters (12),
-    walkthroughs (5)"."""
-    def name(m: dict) -> str:
-        return ("chapters" if m.get("id") == "chapters"
-                else (m.get("title") or "timestamps").lower())
-    return ", ".join(f"{name(m)} ({len(m.get('items') or [])})"
-                     for m in sorted(lists, key=lambda m: m.get("id") != "chapters"))
-
-
-def keep_earlier_markers(old: dict, fresh_lists: list | None, previous: list) -> None:
-    """--json refresh and --page ovr --json add: timestamp lists the saved data
-    hold and YouTube now shows otherwise (or not at all: the chapters of
-    vNCutsX1MgQ, 21.11.2026) go into PREVIOUS_KEY with the day, as the title
-    and description do; YouTube cannot give them again (the user, 07.12.2026).
-    None (the watch page not read now) and empty saved lists keep nothing."""
-    lists = old.get(common.MARKERS_KEY)
-    if not lists or fresh_lists is None or fresh_lists == lists:
-        return
-    previous.append({"until": dt.date.today().isoformat(), common.MARKERS_KEY: lists})
-    common.log(f"  Note: the timestamps changed on YouTube ({markers_summary(lists)} saved, "
-        f"{markers_summary(fresh_lists) or 'none'} now); the earlier ones are kept in the saved "
-        f"data")
-
-
-def earlier_markers(info: dict) -> str:
-    """The earlier timestamp lists of PREVIOUS_KEY: "chapters (12) until
-    07.12.2026"; "" when none."""
-    return "; ".join(f"{markers_summary(p[common.MARKERS_KEY]) or 'none'} until {format_date(p['until'])}"
-                     for p in info.get(common.PREVIOUS_KEY) or [] if common.MARKERS_KEY in p)
 
 
 # --------------------------------------------------------------------------
@@ -1519,86 +304,13 @@ class TranslationUnavailable(Exception):
     by trying again): the page is made without it, with a note."""
 
 
-class NoConnection(Exception):
-    """The computer cannot reach YouTube (the name does not resolve, the
-    network is unreachable; the user's run of 25.11.2026): the run stops
-    before anything of the video is written, so its page and data stay as
-    they were and the next run does the rest; `partly`: files of --video
-    were downloaded first, and the page and data describe them (review A4)."""
-
-    def __init__(self, reason: str = "", partly: bool = False):
-        super().__init__(reason)
-        self.partly = partly
-
-
-# A name that does not resolve: the connection lost, or one server's name
-# (server_not_found() tells them apart); the server's name when the words have it.
-NOT_RESOLVED = (r"getaddrinfo failed|Failed to resolve|Name or service not known"
-                r"|nodename nor servname|Temporary failure in name resolution"
-                r"|No address associated with hostname|\[Errno 1100[1-4]\]")
-NOT_RESOLVED_RE = re.compile(NOT_RESOLVED, re.IGNORECASE)
-SERVER_NAME_RE = re.compile(r"Failed to resolve '([^']+)'|host='([^']+)'")
-# What a lost connection looks like in an error, unlike a refusal (HTTP 429)
-# or a passing failure: the name does not resolve or there is no network.
-NO_CONNECTION_RE = re.compile(
-    NOT_RESOLVED + r"|Network is unreachable|No route to host|\[WinError 100(?:51|65)\]",
-    re.IGNORECASE)
-
-
-def no_connection(error: BaseException | None) -> bool:
-    """Whether an error (or one it came from) is a lost connection."""
-    seen = set()
-    while error is not None and id(error) not in seen:
-        seen.add(id(error))
-        if NO_CONNECTION_RE.search(str(error)):
-            return True
-        info = getattr(error, "exc_info", None)   # yt-dlp's DownloadError
-        inner = info[1] if isinstance(info, tuple) and len(info) > 1 else None
-        error = error.__cause__ or error.__context__ or inner
-    return False
-
-
-def server_not_found(error: BaseException | None) -> str | None:
-    """The reason when a file server YouTube named does not exist: its name
-    does not resolve while YouTube's does (the user's run of 19.12.2026:
-    rr4---sn-2oh0j5-53.googlevideo.com for about a day, on two networks).
-    That file fails and the run goes on; None for any other failure, and
-    when www.youtube.com does not resolve either (a lost connection)."""
-    seen, server, found = set(), None, False
-    while error is not None and id(error) not in seen:
-        seen.add(id(error))
-        text = str(error)
-        if NOT_RESOLVED_RE.search(text):
-            found = True
-            name = SERVER_NAME_RE.search(text)
-            server = server or (name and (name.group(1) or name.group(2)))
-        info = getattr(error, "exc_info", None)   # yt-dlp's DownloadError
-        inner = info[1] if isinstance(info, tuple) and len(info) > 1 else None
-        error = error.__cause__ or error.__context__ or inner
-    if not found or not connected():
-        return None
-    return ("YouTube's file server" + (f" {server}" if server else "")
-            + " was not found (the name does not resolve; www.youtube.com does)")
-
-
-def connected() -> bool:
-    """Whether YouTube's name resolves now: checked before a page made with
-    YouTube's data replaces the one there, so a connection lost on the way
-    does not leave it with placeholders for its images."""
-    try:
-        socket.getaddrinfo("www.youtube.com", 443)
-        return True
-    except OSError:
-        return False
-
-
 def connection_lost(error: BaseException) -> bool:
     """Whether a failed caption download was a lost connection: its error
     says so (no_connection()), or, for any failure but a refusal (HTTP 429),
     YouTube's name no longer resolves. A network gone in the middle of a
     request may give only "connection reset" (the user's run of 14.12.2026),
     which a server may give too, so the words alone do not tell."""
-    return no_connection(error) or (not is_too_many_requests(error) and not connected())
+    return fetching.no_connection(error) or (not is_too_many_requests(error) and not fetching.connected())
 
 
 class TranslationRefused(TranslationUnavailable):
@@ -1716,7 +428,7 @@ def refusal_reason(error: Exception) -> str:
     """Why a translation did not come, for "About this copy"."""
     if is_too_many_requests(error):
         return "YouTube refused to send it (HTTP 429 Too Many Requests)"
-    return f"the download failed ({failure_reason(error)})"
+    return f"the download failed ({fetching.failure_reason(error)})"
 
 
 def fetch_translation(ydl: yt_dlp.YoutubeDL, info: dict, transcript: dict,
@@ -1744,7 +456,7 @@ def fetch_translation(ydl: yt_dlp.YoutubeDL, info: dict, transcript: dict,
         cues = download_cues(ydl, with_query(url, tlang=target), not_before)
     except Exception as error:
         if connection_lost(error):
-            raise NoConnection(failure_reason(error)) from error
+            raise fetching.NoConnection(fetching.failure_reason(error)) from error
         raise TranslationRefused(refusal_reason(error))
     if not cues:
         raise TranslationUnavailable(f"YouTube returned no translation into '{target}'")
@@ -2084,25 +796,8 @@ def note_comments(info: dict) -> None:
     if reason is None:
         gaps.pop(common.COMMENTS_GAP, None)
     elif (gaps.get(common.COMMENTS_GAP) or {}).get("reason") != reason:
-        note_gap(gaps, common.COMMENTS_GAP, reason, again=comment_status(info) == "interrupted")
-    set_gaps(info, gaps)
-
-
-def error_line(error: Exception) -> str:
-    """An error for a note: its first line, at most 200 characters."""
-    text = (str(error) or type(error).__name__).strip().splitlines()[0]
-    return text if len(text) <= 200 else text[:199] + "…"
-
-
-def note_gap(gaps: dict, key: str, reason: str, again: bool) -> None:
-    """What did not come, into `gaps` (a NOT_SAVED_KEY map): why, the day,
-    and whether the same command asks for it again. A note given again with
-    the same reason keeps its first day (the user, 11.12.2026: as the notes
-    of images, comments and --video; a refusal repeated changes nothing)."""
-    old = gaps.get(key) or {}
-    date = (old.get("date") if old.get("reason") == reason and old.get("date")
-            else dt.date.today().isoformat())
-    gaps[key] = {"reason": reason, "date": date, "again": again}
+        fetching.note_gap(gaps, common.COMMENTS_GAP, reason, again=comment_status(info) == "interrupted")
+    fetching.set_gaps(info, gaps)
 
 
 def transcript_gaps(info: dict) -> dict:
@@ -2114,14 +809,6 @@ def transcript_gaps(info: dict) -> dict:
 def without_transcript_gaps(gaps: dict) -> dict:
     """`gaps` without those of the transcript (it is downloaded again)."""
     return {key: entry for key, entry in gaps.items() if key.partition(" ")[0] != "transcript"}
-
-
-def set_gaps(info: dict, gaps: dict) -> None:
-    """NOT_SAVED_KEY as `gaps`; none when there are none."""
-    if gaps:
-        info[common.NOT_SAVED_KEY] = gaps
-    else:
-        info.pop(common.NOT_SAVED_KEY, None)
 
 
 def read_saved(path: Path) -> dict:
@@ -2167,12 +854,12 @@ def fetch_transcript(ydl: yt_dlp.YoutubeDL, info: dict, gaps: dict,
     (a page counts as finished once it is there).
     """
     def unavailable(reason: str) -> None:
-        note_gap(gaps, gap_key(), reason, again=False)
+        fetching.note_gap(gaps, gap_key(), reason, again=False)
         common.log(f"No transcript: {reason}.")
 
     track = choose_caption_track(info)
     if not track and age_gated(ydl, info):
-        note_gap(gaps, gap_key(), AGE_GATE_REASON, again=True)
+        fetching.note_gap(gaps, gap_key(), AGE_GATE_REASON, again=True)
         common.log(f"No transcript: {AGE_GATE_REASON}; try with --cookies BROWSER.")
         return None
     if not track and info.get(common.OLANG_KEY):
@@ -2191,8 +878,8 @@ def fetch_transcript(ydl: yt_dlp.YoutubeDL, info: dict, gaps: dict,
         cues = download_cues(ydl, url)
     except Exception as error:
         if connection_lost(error):   # main() stops the run on it
-            raise NoConnection(failure_reason(error)) from error
-        raise TranscriptError(f"could not download the transcript ({failure_reason(error)}); "
+            raise fetching.NoConnection(fetching.failure_reason(error)) from error
+        raise TranscriptError(f"could not download the transcript ({fetching.failure_reason(error)}); "
                               "nothing was saved.")
     if not cues:
         return unavailable("YouTube returned it empty")
@@ -2256,12 +943,12 @@ def add_tracks(ydl: yt_dlp.YoutubeDL, info: dict, transcript: dict, keys: list[s
             name = re.sub(r"\s*\((Original|auto-generated)\)$", "",
                           found[1][0].get("name") or found[0])
             common.log(f"Downloading subtitles ({name}, "
-                + ("by the author" if kind == "author" else "auto-generated") + ")...")
+                       + ("by the author" if kind == "author" else "auto-generated") + ")...")
             try:
                 cues = download_cues(ydl, address)
             except Exception as error:
                 if connection_lost(error):
-                    raise NoConnection(failure_reason(error)) from error
+                    raise fetching.NoConnection(fetching.failure_reason(error)) from error
                 reason, again = refusal_reason(error), True
             else:
                 if cues:
@@ -2271,7 +958,7 @@ def add_tracks(ydl: yt_dlp.YoutubeDL, info: dict, transcript: dict, keys: list[s
                     continue
                 reason = f"YouTube returned {what} empty"
         common.log(f"No {what}: {reason}.")
-        note_gap(gaps, gap_key(key), reason, again)
+        fetching.note_gap(gaps, gap_key(key), reason, again)
 
 
 def json3_url(formats: list[dict]) -> str | None:
@@ -2295,172 +982,9 @@ def add_translations(ydl: yt_dlp.YoutubeDL, info: dict, transcript: dict, url: s
             common.log(f"No translation into '{target}': {reason}.")
             if refused:
                 common.log("  The page is made without it and counts as finished; to add the "
-                    "translation later: --json add (keeps the comments) or --page ovr."
-                    + (common.TRANSLATION_HINT if "HTTP 429" in str(reason) else " Try again later."))
-            note_gap(gaps, gap_key(target), str(reason), again=refused)
-
-
-# --------------------------------------------------------------------------
-# Images
-# --------------------------------------------------------------------------
-
-def fetch_image(url: str) -> str | None:
-    """Download an image and return it as a data URI, or None on failure."""
-    if not url:
-        return None
-    if url.startswith("//"):   # an address without its scheme (review C2)
-        url = "https:" + url
-    try:
-        request = urllib.request.Request(url, headers={"User-Agent": common.USER_AGENT})
-    except ValueError:   # not an address urllib can open: no image, the page goes on
-        return None
-    for _ in range(common.IMAGE_RETRIES):
-        try:
-            with urllib.request.urlopen(request, timeout=common.IMAGE_TIMEOUT) as response:
-                data = response.read()
-                mime = response.headers.get_content_type()
-            if not mime.startswith("image/"):
-                mime = sniff_image_type(data)
-            if not data or not mime:
-                return None
-            return f"data:{mime};base64,{base64.b64encode(data).decode('ascii')}"
-        except Exception:  # network errors, HTTP errors, timeouts
-            continue
-    return None
-
-
-def sniff_image_type(data: bytes) -> str | None:
-    """Guess an image MIME type from its first bytes."""
-    if data.startswith(b"\xff\xd8"):
-        return "image/jpeg"
-    if data.startswith(b"\x89PNG"):
-        return "image/png"
-    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
-        return "image/webp"
-    if data[:3] == b"GIF":
-        return "image/gif"
-    return None
-
-
-def resize_avatar_url(url: str) -> str:
-    """Ask YouTube's image server for a small avatar (=s88-... -> =s80-...)."""
-    return re.sub(r"=s\d+(?=-|$)", f"=s{common.AVATAR_SIZE}", url, count=1)
-
-
-def full_avatar_url(url: str | None) -> str | None:
-    """The channel avatar at the size it was uploaded (=s0; the user,
-    13.12.2026: 1254×1254 where the channel's page offers 900 at most),
-    kept in the page beside the small one and opened in a new tab by a
-    click on it; None for an address without a size."""
-    if not url or not re.search(r"=s\d+(?=-|$)", url):
-        return None
-    return re.sub(r"=s\d+(?=-|$)", "=s0", url, count=1)
-
-
-def fetch_thumbnail(info: dict) -> str | None:
-    """Embed the best available thumbnail, falling back to smaller ones."""
-    candidates = [info.get("thumbnail")]
-    thumbs = sorted(
-        info.get("thumbnails") or [],
-        key=lambda t: (t.get("preference") or 0, t.get("width") or 0),
-        reverse=True,
-    )
-    candidates += [t.get("url") for t in thumbs]
-    seen = set()
-    for url in candidates:
-        if url and url not in seen:
-            seen.add(url)
-            data_uri = fetch_image(url)
-            if data_uri:
-                return data_uri
-    return None
-
-
-PAGE_THUMBNAIL_RE = re.compile(r'<img class="thumbnail" src="(data:image/[^"]+)"')
-# an avatar's CSS class with its key (AvatarStyles), another image with its key
-PAGE_AVATAR_RE = re.compile(r'\{background-image:url\("(data:image/[^"]+)"\)\}/\*([0-9a-f]+)\*/')
-PAGE_IMAGE_RE = re.compile(r'<img class="[^"]*" src="(data:image/[^"]+)" data-key="([0-9a-f]+)"')
-
-
-def image_key(url: str) -> str:
-    """The key of an image in the page (the first 12 hex digits of the
-    SHA-256 of its address): the page made again takes the image with the
-    same address from it (images_of_page())."""
-    return hashlib.sha256(common.utf8(url)).hexdigest()[:12]
-
-
-def on_youtube(url: str) -> bool:
-    """Whether an image comes from YouTube's own image servers (i.ytimg.com,
-    yt3.ggpht.com, …googleusercontent.com): taken from the old page first;
-    others are asked for first (the user, 25.11.2026)."""
-    host = urllib.parse.urlsplit(url).hostname or ""
-    return host.endswith((".ytimg.com", ".ggpht.com", ".googleusercontent.com"))
-
-
-def cover_url(info: dict) -> str:
-    """YouTube's small ready-made cover (mqdefault, 320×180), for the index."""
-    return f"https://i.ytimg.com/vi/{info.get('id')}/mqdefault.jpg"
-
-
-def images_of_page(path: Path | None) -> dict:
-    """The images of an existing page, for the page made again (review A5:
-    not downloaded again, nor lost when they cannot be): {"thumbnail": data
-    URI, "cover": data URI, "keyed": {image_key(): data URI}} (the avatars
-    and the other images, by the key the page keeps beside each; a page made
-    by 0.12.3 or before has none), only what the page has."""
-    try:
-        text = path.read_text(encoding="utf-8", errors="ignore") if path else ""
-    except OSError:
-        return {}
-    found = PAGE_THUMBNAIL_RE.search(text)
-    images = {"cover": read_page_metadata(path).get("yt2html:cover")} if text else {}
-    if found:
-        images["thumbnail"] = found.group(1)
-    images["keyed"] = {key: uri for regex in (PAGE_AVATAR_RE, PAGE_IMAGE_RE)
-                       for uri, key in regex.findall(text)}
-    return {kind: uri for kind, uri in images.items() if uri}
-
-
-def counted(n: int, what: str) -> str:
-    """'1 avatar', '2 avatars', '2 images (people, podcast, cards)': the
-    words before a bracket take the plural (the user, 14.12.2026)."""
-    words, bracket, rest = what.partition(" (")
-    return plural(n, words) + bracket + rest
-
-
-def fetch_images(urls: set, what: str, resize=None, kept: dict | None = None,
-                 reuse: bool = True) -> dict[str, str]:
-    """The images at `urls`: {original url: data URI}; `what` names one
-    ("avatar"), counted() in the console.
-
-    `kept` holds those of the existing page ({image_key(): data URI},
-    images_of_page()): with `reuse` an image of YouTube's servers (on_youtube())
-    is taken from it without a request; the others are downloaded in parallel,
-    and one that cannot be is taken from it too. `resize` may turn a URL into
-    one for a smaller image (avatars). Images neither downloaded nor kept are
-    left out; the page shows a placeholder.
-    """
-    kept = kept or {}
-    urls = sorted(u for u in urls if u)
-    images = {u: kept[image_key(u)] for u in urls
-              if reuse and on_youtube(u) and image_key(u) in kept}
-    wanted = [u for u in urls if u not in images]
-    if images:
-        common.log(f"{counted(len(images), what)} from the existing page.")
-    if not wanted:
-        return images
-    common.log(f"Downloading {counted(len(wanted), what)}...")
-    with ThreadPoolExecutor(max_workers=common.IMAGE_WORKERS) as pool:
-        results = pool.map(lambda u: fetch_image(resize(u) if resize else u), wanted)
-        got = {u: d for u, d in zip(wanted, results) if d}
-    spare = {u: kept[image_key(u)] for u in wanted if u not in got and image_key(u) in kept}
-    images.update(got)
-    images.update(spare)
-    if spare:
-        common.log(f"  {len(spare)} could not be downloaded; kept from the existing page.")
-    if len(got) + len(spare) < len(wanted):
-        common.log(f"  {len(wanted) - len(got) - len(spare)} could not be downloaded (placeholders used).")
-    return images
+                           "translation later: --json add (keeps the comments) or --page ovr."
+                           + (common.TRANSLATION_HINT if "HTTP 429" in str(reason) else " Try again later."))
+            fetching.note_gap(gaps, gap_key(target), str(reason), again=refused)
 
 
 # --------------------------------------------------------------------------
@@ -2491,15 +1015,15 @@ def comment_time(c: dict, day: str) -> dict:
     """The comment's TIME_KEY; one saved without it (before 0.15.8) has its
     time as it is, counted from `day` (the day of the saved comments)."""
     return c.get(common.TIME_KEY) or {"first": {"text": c.get("_time_text") or "", "date": day,
-                                         "timestamp": c.get("timestamp")},
-                               "seen": day}
+                                                "timestamp": c.get("timestamp")},
+                                      "seen": day}
 
 
 def first_time(c: dict) -> dict:
     """The time the comment came with the first time: {text, date?, timestamp}
     (its time as it is when saved without TIME_KEY)."""
     return (c.get(common.TIME_KEY) or {}).get("first") or {"text": c.get("_time_text") or "",
-                                                    "timestamp": c.get("timestamp")}
+                                                           "timestamp": c.get("timestamp")}
 
 
 def stamp_comment_times(comments, day: str) -> None:
@@ -2777,17 +1301,9 @@ class AvatarStyles:
 
     def css(self) -> str:
         return "\n".join(
-            f'.{cls}{{background-image:url("{self.data_uris[url]}")}}/*{image_key(url)}*/'
+            f'.{cls}{{background-image:url("{self.data_uris[url]}")}}/*{fetching.image_key(url)}*/'
             for url, cls in self.classes.items()
         )
-
-
-def channel_address(channel_id: str | None) -> str | None:
-    """The lasting address of a channel, by its id ("UC…"). Not by its handle
-    ("@name"): the owner can change a handle, YouTube keeps the old one for 14
-    days and then someone else may take it, so in an old copy a handle link
-    could lead to another channel."""
-    return f"{common.YOUTUBE}/channel/{channel_id}" if channel_id else None
 
 
 def render_comment(c: dict, children: dict, avatars: AvatarStyles,
@@ -2798,7 +1314,7 @@ def render_comment(c: dict, children: dict, avatars: AvatarStyles,
     (the user, 15.12.2026); the date in the tooltip is always the first one."""
     author = c.get("author") or "(unknown)"
     author_html = common.esc(author)
-    address = channel_address(c.get("author_id"))
+    address = common.channel_address(c.get("author_id"))
     if address:
         author_html = common.link(address, author)
     owner = " owner" if c.get("author_is_uploader") else ""
@@ -2809,7 +1325,7 @@ def render_comment(c: dict, children: dict, avatars: AvatarStyles,
     time_text = c.get("_time_text") or ""
     if time.get("seen") != day:
         time_text = (f'{first.get("text") or ""} '
-                     f'(relative to {format_date(first.get("date") or day)})').lstrip()
+                     f'(relative to {common.format_date(first.get("date") or day)})').lstrip()
     approx = common.format_timestamp(first.get("timestamp"))
     time_title = f' title="≈ {approx}"' if approx else ""
 
@@ -2819,7 +1335,7 @@ def render_comment(c: dict, children: dict, avatars: AvatarStyles,
     if c.get("is_pinned"):
         parts.append(f'<div class="pinned">📌 Pinned by {common.esc(uploader)}</div>')
     gone = c.get(common.MISSING_SINCE_KEY)
-    gone_html = (f'<span class="gone">not on YouTube on {common.esc(format_date(gone))}</span>'
+    gone_html = (f'<span class="gone">not on YouTube on {common.esc(common.format_date(gone))}</span>'
                  if gone else "")
     parts.append(f'<div class="head"><span class="author{owner}">{author_html}</span>'
                  f'{verified}<span class="time"{time_title}>{common.esc(time_text)}</span>'
@@ -2930,7 +1446,7 @@ def image_or_placeholder(url: str | None, images: dict[str, str], label: str, cl
     """An embedded image, or a grey box with the first letter of `label`."""
     data_uri = images.get(url or "")
     if data_uri:
-        return f'<img class="{cls}" src="{data_uri}" data-key="{image_key(url)}" alt="">'
+        return f'<img class="{cls}" src="{data_uri}" data-key="{fetching.image_key(url)}" alt="">'
     return f'<div class="{cls} img-placeholder" aria-hidden="true">{common.esc(common.initial_of(label))}</div>'
 
 
@@ -3375,7 +1891,7 @@ def uncertain_warning(info: dict) -> str:
     return (f"  Warning: the original language is uncertain: YouTube sent no audio tracks to "
             f"tell it from the dubs, so {what} taken as '{language}' (the captions YouTube "
             f"opens with). If you know the original language, give it: --olang CODE; or make "
-            f"the page again later" + ("." if info.get(BOT_CHECK_KEY) else
+            f"the page again later" + ("." if info.get(fetching.BOT_CHECK_KEY) else
                                        "; if YouTube asked you to confirm you're not a bot, "
                                        "try with --cookies."))
 
@@ -3392,7 +1908,7 @@ def comment_status(info: dict) -> str:
     if comments_interrupted(info):
         return "interrupted"
     downloaded = len(info["comments"])
-    expected = youtube_comment_count(info)[1]
+    expected = fetching.youtube_comment_count(info)[1]
     limit = info.get(common.LIMIT_KEY)
     if limit is not None and downloaded >= limit and (expected is None or expected > downloaded):
         return "limited"
@@ -3438,7 +1954,7 @@ def page_metadata(info: dict, archived: dt.date, cover: str | None = None,
         "yt2html:language": transcript_language(info),
         "yt2html:comments-status": comment_status(info),
         "yt2html:comments-downloaded": str(len(info.get("comments") or [])),
-        "yt2html:comments-youtube": youtube_comment_count(info)[0],  # as on the Comments tile
+        "yt2html:comments-youtube": fetching.youtube_comment_count(info)[0],  # as on the Comments tile
         # the playlist the video was downloaded from and its place there: the index
         # keeps the video when the playlist no longer has it
         "yt2html:playlist": playlist.get("id"),
@@ -3572,7 +2088,7 @@ def image_gaps(info: dict, thumbnail: str | None, cover: str | None,
     channels = [url for url in channel_avatar_urls(info) if url]
     for key, wanted, got, name in (
             ("channel avatar", channels, avatar_uris, "channel avatar"),
-            ("channel avatar full size", [full for full in map(full_avatar_url, channels) if full],
+            ("channel avatar full size", [full for full in map(fetching.full_avatar_url, channels) if full],
              extra_images, "full-size channel avatar")):
         missing = sum(1 for url in wanted if url not in got)
         if missing:
@@ -3580,7 +2096,7 @@ def image_gaps(info: dict, thumbnail: str | None, cover: str | None,
     for key, wanted, got, name in (
             ("avatars", set() if no_avatars else comment_avatar_urls(info), avatar_uris,
              "comment avatars"),
-            ("images", extra_image_urls(info), extra_images, "other images")):
+            ("images", fetching.extra_image_urls(info), extra_images, "other images")):
         missing = sum(1 for url in wanted if url not in got)
         if missing:
             note(key, f"{missing} of {len(wanted)} {name}")
@@ -3643,6 +2159,31 @@ def read_page_metadata(path: Path) -> dict[str, str]:
     return {name: html.unescape(value) for name, value in META_RE.findall(head)}
 
 
+PAGE_THUMBNAIL_RE = re.compile(r'<img class="thumbnail" src="(data:image/[^"]+)"')
+# an avatar's CSS class with its key (AvatarStyles), another image with its key
+PAGE_AVATAR_RE = re.compile(r'\{background-image:url\("(data:image/[^"]+)"\)\}/\*([0-9a-f]+)\*/')
+PAGE_IMAGE_RE = re.compile(r'<img class="[^"]*" src="(data:image/[^"]+)" data-key="([0-9a-f]+)"')
+
+
+def images_of_page(path: Path | None) -> dict:
+    """The images of an existing page, for the page made again (review A5:
+    not downloaded again, nor lost when they cannot be): {"thumbnail": data
+    URI, "cover": data URI, "keyed": {image_key(): data URI}} (the avatars
+    and the other images, by the key the page keeps beside each; a page made
+    by 0.12.3 or before has none), only what the page has."""
+    try:
+        text = path.read_text(encoding="utf-8", errors="ignore") if path else ""
+    except OSError:
+        return {}
+    found = PAGE_THUMBNAIL_RE.search(text)
+    images = {"cover": read_page_metadata(path).get("yt2html:cover")} if text else {}
+    if found:
+        images["thumbnail"] = found.group(1)
+    images["keyed"] = {key: uri for regex in (PAGE_AVATAR_RE, PAGE_IMAGE_RE)
+                       for uri, key in regex.findall(text)}
+    return {kind: uri for kind, uri in images.items() if uri}
+
+
 # The page's script after the player's (player.py), in the same
 # <script>. The channel avatar under the video opens at full size in a new
 # tab (the user, 13.12.2026); the page keeps it in a <template>, so it is not
@@ -3689,7 +2230,7 @@ def video_files_for(info: dict, folder: Path) -> list[str]:
     files = video_files(folder, info.get("id"))
     if len(files) > 1:
         common.log(f"Note: several videos for [{info.get('id')}] in {folder}: "
-            + ", ".join(p.name for p in files) + f"; the page tries {files[0].name} first")
+                   + ", ".join(p.name for p in files) + f"; the page tries {files[0].name} first")
     return [p.name for p in files]
 
 
@@ -3705,8 +2246,8 @@ def note_undescribed_files(folder: Path, ident: str | None) -> None:
                 if not FORMAT_PART_RE.search(path.name)]
     if endings:
         common.log(f"  Note: without saved data the page does not describe the video files next to "
-            f"it ({', '.join(endings)}); --video with the same parameters describes them "
-            f"again (with --json add also in the saved data).")
+                   f"it ({', '.join(endings)}); --video with the same parameters describes them "
+                   f"again (with --json add also in the saved data).")
 
 
 def audio_suffix(key: tuple) -> str:
@@ -3825,38 +2366,10 @@ DISCLAIMER = ("The video, its texts and images belong to their authors and to th
 UNREAD_PAGE = "the video page could not be read"
 
 
-# BROWSER[+KEYRING][:PROFILE][::CONTAINER], as yt-dlp's own command line reads it
-COOKIES_SPEC_RE = re.compile(r"""(?x)
-    (?P<name>[^+:]+)
-    (?:\s*\+\s*(?P<keyring>[^:]+))?
-    (?:\s*:\s*(?!:)(?P<profile>.+?))?
-    (?:\s*::\s*(?P<container>.+))?""")
-
-
-def cookies_spec(spec: str) -> tuple:
-    """'firefox:fTW1hk7Y.Profile 1' -> ('firefox', 'fTW1hk7Y.Profile 1', None, None):
-    the tuple yt-dlp's library wants (browser, profile, keyring, container).
-    The library takes no text; given one, it reads all of it as the browser."""
-    match = COOKIES_SPEC_RE.fullmatch(spec.strip())
-    if not match:
-        raise ValueError(f"not a browser: {spec!r}")
-    name, keyring, profile, container = match.group("name", "keyring", "profile", "container")
-    name = name.strip().lower()
-    if name not in SUPPORTED_BROWSERS:
-        raise ValueError(f"unsupported browser {name!r}; use one of: "
-                         + ", ".join(sorted(SUPPORTED_BROWSERS)))
-    if keyring is not None:
-        keyring = keyring.strip().upper()
-        if keyring not in SUPPORTED_KEYRINGS:
-            raise ValueError(f"unsupported keyring {keyring!r}; use one of: "
-                             + ", ".join(sorted(SUPPORTED_KEYRINGS)))
-    return name, profile, keyring, container
-
-
 def cookies_argument(spec: str) -> str:
     """Checked when the command is read, before anything is downloaded."""
     try:
-        cookies_spec(spec)
+        fetching.cookies_spec(spec)
     except ValueError as error:
         raise argparse.ArgumentTypeError(str(error)) from None
     return spec
@@ -3902,15 +2415,6 @@ def image_size(data_uri: str | None) -> tuple[int, int] | None:
     return None
 
 
-def watch_page_status(info: dict) -> str:
-    """"read", "partial" (read without the player data) or "failed", by the
-    note of the watch page (WATCH_PAGE_GAP): with it, "partial" when the
-    description extras came, else "failed"."""
-    if common.WATCH_PAGE_GAP not in (info.get(common.NOT_SAVED_KEY) or {}):
-        return "read"
-    return "partial" if info.get(common.EXTRAS_KEY) is not None else "failed"
-
-
 def cards_asked(info: dict) -> bool:
     """Whether a command asked for the info cards: they are there, or their note."""
     return common.CARDS_KEY in info or common.CARDS_GAP in (info.get(common.NOT_SAVED_KEY) or {})
@@ -3943,7 +2447,7 @@ def about_downloaded(info: dict, archived: dt.date) -> str:
     words = {last_check: unavailable.get("reason") or ""} if unavailable else {}
     text += "".join(f"; {part}" for part in folded_runs(updates, words))
     if first:   # made again with --page ovr: the copies before it
-        text += f";<br>before it: downloaded {common.esc(format_date(first))}" + "".join(
+        text += f";<br>before it: downloaded {common.esc(common.format_date(first))}" + "".join(
             f"; {part}" for part in folded_runs(before, {}))
     return text
 
@@ -3964,7 +2468,7 @@ def folded_runs(updates: list[dict], words: dict) -> list[str]:
     parts, period = [], []
 
     def one(update: dict) -> str:
-        return (f"{run_event(update)} {format_date(update['date'])} "
+        return (f"{run_event(update)} {common.format_date(update['date'])} "
                 f"{update.get('time') or ''}").rstrip()
 
     def close() -> None:
@@ -4011,7 +2515,7 @@ def about_on_youtube(info: dict) -> str:
              "live_status": lambda v: LIVE_TEXT.get(v) or "live broadcast not known"}
 
     def part(key: str) -> str:
-        earlier = [f"{texts[key](p[key])} until {format_date(p['until'])}"
+        earlier = [f"{texts[key](p[key])} until {common.format_date(p['until'])}"
                    for p in info.get(common.PREVIOUS_KEY) or [] if key in p]
         return texts[key](info.get(key)) + (f" ({', '.join(earlier)})" if earlier else "")
     parts = [part(key) for key in common.STATUS_KEYS]
@@ -4170,7 +2674,7 @@ def about_command(info: dict, spec: list, theme: str, show_snapshot: bool,
 
 
 def about_video_page(info: dict) -> str:
-    status = watch_page_status(info)
+    status = fetching.watch_page_status(info)
     if status == "read":
         return "read"
     if status == "partial":
@@ -4188,10 +2692,10 @@ def about_markers(info: dict) -> str:
     """The "Markers" row: chapters and the other timestamp lists YouTube shows
     (e.g. Walkthroughs, points in the video, not a division of it), each named
     in lower case with its count in brackets; "none" when the page has no list."""
-    lists = marker_lists_of(info)
+    lists = fetching.marker_lists_of(info)
     chapters = next((m for m in lists if m.get("id") == "chapters"), None)
     others = [m for m in lists if m.get("id") != "chapters"]
-    read = watch_page_status(info) != "failed"
+    read = fetching.watch_page_status(info) != "failed"
     if chapters:
         count = len(chapters.get("items") or [])
         origin = (CHAPTER_ORIGINS.get(chapters.get("source"), "origin unclear") if read
@@ -4202,13 +2706,13 @@ def about_markers(info: dict) -> str:
     else:
         # Deliberately simple: lines with a time, not a check of YouTube's rules.
         timed = sum(1 for line in (info.get("description") or "").splitlines()
-                    if CLOCK_RE.search(line))
+                    if fetching.CLOCK_RE.search(line))
         parts = [f"no chapters; {timed} lines of the description contain times, but YouTube "
                  "made no chapters from them"] if timed >= 3 else (["no chapters"] if others else [])
     # list names in lower case, like every other row ("walkthroughs")
     parts += [f'{common.esc((m.get("title") or "timestamps").lower())} ({len(m.get("items") or [])})'
               for m in others]
-    earlier = earlier_markers(info)   # not on the page: the copy shows YouTube's of its day
+    earlier = fetching.earlier_markers(info)   # not on the page: the copy shows YouTube's of its day
     return "; ".join(parts or ["none"]) + (
         f"; earlier, kept in the saved data: {common.esc(earlier)}" if earlier else "")
 
@@ -4222,11 +2726,11 @@ def about_cards(info: dict) -> str:
     if not cards:
         return "none"
     kinds = []
-    for kind in CARD_TYPES.values():  # video, playlist, channel, link
+    for kind in fetching.CARD_TYPES.values():  # video, playlist, channel, link
         count = sum(1 for c in cards if c.get("type") == kind)
         if not count:
             continue
-        text = plural(count, kind)
+        text = common.plural(count, kind)
         if kind == "link":  # only links can fail: resolving the redirect
             redirects = sum(1 for c in cards if c.get("type") == "link"
                             and "youtube.com/redirect" in (c.get("url") or ""))
@@ -4234,7 +2738,7 @@ def about_cards(info: dict) -> str:
                      f" ({redirects} kept as a YouTube redirect)" if redirects == 1 else
                      f" ({redirects} kept as YouTube redirects)")
         kinds.append(text)
-    parts = [f"{plural(len(cards), 'card')}: {', '.join(kinds)}"]
+    parts = [f"{common.plural(len(cards), 'card')}: {', '.join(kinds)}"]
     if all(c.get("start") is None for c in cards):
         parts.append("times not shown (YouTube's data did not match)")
     return "; ".join(parts)
@@ -4284,7 +2788,7 @@ def about_transcript(info: dict, spec: list, folder: Path | None = None,
     parts = []
     for source, count in sections.items():
         date = (transcript.get("fixed") or {}).get("date") if source is None else None
-        extras = [format_date(date)] if date and has_fixes(transcript) else []
+        extras = [common.format_date(date)] if date and has_fixes(transcript) else []
         extras += ["srt"] if has_srt(source) else []
         extras.append(f"×{count}" if count else "not shown")
         label = ("Original" + (f" ({', '.join(marks)})" if marks else "") + ": "
@@ -4361,16 +2865,11 @@ def why_missing(missing: dict, source: str) -> dict | None:
     return missing.get(source) or (missing.get(code) if kind in (None, "translated") else None)
 
 
-def format_date(iso: str) -> str:
-    """"2026-11-20" -> "20.11.2026"."""
-    return dt.date.fromisoformat(iso).strftime(common.DATE_FORMAT)
-
-
 def gap_text(entry: dict) -> str:
     """Why something is not saved (a NOT_SAVED_KEY entry); one asked for
     again (a refusal) with the day it was refused."""
     if entry.get("again") and entry.get("date"):
-        return f"{entry['reason']}, {format_date(entry['date'])}"
+        return f"{entry['reason']}, {common.format_date(entry['date'])}"
     return entry.get("reason") or "unknown"
 
 
@@ -4385,7 +2884,7 @@ def about_comments(info: dict) -> str:
         return "no comments"
     roots, _ = build_comment_tree(comments)
     replies = len(comments) - len(roots)
-    count_text, _ = youtube_comment_count(info)
+    count_text, _ = fetching.youtube_comment_count(info)
     amount = (f"{common.format_int(len(comments))} of {common.esc(count_text)}" if count_text
               else f"{common.format_int(len(comments))} downloaded, YouTube's count unknown")
     state = {"complete": "complete", "interrupted": "interrupted (Ctrl+C)",
@@ -4398,7 +2897,7 @@ def about_comments(info: dict) -> str:
                if empty else "")
             + (f"; {common.format_int(gone)} no longer on YouTube" if gone else "")
             + (f"; {'turned off' if closed['turned_off'] else 'no longer shown'} on YouTube "
-               f"as of {common.esc(format_date(closed['from']))}"
+               f"as of {common.esc(common.format_date(closed['from']))}"
                if (closed := comments_closed(info)) else ""))
 
 
@@ -4409,7 +2908,7 @@ def comments_closed(info: dict) -> dict | None:
 
 
 def closed_note(closed: dict) -> str:
-    when = common.esc(format_date(closed["from"]))
+    when = common.esc(common.format_date(closed["from"]))
     if closed.get("turned_off"):
         return (f"As of {when}, comments on this video are turned off on YouTube; "
                 "the ones below can no longer be seen there.")
@@ -4463,7 +2962,7 @@ def about_images(info: dict, thumbnail: str | None, avatar_uris: dict[str, str],
              "thumbnail" if thumbnail else "no thumbnail"]
     channels = channel_avatar_urls(info)
     channel = channels[0]
-    fulls = [full_avatar_url(url) for url in channels]
+    fulls = [fetching.full_avatar_url(url) for url in channels]
     if len(channels) > 1:   # a video made together: each channel's
         parts.append(f"channel avatars {sum(1 for u in channels if u in avatar_uris)} of "
                      f"{len(channels)}" + (", also at full size" if all(
@@ -4484,7 +2983,7 @@ def about_images(info: dict, thumbnail: str | None, avatar_uris: dict[str, str],
                      + (f" ({missing} shown as letters)" if missing else ""))
     else:
         parts.append("no comment avatars")
-    others = extra_image_urls(info)
+    others = fetching.extra_image_urls(info)
     if others:
         parts.append(f"other images {sum(1 for u in others if u in extra_images)} of {len(others)}")
     else:
@@ -5056,7 +3555,7 @@ def own_translations_line(own: list[tuple[str, str]]) -> str:
     for language, day in sorted(own, key=lambda item: (item[1], item[0])):
         days.setdefault(day, []).append(f'<span class="chosen">{common.esc(language)}</span>')
     return "own translations: " + ", ".join(
-        f'{", ".join(codes)} (added {common.esc(format_date(day))})' for day, codes in days.items())
+        f'{", ".join(codes)} (added {common.esc(common.format_date(day))})' for day, codes in days.items())
 
 
 def render_video_formats(info: dict, own: list[tuple[str, str]] = ()) -> str:
@@ -5069,7 +3568,7 @@ def render_video_formats(info: dict, own: list[tuple[str, str]] = ()) -> str:
     if overview is None:
         return ('<details class="formats-info"><summary>Video formats<span class="rest"> · '
                 f'none in the data</span></summary>\n<div class="none">'
-                f'{common.esc(no_formats_text(info))}</div></details>')
+                f'{common.esc(fetching.no_formats_text(info))}</div></details>')
     image, languages = overview["image"], overview["languages"]
     parts = []
     if image["rows"]:
@@ -5140,7 +3639,7 @@ def about_video_file(info: dict, video_files: list[str] | None = None,
         groups.append(f"next to the page: {found}")
     text = "; ".join(groups) or "not downloaded"
     if overview is None:
-        return f"{text}; {common.esc(no_formats_text(info))}"
+        return f"{text}; {common.esc(fetching.no_formats_text(info))}"
     text += f"; Deno at download: {overview['deno']}"
     if overview["signed_in"]:
         text += "; signed in, so YouTube offered no HLS formats"
@@ -5168,7 +3667,7 @@ def format_list(info: dict, saved: bool = False) -> list[str]:
     lines = [f"{info.get('title') or info.get('id')} [{info.get('id')}]"]
     overview = video_overview(info)
     if overview is None:
-        return lines + [no_formats_text(info, console=not saved)]
+        return lines + [fetching.no_formats_text(info, console=not saved)]
     variants = overview["variants"]
     if variants:
         audio = overview["image"]["audio"]
@@ -5252,7 +3751,7 @@ def list_formats(args: argparse.Namespace) -> int:
         print("\n".join(format_list(info)), flush=True)
         if not info[common.DOWNLOAD_KEY]["deno"]:
             common.log("Note: no JavaScript runtime (Deno) found, so YouTube may have offered "
-                "more formats than listed.")
+                       "more formats than listed.")
     if left:
         common.log(take_note(args, left))
     return 1 if failed else 0
@@ -5280,7 +3779,7 @@ def show_data(info: dict, level: str = "standard") -> list[str]:
     07.12.2026 and 13.12.2026: what they added is in Contents)."""
     epoch = info.get("epoch")
     when = (date_time(dt.datetime.fromtimestamp(epoch)) if epoch else
-            format_date(info[common.ARCHIVED_KEY]) if info.get(common.ARCHIVED_KEY) else "date unknown")
+            common.format_date(info[common.ARCHIVED_KEY]) if info.get(common.ARCHIVED_KEY) else "date unknown")
     version = (info.get(common.DOWNLOAD_KEY) or {}).get("yt2html")
     updates, before, first = copy_runs(info)
     lines = [f"downloaded {when}" + (f" (yt2html {version})" if version else "")
@@ -5289,10 +3788,10 @@ def show_data(info: dict, level: str = "standard") -> list[str]:
     def run_line(update: dict) -> str:
         done = list(update.get("added") or [])
         comments = update.get("comments") or {}
-        done += [plural(comments[key], word) + after for key, word, after in
+        done += [common.plural(comments[key], word) + after for key, word, after in
                  (("new", "new comment", ""), ("gone", "comment", " gone"),
                   ("back", "comment", " back")) if comments.get(key)]
-        return (f"{run_event(update)} {format_date(update['date'])} "
+        return (f"{run_event(update)} {common.format_date(update['date'])} "
                 f"{update.get('time') or ''}".rstrip()
                 + (f" ({', '.join(done)})" if done else ""))
 
@@ -5302,7 +3801,7 @@ def show_data(info: dict, level: str = "standard") -> list[str]:
 
     lines += runs(updates)
     if first:   # the copies before this one
-        lines += [f"before it: downloaded {format_date(first)}"]
+        lines += [f"before it: downloaded {common.format_date(first)}"]
         lines += [f"before it: {line}" for line in runs(before)]
     unavailable = info.get(common.UNAVAILABLE_KEY)
     if unavailable:
@@ -5321,7 +3820,7 @@ SHOW_LEVELS = ("brief", "standard", "full")   # --json show:LEVEL; standard when
 def gap_state_text(entry: dict) -> str:
     """A NOT_SAVED_KEY entry for Contents: the reason, the day, and whether
     the same command asks for it again."""
-    day = f", {format_date(entry['date'])}" if entry.get("date") else ""
+    day = f", {common.format_date(entry['date'])}" if entry.get("date") else ""
     return (f"{entry.get('reason') or 'reason unknown'}{day}"
             + ("" if entry.get("again") else " (not asked for again)"))
 
@@ -5336,11 +3835,11 @@ def contents_playlist(info: dict, gaps: dict, page=None) -> list[tuple]:
 
 
 def contents_video_page(info: dict, gaps: dict, page=None) -> list[tuple]:
-    status = watch_page_status(info)
+    status = fetching.watch_page_status(info)
     if status == "read":
         return [("video page", SAVED, [])]
     note = gaps.get(common.WATCH_PAGE_GAP) or {}
-    day = f", {format_date(note['date'])}" if note.get("date") else ""
+    day = f", {common.format_date(note['date'])}" if note.get("date") else ""
     if status == "partial":
         return [("video page", PARTLY_SAVED,
                  [f"{note.get('reason')}{day}", "(transcript language guessed)"])]
@@ -5350,8 +3849,8 @@ def contents_video_page(info: dict, gaps: dict, page=None) -> list[tuple]:
 
 def contents_markers(info: dict, gaps: dict, page=None) -> list[tuple]:
     """Chapters first, then the other timestamp lists, as in "About this copy"."""
-    lists = marker_lists_of(info)
-    read = watch_page_status(info) != "failed"
+    lists = fetching.marker_lists_of(info)
+    read = fetching.watch_page_status(info) != "failed"
     parts = []
     for item in sorted(lists, key=lambda m: m.get("id") != "chapters"):
         count = len(item.get("items") or [])
@@ -5361,7 +3860,7 @@ def contents_markers(info: dict, gaps: dict, page=None) -> list[tuple]:
             parts.append(f"chapters ({count}), {origin}")
         else:
             parts.append(f"{(item.get('title') or 'timestamps').lower()} ({count})")
-    earlier = earlier_markers(info)
+    earlier = fetching.earlier_markers(info)
     return [("markers", SAVED, ["; ".join(parts) or "none"]
              + ([f"earlier: {earlier}"] if earlier else []))]
 
@@ -5388,7 +3887,7 @@ def contents_transcript(info: dict, gaps: dict, page=None) -> list[tuple]:
         name = transcript.get("name") or transcript.get("language") or "language unknown"
         rows = [("transcript", SAVED,
                  [f"{transcript.get('language') or '?'} ({name}, {kind}), "
-                  f"{plural(len(transcript.get('cues') or []), 'line')}"])]
+                  f"{common.plural(len(transcript.get('cues') or []), 'line')}"])]
     transcript = info.get(common.TRANSCRIPT_KEY) or {}
     youtube, own = translations_of(transcript), own_of(transcript)
     tracks = transcript.get("tracks") or {}
@@ -5399,7 +3898,7 @@ def contents_transcript(info: dict, gaps: dict, page=None) -> list[tuple]:
             saved.append("YouTube's translation")
         if source in own:
             day = (own[source].get("own") or {}).get("date")
-            saved.append("own translation" + (f", {format_date(day)}" if day else ""))
+            saved.append("own translation" + (f", {common.format_date(day)}" if day else ""))
         if source in tracks:
             saved.append("subtitles of their own")
         note = noted.get(source)
@@ -5418,18 +3917,18 @@ def contents_comments(info: dict, gaps: dict, page=None) -> list[tuple]:
     if status == "not-downloaded":
         return [("comments", NOT_ASKED, ["--page comments:no"])]
     note = gaps.get(common.COMMENTS_GAP) or {}
-    day = f", {format_date(note['date'])}" if note.get("date") else ""
+    day = f", {common.format_date(note['date'])}" if note.get("date") else ""
     if status in ("turned-off", "unavailable"):
         reason = comments_gap_reason(info) or ""
         return [("comments", NOT_SAVED, [f"{reason.rstrip('.') if day else reason}{day}",
                                          "(--json refresh asks again)"])]
     saved = info["comments"]
-    count_text, _ = youtube_comment_count(info)
+    count_text, _ = fetching.youtube_comment_count(info)
     text = f"{len(saved)}" + (f" of {count_text}" if count_text else "")
     text += {"complete": "", "interrupted": ", interrupted (Ctrl+C)",
              "limited": f", limited to {info.get(common.LIMIT_KEY)}"}[status]
     if empty := empty_threads(saved):
-        text += f", replies of {plural(empty, 'thread')} not received"
+        text += f", replies of {common.plural(empty, 'thread')} not received"
     gone = sum(1 for c in saved if c.get(common.MISSING_SINCE_KEY))
     if gone:
         text += f", {gone} not on YouTube"
@@ -5438,7 +3937,7 @@ def contents_comments(info: dict, gaps: dict, page=None) -> list[tuple]:
         texts.append("(--json refresh gets the rest)")
     closed = info.get(common.COMMENTS_CLOSED_KEY) or []
     if closed and not closed[-1].get("until"):
-        texts.append(f"turned off on YouTube since {format_date(closed[-1]['from'])}")
+        texts.append(f"turned off on YouTube since {common.format_date(closed[-1]['from'])}")
     return [("comments", PARTLY_SAVED if status == "interrupted" else SAVED, texts)]
 
 
@@ -5452,7 +3951,7 @@ def contents_images(info: dict, gaps: dict, page=None) -> list[tuple]:
         return [("images", SAVED, [])]
     days = sorted(n["date"] for n in notes if n.get("date"))
     return [("images", PARTLY_SAVED, [n.get("reason") or "reason unknown" for n in notes]
-             + [(f"(since {format_date(days[0])}; " if days else "(")
+             + [(f"(since {common.format_date(days[0])}; " if days else "(")
                 + "each page build tries again)"])]
 
 
@@ -5466,7 +3965,7 @@ def contents_video_file(info: dict, gaps: dict, page=None) -> list[tuple]:
         if video.get("audio"):
             what += f" + {video['audio']}" + (f" {video['audio_codec']}"
                                                if video.get("audio_codec") else "")
-        when = format_date(video["date"]) if video.get("date") else "found next to the page"
+        when = common.format_date(video["date"]) if video.get("date") else "found next to the page"
         parameters = video_parameters(info)
         rows.append(("video file", SAVED, [f"{what or video.get('file') or 'video'}, {when}"
                                            + (f" (--video {parameters})" if parameters else "")]))
@@ -5567,7 +4066,7 @@ def show_transcript(info: dict) -> list[str]:
     fixed = transcript.get("fixed") or {}
     if fixed.get("cues"):
         lines.append(f"corrections: {fixed.get('file') or 'file unknown'}"
-                     + (f" ({format_date(fixed['date'])})" if fixed.get("date") else ""))
+                     + (f" ({common.format_date(fixed['date'])})" if fixed.get("date") else ""))
     lines.append("possible: " + (", ".join(show_versions(transcript)) or "none"))
     return lines
 
@@ -5655,7 +4154,7 @@ def show_files(info: dict, folder: Path, mark: str | None = None) -> tuple[list[
     if srt:
         kinds = [f"{m.group(1)} ({m.group(2).lower()})" if (m := SRT_KIND.search(p.name))
                  else p.name for p in srt]
-        parts.append(f"{plural(len(srt), 'SRT')}: {', '.join(kinds)}")
+        parts.append(f"{common.plural(len(srt), 'SRT')}: {', '.join(kinds)}")
     lines = [", ".join(parts)]
     if missing:
         lines.append("missing: " + ", ".join(missing))
@@ -5692,7 +4191,7 @@ def show_block(info: dict, data_path: Path, level: str = "standard") -> tuple[li
     # show:full: what --video could take, as YouTube offered it then (the
     # user, 16.12.2026; --video formats asks YouTube now)
     day = formats_day(info)
-    formats = ([f"as on YouTube on {format_date(day)} (saved data):" if day
+    formats = ([f"as on YouTube on {common.format_date(day)} (saved data):" if day
                 else "as on YouTube when saved:"] + format_list(info, saved=True)[1:]
                if level == "full" else [])
     lines = ([f"{head}  ({data_path.name}, {size_text})"]
@@ -5759,7 +4258,7 @@ def show_summary(found: list[dict], without: list[str]) -> str:
         parts.append(f"a page not made from its data for {behind}")
     if without:
         parts.append(f"no saved data for {len(without)} ({', '.join(without)})")
-    return f"{plural(len(found), 'video')}: " + "; ".join(parts)
+    return f"{common.plural(len(found), 'video')}: " + "; ".join(parts)
 
 
 def show_saved(args: argparse.Namespace) -> int:
@@ -5915,14 +4414,14 @@ def render_page(info: dict, thumbnail: str | None, avatar_uris: dict[str, str],
         avatar at full size after it, opened in a new tab by a click (AVATAR_JS)."""
         badge = ' <span class="badge" title="Verified">✓</span>' if is_verified else ""
         subs_text = f"{common.format_compact(subs)} subscribers" if subs is not None else ""
-        full_url = full_avatar_url(avatar)
+        full_url = fetching.full_avatar_url(avatar)
         full_uri = (extra_images or {}).get(full_url or "")
         return ('<div class="channel">'
                 + avatars.html(avatar, letter, " data-full" if full_uri else "")
                 + f'<div><div class="name">{common.link(url, name) if url else common.esc(name)}{badge}</div>'
                 + f'<div class="subs">{common.esc(subs_text)}</div></div></div>'
                 + (f'<template class="full-avatar"><img class="full-avatar" src="{full_uri}" '
-                   f'data-key="{image_key(full_url)}" alt=""></template>' if full_uri else ""))
+                   f'data-key="{fetching.image_key(full_url)}" alt=""></template>' if full_uri else ""))
 
     owner = channel_block(uploader, channel_url, bool(info.get("channel_is_verified")),
                           info.get("channel_follower_count"), channel_avatar,
@@ -5943,7 +4442,7 @@ def render_page(info: dict, thumbnail: str | None, avatar_uris: dict[str, str],
                 + access_tile(info)
                 + fact("Views", common.format_int(info.get("view_count")))
                 + fact("Likes", common.format_int(info.get("like_count")))
-                + fact("Comments", youtube_comment_count(info)[0] or "—")
+                + fact("Comments", fetching.youtube_comment_count(info)[0] or "—")
                 + (fact("Snapshot", archived.strftime(common.DATE_FORMAT), extra=True)
                    if show_snapshot else "")
                 + (refreshed_tile(info, archived) if show_snapshot else "")
@@ -5962,7 +4461,7 @@ def render_page(info: dict, thumbnail: str | None, avatar_uris: dict[str, str],
     if before:
         body.append(render_description_extras(before, video_id, duration, extra_images))
 
-    markers = marker_lists_of(info)
+    markers = fetching.marker_lists_of(info)
     if markers:
         body.append(render_marker_lists(markers, video_id))
 
@@ -5983,7 +4482,7 @@ def render_page(info: dict, thumbnail: str | None, avatar_uris: dict[str, str],
             sections[0] = sections[0].replace(end, end + uncertain_note(info), 1)
         body.extend(sections)
 
-    license_info = license_of(info)
+    license_info = fetching.license_of(info)
     if license_info:
         body.append(render_license(license_info))
 
@@ -5991,7 +4490,7 @@ def render_page(info: dict, thumbnail: str | None, avatar_uris: dict[str, str],
         roots, children = build_comment_tree(comments)
         replies = len(comments) - len(roots)
         body.append('<section class="comments">')
-        count_text, expected = youtube_comment_count(info)
+        count_text, expected = fetching.youtube_comment_count(info)
         shown = (f" (YouTube shows {count_text})"
                  if expected is not None and expected != len(comments) else "")
         status = comment_status(info)
@@ -6087,39 +4586,6 @@ class Run:
 
     def __init__(self):
         self.playlists: dict[str, dict] = {}  # playlist id -> its list (read_playlist())
-
-
-def failure_reason(error: Exception) -> str:
-    """A short reason, e.g. "Private video. Sign in ...". An error that shows
-    only the tuple of a library's ("('Connection aborted.',
-    ConnectionResetError(10054, '…', …))") gives the system's own words
-    instead (the user's run of 14.12.2026). yt-dlp's colours and its "\r"
-    after "ERROR:" are left out (they gave "ERROR: " alone, 19.12.2026)."""
-    text = re.sub(r"\x1b\[[0-9;]*m", "", str(error)).strip()   # yt-dlp's colours
-    if text.startswith("("):
-        text = system_words(error) or text
-    text = re.sub(r"^ERROR:\s*", "", text)   # also a "\r" after it (the user's console 19.12.2026)
-    text = re.sub(r"^\[download\]\s*Got error:\s*", "", text)
-    text = re.sub(r"^\[[^\]]+\]\s*[\w-]+:\s*", "", text)  # "[youtube] VIDEO_ID: "
-    return (text.splitlines() or ["unknown error"])[0][:300]
-
-
-def system_words(error: BaseException) -> str | None:
-    """The words of the system error (an OSError with its text, as
-    ConnectionResetError's "An existing connection was forcibly closed by the
-    remote host") in an error or those it came from (raised from it, while
-    handling it, or holding it among its arguments), or None."""
-    seen, waiting = set(), [error]
-    while waiting:
-        error = waiting.pop(0)
-        if error is None or id(error) in seen:
-            continue
-        seen.add(id(error))
-        if isinstance(error, OSError) and error.strerror:
-            return str(error.strerror)
-        waiting += [error.__cause__, error.__context__,
-                    *(a for a in error.args if isinstance(a, BaseException))]
-    return None
 
 
 # --------------------------------------------------------------------------
@@ -6238,43 +4704,13 @@ def entry_video_id(entry: dict) -> str | None:
     return video_id_from_url(entry.get("url") or "")
 
 
-# A later page of a list that YouTube sends without its videos ("Incomplete
-# data received", after yt-dlp's retries) is only a warning by default: the
-# list then ends there, as if it were YouTube's whole list. With this, it is
-# an error, so a playlist is "could not be read" (the index uses the list it
-# kept) instead of a shorter one.
-WHOLE_LIST = {"raise_incomplete_data": [""]}
-
-
-def fetch_playlist(url: str, args: argparse.Namespace) -> dict:
-    """A playlist's data (title, channel, description, playlist_count, ...)
-    with its flat entries: only the list of its videos, in playlist order,
-    none of them extracted (one request per ~100 videos)."""
-    opts = {"skip_download": True, "extract_flat": "in_playlist", "noprogress": True,
-            "extractor_args": {"youtube": WHOLE_LIST}}
-    if args.cookies:
-        opts["cookiesfrombrowser"] = cookies_spec(args.cookies)
-    with yt_dlp.YoutubeDL(opts) as ydl:
-        # process=False: the entries are read as they are, without yt-dlp's
-        # "Downloading item N of M" line for each of them.
-        info = ydl.extract_info(url, download=False, process=False)
-        for _ in range(3):  # follow a redirect to the real playlist
-            if info.get("_type") not in ("url", "url_transparent"):
-                break
-            info = ydl.extract_info(info["url"], download=False, process=False,
-                                    ie_key=info.get("ie_key"))
-        if info.get("_type") != "playlist":
-            raise ValueError("this URL does not lead to a playlist")
-        return {**info, "entries": list(info.get("entries") or [])}
-
-
 def read_playlist(source: str, args: argparse.Namespace, run: Run) -> dict:
     """Read a playlist's list (no video) and keep it in `run`: its id,
     title, address, channel (with the link the video pages use), count as
     YouTube gives it (unavailable videos included), description and the
     videos ({"id", "url"}, in playlist order, also twice if listed twice)."""
     common.log(f"Fetching playlist {source}")
-    info = fetch_playlist(source, args)
+    info = fetching.fetch_playlist(source, args)
     playlist_id = playlist_id_from_url(source) or source
     ids = [video_id for video_id in map(entry_video_id, info["entries"]) if video_id]
     section = {"playlist_id": playlist_id, "title": info.get("title") or playlist_id,
@@ -6301,8 +4737,8 @@ def playlist_videos(source: str, args: argparse.Namespace, seen: set[str],
             urls.append(entry["url"])
     listed = len(section["entries"])
     duplicates = listed - len(urls)
-    note = f" ({plural(duplicates, 'duplicate')} ignored)" if duplicates else ""
-    common.log(f'Playlist "{section["title"]}": {plural(listed, "video")}{note}.')
+    note = f" ({common.plural(duplicates, 'duplicate')} ignored)" if duplicates else ""
+    common.log(f'Playlist "{section["title"]}": {common.plural(listed, "video")}{note}.')
     return urls
 
 
@@ -6347,7 +4783,7 @@ def first_of(found: list[Path], folder: Path, ident: str | None, what: str) -> P
     if len(found) > 1 and key not in _SEVERAL_NOTED:
         _SEVERAL_NOTED.add(key)
         common.log(f"Note: several {what} for [{ident}] in {folder}: "
-            + ", ".join(p.name for p in found) + f"; using {found[0].name}")
+                   + ", ".join(p.name for p in found) + f"; using {found[0].name}")
     return found[0] if found else None
 
 
@@ -6461,7 +4897,7 @@ def saved_form(info: dict, note: bool = True) -> dict:
     kept = without_ip_addresses(kept, "", left_out)
     if left_out and note:
         common.log(f"  Note: left out of the saved data, as they hold an IP address: "
-            f"{', '.join(dict.fromkeys(left_out))}")
+                   f"{', '.join(dict.fromkeys(left_out))}")
     return kept
 
 
@@ -6553,8 +4989,8 @@ def narrow_saved_comments(info: dict, args: argparse.Namespace, note: bool = Tru
         info[common.LIMIT_KEY] = limit
         info["comment_count"] = limit  # cut by the limit, not by Ctrl+C any more
     elif note and comment_status(info) in ("limited", "interrupted"):
-        common.log(f"  The saved data has only {plural(len(comments), 'comment')}; "
-            f"--json refresh --page comments:all adds the rest.")
+        common.log(f"  The saved data has only {common.plural(len(comments), 'comment')}; "
+                   f"--json refresh --page comments:all adds the rest.")
 
 
 def left_as_it_is_warning(audio: bool, saved: bool) -> str:
@@ -6614,7 +5050,7 @@ def missing_for_update(info: dict, args: argparse.Namespace) -> tuple[bool, list
         note = transcript_gap(info)
         if note and not note.get("again"):
             common.log(f"No transcript in the saved data ({note.get('reason') or 'none'}); not asked "
-                f"for again.")
+                       f"for again.")
             return False, []
         return True, source_keys(args.transcript, None)
     wanted = source_keys(args.transcript, saved.get("language"), own)
@@ -6643,17 +5079,17 @@ def update_transcript(info: dict, args: argparse.Namespace, whole: bool,
     --json refresh passes the `fresh` data it fetched at `started`.
     Returns what was added, for UPDATES_KEY."""
     opts = {"skip_download": True, "noplaylist": True, "ignore_no_formats_error": True,
-            "noprogress": True, "quiet": True, "format": NO_MERGE_FORMAT}
+            "noprogress": True, "quiet": True, "format": fetching.NO_MERGE_FORMAT}
     if args.cookies:
-        opts["cookiesfrombrowser"] = cookies_spec(args.cookies)
+        opts["cookiesfrombrowser"] = fetching.cookies_spec(args.cookies)
     with yt_dlp.YoutubeDL(opts) as ydl:
         if fresh is None:
             common.log("Fetching the video's data (no comments) for what is missing...")
             started = time.monotonic()
-            seen = watch_bot_check(ydl)
+            seen = fetching.watch_bot_check(ydl)
             fresh = ydl.sanitize_info(ydl.extract_info(f"{common.YOUTUBE}/watch?v={info.get('id')}",
                                                        download=False))
-            note_bot_check(fresh, seen, args)
+            fetching.note_bot_check(fresh, seen, args)
         # the track and the languages as the saved data know them
         data = with_page_choices(fresh, info)
         not_before = Deadline(started, translation_wait())
@@ -6669,20 +5105,20 @@ def update_transcript(info: dict, args: argparse.Namespace, whole: bool,
                 if not olang or base_language(olang) == base_language(saved.get("language")):
                     # captions the saved transcript came from, missing now: not a new version
                     common.log(f"  The saved transcript ({saved.get('name') or saved.get('language')}) "
-                        f"stays, with all it holds: YouTube's data have no captions for it "
-                        f"now. Try --transcript ovr again later.")
+                               f"stays, with all it holds: YouTube's data have no captions for it "
+                               f"now. Try --transcript ovr again later.")
                     return []
                 # --olang chose another language, and it has no captions: as asked, but named
                 lost = "; ".join(transcript_parts(saved))
                 common.log(f"  The saved transcript is dropped (lost: {lost}).")
             if transcript is None:   # none came: only its note says so
                 info.pop(common.TRANSCRIPT_KEY, None)
-                set_gaps(info, gaps)
+                fetching.set_gaps(info, gaps)
                 return []
             info[common.TRANSCRIPT_KEY] = transcript
             drop_own_versions(transcript, own, fixed, (saved or {}).get("language"))
             kept = keep_youtube_translations(transcript, saved or {}, split_keys(targets)[0], gaps)
-            set_gaps(info, gaps)
+            fetching.set_gaps(info, gaps)
             return (["transcript"] + [f"translation {language}"
                                       for language in translations_of(transcript)
                                       if language not in kept]
@@ -6699,12 +5135,12 @@ def update_transcript(info: dict, args: argparse.Namespace, whole: bool,
                       "YouTube's data now")
             common.log(f"No translation into {', '.join(translations)}: {reason}.")
             for target in translations:
-                note_gap(gaps, gap_key(target), reason, again=True)
+                fetching.note_gap(gaps, gap_key(target), reason, again=True)
             url = None
         named = split_keys(source_keys(args.transcript, transcript.get("language"),
                                        set(own_of(transcript))))[1]
         add_sources(ydl, data, transcript, url, targets, gaps, not_before, named)
-        set_gaps(info, gaps)
+        fetching.set_gaps(info, gaps)
         return ([f"translation {language}" for language in translations_of(transcript)
                  if language not in before]
                 + [f"subtitles {key}" for key in transcript.get("tracks") or {}
@@ -6729,13 +5165,13 @@ def keep_youtube_translations(transcript: dict, saved: dict, asked: list[str],
             check_own_cues(earlier[language].get("cues") or [], transcript)
         except ValueError as problem:
             common.log(f"  YouTube's translation into '{language}' did not come now, and the saved "
-                f"one is dropped: it no longer fits the transcript ({problem}).")
+                       f"one is dropped: it no longer fits the transcript ({problem}).")
             continue
         transcript.setdefault("translations", {})[language] = earlier[language]
         gaps.pop(gap_key(language), None)
         kept.add(language)
         common.log(f"  YouTube's translation into '{language}' did not come now"
-            + (f" ({reason})" if reason else "") + "; the saved one stays.")
+                   + (f" ({reason})" if reason else "") + "; the saved one stays.")
     return kept
 
 
@@ -6770,7 +5206,7 @@ def drop_own_versions(transcript: dict, own: dict, fixed: dict | None,
     def misfit(cues: list) -> str | None:
         saved = transcript.get("cues") or []
         if len(cues) != len(saved):
-            return f"{plural(len(cues), 'line')} in it, {len(saved)} now"
+            return f"{common.plural(len(cues), 'line')} in it, {len(saved)} now"
         try:
             check_own_cues(cues, transcript)
         except ValueError:
@@ -6795,7 +5231,7 @@ def drop_own_versions(transcript: dict, own: dict, fixed: dict | None,
                      + (f"do not fit: {why})" if why else "fit)"))
     if parts:
         common.log("  Note: --transcript ovr: your own versions are dropped: " + ", ".join(parts)
-            + "; --json merge brings back the ones that fit.")
+                   + "; --json merge brings back the ones that fit.")
 
 
 # Each video's entry of UPDATES_KEY made in this run (a command): a second file
@@ -6864,7 +5300,7 @@ def merge_comments(saved: list[dict], fresh: list[dict], complete: bool,
             anchor = old.get("id")
             continue
         if (complete and not old.get(common.MISSING_SINCE_KEY)
-                and thread_of(old, saved_by_id).get("id") not in empty):
+                and fetching.thread_of(old, saved_by_id).get("id") not in empty):
             old = {**old, common.MISSING_SINCE_KEY: today}
             stats["gone"] += 1
         after[anchor].append(old)
@@ -6920,11 +5356,11 @@ def refresh_saved(info: dict, fresh: dict) -> dict | None:
         info[common.CHANNEL_AVATAR_KEY] = fresh.get(common.CHANNEL_AVATAR_KEY) or info.get(common.CHANNEL_AVATAR_KEY)
         if common.CARDS_KEY in fresh:   # asked for now, and read
             info[common.CARDS_KEY] = fresh[common.CARDS_KEY]
-            set_gaps(info, {key: entry for key, entry in (info.get(common.NOT_SAVED_KEY) or {}).items()
-                            if key != common.CARDS_GAP})
-        set_collaborators(info, fresh.get(common.COLLABORATORS_KEY))
+            fetching.set_gaps(info, {key: entry for key, entry in (info.get(common.NOT_SAVED_KEY) or {}).items()
+                                     if key != common.CARDS_GAP})
+        fetching.set_collaborators(info, fresh.get(common.COLLABORATORS_KEY))
         previous = info.get(common.PREVIOUS_KEY) or []
-        keep_earlier_markers(info, fresh[common.MARKERS_KEY], previous)
+        fetching.keep_earlier_markers(info, fresh[common.MARKERS_KEY], previous)
         if previous:
             info[common.PREVIOUS_KEY] = previous
         info[common.MARKERS_KEY] = fresh[common.MARKERS_KEY]
@@ -7068,7 +5504,7 @@ def check_own_cues(cues: list[dict], transcript: dict) -> None:
     saved = transcript.get("cues") or []
     track = transcript_title(transcript, None)
     if len(cues) != len(saved):
-        raise ValueError(f"{plural(len(cues), 'line')} in the file, {len(saved)} in the "
+        raise ValueError(f"{common.plural(len(cues), 'line')} in the file, {len(saved)} in the "
                          f"transcript ({track}): not made from the transcript's captions")
     for number, (cue, line) in enumerate(zip(cues, saved), 1):
         if round(cue["start"] * 1000) != round(float(line.get("start") or 0) * 1000):
@@ -7096,18 +5532,18 @@ def merge_fixed(path: Path, info: dict, data_path: Path, transcript: dict, langu
     earlier = transcript.get("fixed") or {}
     if not same_merge(earlier, earlier, cues, path, outcome, "the corrections"):
         if earlier.get("date"):
-            common.log(f"  Replaces the corrections added on {format_date(earlier['date'])}.")
+            common.log(f"  Replaces the corrections added on {common.format_date(earlier['date'])}.")
         transcript["fixed"] = {"cues": cues, "file": path.name,
                                "date": dt.date.today().isoformat()}
         note_update(info, {}, ["own corrections of the transcript"])
         write_atomically(data_path, data_text(info))
         common.log(f"Updated metadata: {data_path} (own corrections of the transcript, "
-            f"{plural(len(cues), 'line')})")
+                   f"{common.plural(len(cues), 'line')})")
     page = existing_page(data_path.parent, info.get("id"))
     if not page_next and not page_shows(page, data_path):
         folder = folder_option(data_path.parent)
         common.log(f"  The page is unchanged; to show it: yt2html \"{data_path.name}\"{folder}"
-            f"{again_as_it_is(page)}")
+                   f"{again_as_it_is(page)}")
     return data_path
 
 
@@ -7122,8 +5558,8 @@ def same_merge(entry: dict | None, record: dict | None, cues: list[dict], path: 
     if not entry or entry.get("cues") != cues or (record or {}).get("file") != path.name:
         return False
     day = (record or {}).get("date")
-    common.log(f"  The same as {what}" + (f" added on {format_date(day)}" if day else "")
-        + "; the saved data stay as they are.")
+    common.log(f"  The same as {what}" + (f" added on {common.format_date(day)}" if day else "")
+               + "; the saved data stay as they are.")
     if outcome is not None:
         outcome["unchanged"] = True
     return True
@@ -7180,7 +5616,7 @@ def merge_own_translation(source: str, args: argparse.Namespace,
                       f"the own translation into '{language}'"):
         if earlier:
             common.log(f"  Replaces the own translation into '{language}' added on "
-                f"{format_date(earlier['own']['date'])}.")
+                       f"{common.format_date(earlier['own']['date'])}.")
         set_own(transcript, language, {
             "language": language,
             "name": (info.get(common.TRANSLATIONS_KEY) or {}).get(language) or language,
@@ -7188,7 +5624,7 @@ def merge_own_translation(source: str, args: argparse.Namespace,
         note_update(info, {}, [f"own translation {language}"])
         write_atomically(data_path, data_text(info))
         common.log(f"Updated metadata: {data_path} (own translation into '{language}', "
-            f"{plural(len(cues), 'line')})")
+                   f"{common.plural(len(cues), 'line')})")
     page = existing_page(data_path.parent, info.get("id"))
     if not args.transcript and not page_shows(page, data_path, f"{language}.own"):
         # the page as it is, with the translation (the user, 27.12.2026: a hint
@@ -7196,7 +5632,7 @@ def merge_own_translation(source: str, args: argparse.Namespace,
         folder = "" if args.output_dir == common.DEFAULT_OUTPUT_DIR else f' -o "{args.output_dir}"'
         options = read_page_options(page)
         common.log(f"  The page is unchanged; to show the translation: yt2html \"{data_path.name}\""
-            f"{folder}{kept_page(options, f'dual:{language}', load=True)}")
+                   f"{folder}{kept_page(options, f'dual:{language}', load=True)}")
     return data_path
 
 
@@ -7297,7 +5733,7 @@ def archive(source: str, args: argparse.Namespace, playlist: dict | None = None,
             found = existing_page(output_dir, video_id_from_url(source))
             if found:
                 common.log(f"Skipped (page exists, no saved data to add to): {found}. Use "
-                    "--page ovr --json add to download everything again with the data.")
+                           "--page ovr --json add to download everything again with the data.")
                 outcome["target"] = found
                 return None
             if getattr(args, "page_kept", False):   # (refresh:kept) nothing to keep
@@ -7321,7 +5757,7 @@ def archive(source: str, args: argparse.Namespace, playlist: dict | None = None,
         if saved and base_language(saved) != base_language(args.olang) \
                 and not args.transcript_ovr:
             common.log(f"  Warning: the saved transcript is in '{saved}', not in '{args.olang}' "
-                f"(--olang); --transcript ovr downloads it again in '{args.olang}'.")
+                       f"(--olang); --transcript ovr downloads it again in '{args.olang}'.")
     if updating:
         fresh = started = None
         gone = False
@@ -7336,7 +5772,7 @@ def archive(source: str, args: argparse.Namespace, playlist: dict | None = None,
                                    argparse.Namespace(**{**vars(args), "transcript": [],
                                                          **({"no_comments": True}
                                                             if args.page_kept else {})}))
-            except VideoUnavailable as refusal:
+            except fetching.VideoUnavailable as refusal:
                 if not refusal.gone:   # may not last: nothing is marked, nothing saved
                     raise
                 # recorded; the page is made again from the data, nothing else changes
@@ -7350,8 +5786,8 @@ def archive(source: str, args: argparse.Namespace, playlist: dict | None = None,
                 if (args.page is None or args.page["comments"] is None) \
                         and comment_status(fresh) == "limited":
                     common.log(f"  Comments refreshed up to the default limit of "
-                        f"{DEFAULT_COMMENTS:,}; --page comments:all refreshes all "
-                        f"of them.")
+                               f"{DEFAULT_COMMENTS:,}; --page comments:all refreshes all "
+                               f"of them.")
         whole, targets = ((False, []) if gone or args.page_kept   # (refresh:kept: as it is)
                           else missing_for_update(info, args))
         if whole or targets:
@@ -7387,7 +5823,7 @@ def archive(source: str, args: argparse.Namespace, playlist: dict | None = None,
     if found and (skip_existing or (adding and not updating)):
         # The URL did not show the id (unusual form), the fetched data does.
         common.log(f"Skipped (page exists): {found}" + (skipped_srt_hint(args) if skip_existing
-                                                 else ""))
+                                                        else ""))
         outcome["target"], outcome["id"] = found, info.get("id")
         return None
     if idle and found and getattr(args, "transcript_srt", False) and any(
@@ -7402,7 +5838,7 @@ def archive(source: str, args: argparse.Namespace, playlist: dict | None = None,
                  f" --json use" + kept_page({"page": format_page_spec(args.page), "transcript":
                                              format_transcript_spec(args.transcript or [])}))
         common.log(f"{nothing}; the page stays as it is: {found} "
-            f"(to make it again with these options: {again})")
+                   f"(to make it again with these options: {again})")
         if not made_from(found, read_mark):
             common.log(PAGE_BEHIND_NOTE)
         outcome["target"] = found
@@ -7423,8 +5859,8 @@ def archive(source: str, args: argparse.Namespace, playlist: dict | None = None,
         old = readable_saved(replaced)
         if old is not None:
             carry_history(old, info)
-    if not deferred and found and not args.load_page and not connected():
-        raise NoConnection("the connection was lost before the page was made again")
+    if not deferred and found and not args.load_page and not fetching.connected():
+        raise fetching.NoConnection("the connection was lost before the page was made again")
 
     def shown(note: bool = False) -> dict:
         """What the page shows: from saved data, the comments narrowed by
@@ -7462,16 +5898,16 @@ def archive(source: str, args: argparse.Namespace, playlist: dict | None = None,
             common.log("Thumbnail and cover from the existing page.")
         else:
             common.log("Downloading thumbnail and cover...")
-            thumbnail = thumbnail or fetch_thumbnail(info)
-            cover = cover or fetch_image(cover_url(info))
+            thumbnail = thumbnail or fetching.fetch_thumbnail(info)
+            cover = cover or fetching.fetch_image(fetching.cover_url(info))
             if not thumbnail:
                 thumbnail = kept.get("thumbnail")
                 common.log("  Thumbnail could not be downloaded" +
-                    ("; kept from the existing page." if thumbnail else "."))
+                           ("; kept from the existing page." if thumbnail else "."))
             if not cover:
                 cover = kept.get("cover")
                 common.log("  Cover could not be downloaded" +
-                    ("; kept from the existing page." if cover else "."))
+                           ("; kept from the existing page." if cover else "."))
             # another picture under the same address (the user's choice 20.12.2026,
             # variant 3: say so; the one before is not kept, variant 4 maybe later)
             changed = [name for name, new in (("thumbnail", thumbnail), ("cover", cover))
@@ -7479,27 +5915,27 @@ def archive(source: str, args: argparse.Namespace, playlist: dict | None = None,
             if changed:
                 both = len(changed) == 2
                 common.log(f"  {' and '.join(changed).capitalize()} changed on YouTube since the "
-                    f"existing page; the page shows the new {'ones' if both else 'one'} "
-                    f"(the {'ones' if both else 'one'} before {'are' if both else 'is'} "
-                    f"not kept).")
+                           f"existing page; the page shows the new {'ones' if both else 'one'} "
+                           f"(the {'ones' if both else 'one'} before {'are' if both else 'is'} "
+                           f"not kept).")
         keyed, reuse = kept.get("keyed"), not args.overwrite
         view = shown(note=True)
         if args.no_avatars is None and without_avatars() and keyed:
-            had = {image_key(url) for url in comment_avatar_urls(view)} & set(keyed)
+            had = {fetching.image_key(url) for url in comment_avatar_urls(view)} & set(keyed)
             if had:
-                common.log(f"  Note: the page has {plural(len(view.get('comments') or []), 'comment')}, "
-                    f"more than {AVATARS_UP_TO}, so by default it is made without the "
-                    f"comment avatars the existing page had; --page avatars:yes keeps them.")
+                common.log(f"  Note: the page has {common.plural(len(view.get('comments') or []), 'comment')}, "
+                           f"more than {AVATARS_UP_TO}, so by default it is made without the "
+                           f"comment avatars the existing page had; --page avatars:yes keeps them.")
         images.update(
             thumbnail=thumbnail, cover=cover,
-            avatars=fetch_images(avatar_urls(view, comments=not without_avatars()),
-                                 "avatar", resize=resize_avatar_url, kept=keyed, reuse=reuse),
-            extra=fetch_images(extra_image_urls(shown()), "image (people, podcast, cards)",
-                               kept=keyed, reuse=reuse))
+            avatars=fetching.fetch_images(avatar_urls(view, comments=not without_avatars()),
+                                          "avatar", resize=fetching.resize_avatar_url, kept=keyed, reuse=reuse),
+            extra=fetching.fetch_images(fetching.extra_image_urls(shown()), "image (people, podcast, cards)",
+                                        kept=keyed, reuse=reuse))
         # the channel avatar at full size: among the other images (not counted there)
-        full = {full_avatar_url(url) for url in channel_avatar_urls(info)} - {None}
-        images["extra"].update(fetch_images(full, "full-size channel avatar",
-                                            kept=keyed, reuse=reuse))
+        full = {fetching.full_avatar_url(url) for url in channel_avatar_urls(info)} - {None}
+        images["extra"].update(fetching.fetch_images(full, "full-size channel avatar",
+                                                     kept=keyed, reuse=reuse))
 
     try:
         archived = dt.date.fromisoformat(info.get(common.ARCHIVED_KEY) or "")
@@ -7564,16 +6000,16 @@ def archive(source: str, args: argparse.Namespace, playlist: dict | None = None,
     save("Updated" if updating else "Saved")
     size_kb = target.stat().st_size / 1024
     common.log(f"{'Replaced' if found else 'Saved'} page: {target} ({size_kb:,.0f} KB, "
-        f"{len(shown().get('comments') or [])} comments)")
+               f"{len(shown().get('comments') or [])} comments)")
     if original_uncertain(info):
         common.log(uncertain_warning(info))
     outcome.update(target=target, info=info, rebuild=rebuild, updating=updating)
     if (not data_path or args.refresh_json) and comments_interrupted(info):
         common.log("  Comments were interrupted (Ctrl+C): the page has those fetched so far "
-            "and counts as finished; " + (
-                "use --json refresh again for this video to get the rest (--page ovr "
-                "would replace the saved comments)." if data_path else
-                "use --page ovr for this video to fetch them again."))
+                   "and counts as finished; " + (
+                       "use --json refresh again for this video to get the rest (--page ovr "
+                       "would replace the saved comments)." if data_path else
+                       "use --page ovr for this video to fetch them again."))
         raise CommentsInterrupted
     return target
 
@@ -7718,11 +6154,11 @@ def replaced_data_note(path: Path, fresh: dict, video: bool = False) -> str:
             lost.append(f"subtitles {', '.join(tracks)}")
     comments = old.get("comments") if isinstance(old.get("comments"), list) else []
     if comments and not isinstance(fresh.get("comments"), list):
-        lost.append(plural(len(comments), "comment"))
+        lost.append(common.plural(len(comments), "comment"))
     elif comments:
         gone = sum(1 for c in comments if c.get(common.MISSING_SINCE_KEY))
         if gone:
-            lost.append(f"{plural(gone, 'comment')} no longer on YouTube")
+            lost.append(f"{common.plural(gone, 'comment')} no longer on YouTube")
         archived = old.get(common.ARCHIVED_KEY) or ""
         told = sum(1 for c in comments if not c.get(common.MISSING_SINCE_KEY) and (
             any(c.get(key) for key in (common.EDITS_KEY, common.MISSING_HISTORY_KEY))
@@ -7730,11 +6166,11 @@ def replaced_data_note(path: Path, fresh: dict, video: bool = False) -> str:
             or (first_time(c).get("date") or archived) > archived
             or first_time(c).get("text", "") != (c.get("_time_text") or "")))
         if told:
-            lost.append(f"the history of {plural(told, 'comment')}")
+            lost.append(f"the history of {common.plural(told, 'comment')}")
     if old.get(common.COMMENTS_CLOSED_KEY):
         lost.append("when the comments were turned off")
     if old.get(common.CARDS_KEY) and common.CARDS_KEY not in fresh:
-        lost.append(plural(len(old[common.CARDS_KEY]), "info card"))
+        lost.append(common.plural(len(old[common.CARDS_KEY]), "info card"))
     folder, ident = path.parent, old.get("id") or fresh.get("id")
     record = old.get(common.VIDEO_KEY) or {}
     files = []
@@ -7756,7 +6192,7 @@ def replaced_data_note(path: Path, fresh: dict, video: bool = False) -> str:
     if notes:
         lost.append(f"the notes of what did not come: {', '.join(notes)}")
     try:
-        since = f" from {format_date(old.get(common.ARCHIVED_KEY))}" if old.get(common.ARCHIVED_KEY) else ""
+        since = f" from {common.format_date(old.get(common.ARCHIVED_KEY))}" if old.get(common.ARCHIVED_KEY) else ""
     except ValueError:
         since = ""
     return (f"Replacing the saved data{since}: {path}"
@@ -7776,7 +6212,7 @@ def carry_history(old: dict, fresh: dict) -> None:
     for key in ("title", "description"):
         if old.get(key) is not None and fresh.get(key) is not None and old[key] != fresh[key]:
             previous.append({"until": today, key: old[key]})
-    keep_earlier_markers(old, fresh.get(common.MARKERS_KEY), previous)
+    fetching.keep_earlier_markers(old, fresh.get(common.MARKERS_KEY), previous)
     if previous:
         fresh[common.PREVIOUS_KEY] = previous
     fresh[common.UPDATES_KEY] = list(old.get(common.UPDATES_KEY) or []) + [{
@@ -7848,7 +6284,7 @@ def download_video(source: str, args: argparse.Namespace, page: Path,
     take_image = not existing or spec["ovr"]
     if not take_image:
         common.log(f"Video skipped (file exists): {folder / existing[0]}. "
-            'Add "ovr" to --video to download it again.')
+                   'Add "ovr" to --video to download it again.')
         old = previous.get("video")
         result["video"] = described({"file": existing[0],
                                      "size": (folder / existing[0]).stat().st_size},
@@ -7865,9 +6301,9 @@ def download_video(source: str, args: argparse.Namespace, page: Path,
         if audio_files is not None:
             for (code, role), path in audio_files:
                 common.log(f'Audio skipped (file exists): {path}. Add "ovr" to --video to download '
-                    'it again.')
+                           'it again.')
             result["_gaps"] = {common.VIDEO_GAP: None, **{audio_gap_key(code, role): None
-                                                   for code, role, _ in spec["audio"]}}
+                                                          for code, role, _ in spec["audio"]}}
             result["extra_audio"] = [
                 described({"audio": code, "role": role, "file": path.name,
                            "size": path.stat().st_size},
@@ -7884,12 +6320,12 @@ def download_video(source: str, args: argparse.Namespace, page: Path,
     if "deno" not in notes and not shutil.which("deno"):
         notes.add("deno")
         common.log("Note: no JavaScript runtime (Deno) found, so YouTube may offer fewer formats. "
-            f"Install it: {install_hint('deno')}")
+                   f"Install it: {install_hint('deno')}")
     age = yt_dlp_age(yt_dlp.version.__version__)
     if "yt-dlp" not in notes and age is not None and age > YT_DLP_MAX_AGE_DAYS:
         notes.add("yt-dlp")
         common.log(f"Note: yt-dlp {yt_dlp.version.__version__} is {age} days old; if the download "
-            "fails, update: uv tool upgrade yt-video-archiver")
+                   "fails, update: uv tool upgrade yt-video-archiver")
     taking(args, ident)
     common.log("Video: fetching the current list of formats...")
     notes.add("requested")   # the next video waits a moment first
@@ -7902,9 +6338,9 @@ def download_video(source: str, args: argparse.Namespace, page: Path,
     if choice is not None and data.get(common.OLANG_KEY) and base_language(
             (choice.original or ("",))[0]) != base_language(data[common.OLANG_KEY]):
         common.log(f"  Note: no audio track in '{data[common.OLANG_KEY]}' (--olang); the video's own audio "
-            f"is taken.")
+                   f"is taken.")
     if choice is None:   # (the saved data keep their formats, and their reason)
-        said = no_formats_text(fresh, console=True)
+        said = fetching.no_formats_text(fresh, console=True)
         raise VideoSkipped(said, asked_keys, note=said.split(". This usually")[0], comma=True)
     variant = choose_variant(choice, spec)
     audio = choice.main_audio
@@ -7919,7 +6355,7 @@ def download_video(source: str, args: argparse.Namespace, page: Path,
                 "overwrites": spec["ovr"], "noplaylist": True,
                 "quiet": True, "noprogress": False}
         if args.cookies:
-            opts["cookiesfrombrowser"] = cookies_spec(args.cookies)
+            opts["cookiesfrombrowser"] = fetching.cookies_spec(args.cookies)
         return opts
 
     failures = 0
@@ -7928,7 +6364,7 @@ def download_video(source: str, args: argparse.Namespace, page: Path,
         audio_codec = codec_name(audio.get("acodec"), AUDIO_CODECS)
         audio_code = choice.track(audio)[0]
         common.log(f"Video: {variant['quality']} {variant['codec']} + "
-            f"{track_text(audio_code, audio_codec)}, mp4, {variant['size']}")
+                   f"{track_text(audio_code, audio_codec)}, mp4, {variant['size']}")
         # ovr: into the mp4 that is there, whatever its name (the parameter "ovr")
         target = next((folder / name for name in existing if name.lower().endswith(".mp4")),
                       folder / f"{page.stem}.mp4")
@@ -7937,15 +6373,15 @@ def download_video(source: str, args: argparse.Namespace, page: Path,
                                        target.stem))
             into_name(target)
         except Exception as error:
-            missing = server_not_found(error)   # one server, not the connection
-            if missing is None and no_connection(error):
+            missing = fetching.server_not_found(error)   # one server, not the connection
+            if missing is None and fetching.no_connection(error):
                 raise   # nothing new yet: the video and the files after it as they were
             # the video file did not come: noted, the extra tracks go on
-            image_failure = missing or (failure_reason(error) if isinstance(
-                error, yt_dlp.utils.DownloadError) else error_line(error))
+            image_failure = missing or (fetching.failure_reason(error) if isinstance(
+                error, yt_dlp.utils.DownloadError) else fetching.error_line(error))
             common.log(f"Video FAILED: {image_failure}. "
-                + ("The extra audio tracks go on; run" if spec["audio"] else
-                   "The page is saved; run") + " the same command again to retry.")
+                       + ("The extra audio tracks go on; run" if spec["audio"] else
+                          "The page is saved; run") + " the same command again to retry.")
             failures += 1
         else:
             size = target.stat().st_size
@@ -7966,9 +6402,9 @@ def download_video(source: str, args: argparse.Namespace, page: Path,
     gaps = result["_gaps"] = {key: None for key in asked.values()}   # there unless told
     gaps[common.VIDEO_GAP] = None   # the video file there (downloaded now, or before)
     if image_failure:
-        note_gap(gaps, common.VIDEO_GAP, image_failure, again=True)
+        fetching.note_gap(gaps, common.VIDEO_GAP, image_failure, again=True)
     for key in absent:
-        note_gap(gaps, key, "YouTube offers no such audio track", again=False)
+        fetching.note_gap(gaps, key, "YouTube offers no such audio track", again=False)
     extra = []
     for number, key in enumerate(wanted):
         fmt = choice.audio_for(key, "aac")
@@ -7977,29 +6413,29 @@ def download_video(source: str, args: argparse.Namespace, page: Path,
         entry = {"audio": key[0], "role": key[1], "file": name.name}
         if there and not spec["ovr"]:
             common.log(f'Audio skipped (file exists): {name}. Add "ovr" to --video to download '
-                'it again.')
+                       'it again.')
             extra.append(described({**entry, "size": name.stat().st_size},
                                    previous.get("extra_audio") or [], "audio", "role"))
             continue
         common.log(f"Audio: {key[0]}" + (f" ({key[1]})" if key[1] else "")
-            + f", m4a, {human_size(format_size(fresh, fmt))}")
+                   + f", m4a, {human_size(format_size(fresh, fmt))}")
         try:
             yt_download(fresh, options(fmt["format_id"], name.stem))
             into_name(name)
         except Exception as error:
-            missing = server_not_found(error)   # one server, not the connection
-            reason = missing or failure_reason(error)
-            if missing is None and no_connection(error):
+            missing = fetching.server_not_found(error)   # one server, not the connection
+            reason = missing or fetching.failure_reason(error)
+            if missing is None and fetching.no_connection(error):
                 for left in wanted[number:]:   # this one and those after it
-                    note_gap(gaps, asked[left], "no connection", again=True)
+                    fetching.note_gap(gaps, asked[left], "no connection", again=True)
                 if extra:
                     result["extra_audio"] = extra
                 if not new:
                     raise
                 raise PartlyDownloaded(result, fresh.get("formats"), error) from error
             common.log(f"Audio FAILED: {key[0]}" + (f" ({key[1]})" if key[1] else "")
-                + f": {reason}. The other files go on; run the same command again to retry.")
-            note_gap(gaps, asked[key], reason, again=True)
+                       + f": {reason}. The other files go on; run the same command again to retry.")
+            fetching.note_gap(gaps, asked[key], reason, again=True)
             failures += 1
             continue
         size = name.stat().st_size
@@ -8552,11 +6988,6 @@ def add_once(items: list, new: tuple) -> None:
     items.append(new)
 
 
-def plural(n: int, word: str) -> str:
-    """'1 video', '2 videos'."""
-    return f"{n} {word}" + ("" if n == 1 else "s")
-
-
 def with_scheme(text: str) -> str:
     """A YouTube address copied without "https://" (a "/" after the host:
     "YouTube.Rewind.2018.mp4" is a file name, review C3) gets it; anything
@@ -8742,8 +7173,8 @@ def collect_sources(args: argparse.Namespace) -> list[str]:
 
     sources = [source for source in args.sources if new(source)]
     if len(sources) < len(args.sources):
-        common.log(f"Ignored {plural(len(args.sources) - len(sources), 'duplicate ' + what)} "
-            f"given on the command line.")
+        common.log(f"Ignored {common.plural(len(args.sources) - len(sources), 'duplicate ' + what)} "
+                   f"given on the command line.")
     if not sources and passed:
         raise ValueError("nothing to do: none of the files given is a video's page")
     if not sources:   # (merge and --video formats do not take --index: review D7)
@@ -9068,8 +7499,8 @@ def parse_args(argv=None) -> argparse.Namespace:
         return args
     if (args.load_page or args.merge_json or args.show_json) and args.cookies:
         common.log(f"Note: --cookies has no effect with "
-            f"--json {args.json} "
-            f"(nothing is downloaded).")
+                   f"--json {args.json} "
+                   f"(nothing is downloaded).")
     try:
         args.sources = collect_sources(args)
     except ValueError as error:
@@ -9153,7 +7584,7 @@ def service_log(argv):
                         errors="replace", newline="")
     except OSError as error:
         common.log(f"Note: {SERVICE_LOG_ENV}: no log can be written in {folder} "
-            f"({error_line(error)}); this run is not logged.")
+                   f"({fetching.error_line(error)}); this run is not logged.")
         yield record
         return
     command = subprocess.list2cmdline(["yt2html", *(sys.argv[1:] if argv is None else argv)])
@@ -9174,7 +7605,7 @@ def service_log(argv):
             record["code"] = "stopped (Ctrl+C)"
             raise
         except BaseException as error:
-            record["code"] = f"error: {error_line(error)}"
+            record["code"] = f"error: {fetching.error_line(error)}"
             raise
         finally:
             for stream in (sys.stdout, sys.stderr):
@@ -9218,24 +7649,24 @@ def run_command(argv=None) -> int:
         except TakeReached:
             left_for_next_run()
             return None
-        except NoConnection:
+        except fetching.NoConnection:
             counts["failed"] += 1
             raise
         except yt_dlp.utils.DownloadError as error:
-            if no_connection(error):
+            if fetching.no_connection(error):
                 counts["failed"] += 1
-                raise NoConnection(failure_reason(error)) from error
+                raise fetching.NoConnection(fetching.failure_reason(error)) from error
             common.log(f"FAILED: {source}")  # yt-dlp has already printed the reason
         except Exception as error:
-            if no_connection(error):
+            if fetching.no_connection(error):
                 counts["failed"] += 1
-                raise NoConnection(failure_reason(error)) from error
+                raise fetching.NoConnection(fetching.failure_reason(error)) from error
             common.log(f"FAILED: {source}: {error}")
-            if bot_refusal(error):
+            if fetching.bot_refusal(error):
                 counts["failed"] += 1
                 refused[0] += 1
-                if refused[0] >= BOT_STOP_AFTER:
-                    raise BotStop() from error
+                if refused[0] >= fetching.BOT_STOP_AFTER:
+                    raise fetching.BotStop() from error
                 return None
         counts["failed"] += 1
         refused[0] = 0   # a failure of another kind: no longer in a row
@@ -9245,7 +7676,7 @@ def run_command(argv=None) -> int:
         """A video --take leaves (it would ask YouTube): counted; said once."""
         if not counts["left"]:
             common.log(f"--take {args.take_limit} reached: the other videos that need YouTube are "
-                f"left for the next run (those that do not are still done).")
+                       f"left for the next run (those that do not are still done).")
         counts["left"] += 1
 
     refused = [0]   # videos refused with "not a bot" in a row, in this run only
@@ -9291,8 +7722,8 @@ def run_command(argv=None) -> int:
             left = [key for key, entry in result["_gaps"].items()
                     if entry and entry["reason"] == "no connection"]
             common.log("Video: the connection was lost; saved what was downloaded: "
-                + ", ".join(video_added(result, outcome.get("previous") or {}))
-                + "; not downloaded: " + ", ".join(left) + ".")
+                       + ", ".join(video_added(result, outcome.get("previous") or {}))
+                       + "; not downloaded: " + ", ".join(left) + ".")
             result["_failures"] = 1
         except TakeReached:
             left_for_next_run()
@@ -9302,17 +7733,17 @@ def run_command(argv=None) -> int:
             videos["skipped"] += 1
             changes = {}
             for key in reason.keys:   # what it asked for, noted (the first sentence)
-                note_gap(changes, key, reason.note or str(reason).split(". ")[0].rstrip("."),
-                         reason.again)
+                fetching.note_gap(changes, key, reason.note or str(reason).split(". ")[0].rstrip("."),
+                                  reason.again)
             note_skipped(outcome, changes)
             return
         except Exception as error:
             videos["failed"] += 1
-            if no_connection(error):
-                raise NoConnection(failure_reason(error)) from error
+            if fetching.no_connection(error):
+                raise fetching.NoConnection(fetching.failure_reason(error)) from error
             common.log(f"Video FAILED: "
-                f"{failure_reason(error) if isinstance(error, yt_dlp.utils.DownloadError) else error}"
-                ". The page is saved; run the same command again to retry.")
+                       f"{fetching.failure_reason(error) if isinstance(error, yt_dlp.utils.DownloadError) else error}"
+                       ". The page is saved; run the same command again to retry.")
             return
         videos["failed" if result.pop("_failures", 0) else "downloaded" if new
                else "skipped"] += 1
@@ -9340,15 +7771,15 @@ def run_command(argv=None) -> int:
                 return
             if formats:
                 info["formats"] = formats   # the list the video was chosen from
-                info.pop(NO_FORMATS_KEY, None)
+                info.pop(fetching.NO_FORMATS_KEY, None)
             info[common.VIDEO_KEY] = record
-            set_gaps(info, gaps)
+            fetching.set_gaps(info, gaps)
             if outcome.get("updating"):
                 note_update(info, outcome["record"],
                             video_added(result, outcome.get("previous") or {}))
             outcome["rebuild"]()
         if lost is not None:
-            raise NoConnection(failure_reason(lost), partly=bool(outcome.get("rebuild")))
+            raise fetching.NoConnection(fetching.failure_reason(lost), partly=bool(outcome.get("rebuild")))
 
     def note_skipped(outcome: dict, changes: dict):
         """--video took nothing (VideoSkipped): with saved data, what it asked
@@ -9363,7 +7794,7 @@ def run_command(argv=None) -> int:
         gaps = video_gaps(known, changes, args.video["ovr"])
         if gaps == known:
             return
-        set_gaps(info, gaps)
+        fetching.set_gaps(info, gaps)
         outcome["info"] = info
         outcome["rebuild"]()
 
@@ -9390,7 +7821,7 @@ def run_command(argv=None) -> int:
             lists, unread = index.start(args, run)   # the playlists, before any download
         except KeyboardInterrupt:
             common.log("Interrupted (Ctrl+C) while reading the playlists: nothing was downloaded "
-                "and the index was not changed.")
+                       "and the index was not changed.")
             return 130
         if args.index_only is not None:
             return 0 if index.write_index(args, lists) and not unread else 1
@@ -9421,19 +7852,19 @@ def run_command(argv=None) -> int:
     except KeyboardInterrupt:
         interrupted = True
         common.log("Interrupted (Ctrl+C). Run the same command again to continue: "
-            "videos with a page are skipped.")
-    except NoConnection as error:
+                   "videos with a page are skipped.")
+    except fetching.NoConnection as error:
         offline = True
         common.log(f"FAILED: no connection to YouTube ({error}). The run stops here: "
-            + ("this video is saved as far as it got, the ones after it are as they were"
-               if error.partly else "this video and the ones after it are as they were")
-            + ". Run the same command again when the connection is back.")
-    except BotStop:
+                   + ("this video is saved as far as it got, the ones after it are as they were"
+                      if error.partly else "this video and the ones after it are as they were")
+                   + ". Run the same command again when the connection is back.")
+    except fetching.BotStop:
         blocked = True
-        what, _ = bot_check(["not a bot"], args)
-        common.log(f"FAILED: {what}, for {BOT_STOP_AFTER} videos in a row. The run stops here: the "
-            f"videos after them are as they were. Run the same command again later"
-            + (" or with --cookies BROWSER." if not args.cookies else "."))
+        what, _ = fetching.bot_check(["not a bot"], args)
+        common.log(f"FAILED: {what}, for {fetching.BOT_STOP_AFTER} videos in a row. The run stops here: the "
+                   f"videos after them are as they were. Run the same command again later"
+                   + (" or with --cookies BROWSER." if not args.cookies else "."))
     index_failed = listing and not index.write_index(args, lists)
     if sum(counts.values()) > 1 or playlists or listing or interrupted or offline or blocked:
         # --json merge counts files, not pages (the user, 30.12.2026)
@@ -9442,12 +7873,12 @@ def run_command(argv=None) -> int:
                 if args.merge_json else
                 f"{counts['saved']} saved, {counts['skipped']} skipped (page exists)")
         common.log(f"Done: {done}, {counts['failed']} failed"
-            + (f", {len(without_data)} without saved data" if without_data else "")
-            + (f", {counts['left']} left for the next run" if counts["left"] else "")
-            + (", stopped: no connection" if offline else "")
-            + (", stopped: not a bot" if blocked else "") + "."
-            + (f" Videos: {videos['downloaded']} downloaded, {videos['skipped']} skipped, "
-               f"{videos['failed']} failed." if args.video is not None else ""))
+                   + (f", {len(without_data)} without saved data" if without_data else "")
+                   + (f", {counts['left']} left for the next run" if counts["left"] else "")
+                   + (", stopped: no connection" if offline else "")
+                   + (", stopped: not a bot" if blocked else "") + "."
+                   + (f" Videos: {videos['downloaded']} downloaded, {videos['skipped']} skipped, "
+                      f"{videos['failed']} failed." if args.video is not None else ""))
     if counts["left"]:
         common.log(take_note(args, counts["left"]))
     if interrupted:

@@ -95,11 +95,11 @@ def test_the_on_youtube_row(info, state, text):
 def test_refresh_keeps_the_earlier_state(info):
     info.update(availability="public", age_limit=0, live_status="is_live")
     cli.refresh_saved(info, {"availability": "unlisted", "age_limit": 0,
-                                 "live_status": "was_live"})
+                             "live_status": "was_live"})
     today = dt.date.today()
     assert info["availability"] == "unlisted" and info["live_status"] == "was_live"
     assert info[common.PREVIOUS_KEY] == [{"until": today.isoformat(), "availability": "public"},
-                                          {"until": today.isoformat(), "live_status": "is_live"}]
+                                         {"until": today.isoformat(), "live_status": "is_live"}]
     day = today.strftime(common.DATE_FORMAT)
     assert on_youtube(render(info)) == (
         f"unlisted (public until {day}); no age restriction; "

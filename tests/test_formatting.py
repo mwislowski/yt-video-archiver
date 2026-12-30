@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from yt2html import cli, common
+from yt2html import cli, common, fetching
 
 
 @pytest.mark.parametrize("value, expected", [
@@ -34,7 +34,7 @@ def test_published_date_falls_back_to_upload_date():
 
 def test_resize_avatar_url():
     url = "https://yt3.ggpht.com/ytc/abc=s88-c-k-c0x00ffffff-no-rj"
-    assert cli.resize_avatar_url(url) == "https://yt3.ggpht.com/ytc/abc=s80-c-k-c0x00ffffff-no-rj"
+    assert fetching.resize_avatar_url(url) == "https://yt3.ggpht.com/ytc/abc=s80-c-k-c0x00ffffff-no-rj"
 
 
 def test_output_file_name_is_sanitised_like_yt_dlp(info, tmp_path):
@@ -122,10 +122,10 @@ def test_youtube_texts_break_at_line_separators_and_the_data_stay(info):
     info["description"] = "first\u2028second"
     info["comments"][0]["text"] = "one\u2029two"
     info[common.EXTRAS_KEY] = [{"type": "video_summary", "title": "Summary",
-                                "paragraphs": ["a\u2028b"]}]
+                               "paragraphs": ["a\u2028b"]}]
     before = copy.deepcopy(info)
     html = cli.render_page(info, None, {}, dt.date(2026, 11, 5),
-                               built=dt.datetime(2026, 11, 8, 15, 40))
+                           built=dt.datetime(2026, 11, 8, 15, 40))
     assert '<section class="description">first\nsecond' in html
     assert '<div class="text">one\ntwo</div>' in html
     assert "<p>a\nb</p>" in html

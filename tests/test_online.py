@@ -13,7 +13,7 @@ import warnings
 import pytest
 
 import yt2html
-from yt2html import cli, common, index
+from yt2html import cli, common, fetching, index
 
 pytestmark = pytest.mark.online
 
@@ -22,14 +22,14 @@ URL = "https://www.youtube.com/watch?v="
 
 def archive(tmp_path, video_id, *options):
     code = cli.main([URL + video_id, "-o", str(tmp_path), "--page", "comments:5,avatars:no",
-                         "--json", "add", *options])
+                     "--json", "add", *options])
     assert code == 0, "yt2html failed; see its output above"
     page = next(tmp_path.glob(f"*[[]{video_id}[]].html"))
     data = next(tmp_path.glob(f"*[[]{video_id}[]].info.json"))
     import json
     info = json.loads(data.read_text(encoding="utf-8"))
     # Everything below depends on it; a clear message instead of a TypeError later.
-    assert cli.watch_page_status(info) == "read", (
+    assert fetching.watch_page_status(info) == "read", (
         "the video page could not be read (see 'Could not read them' above); "
         "usually temporary: run the test again")
     return page.read_text(encoding="utf-8"), info
@@ -54,7 +54,7 @@ def test_description_chapters_summary_podcast_and_dubbed_transcript(tmp_path):
     # data behind "About this copy": written by yt-dlp and by the program
     assert isinstance(info["epoch"], int) and info["_version"]["version"]
     assert info[common.DOWNLOAD_KEY]["yt2html"] == yt2html.__version__
-    assert cli.watch_page_status(info) == "read" and common.NOT_SAVED_KEY not in info
+    assert fetching.watch_page_status(info) == "read" and common.NOT_SAVED_KEY not in info
     assert info[common.TRANSCRIPT_KEY]["original"] is True
     # the watch page names the original audio too (23.11.2026: not known whether
     # the page yt2html reads always carries the audio tracks; this tells)
@@ -184,7 +184,7 @@ def test_channel_list_newest_and_a_day(tmp_path):
     assert day is not None and title
     period = tmp_path / "day.txt"
     assert cli.main(["--channel", channel, str(period),
-                         day.strftime("%d.%m.%Y")]) == 0
+                     day.strftime("%d.%m.%Y")]) == 0
     text = period.read_text(encoding="utf-8")
     assert f"= !date: {day.strftime('%d.%m.%Y')}\n{ids[0]}\n" in text
     assert "// ~" in newest.read_text(encoding="utf-8")           # last:N: approximate dates

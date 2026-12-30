@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 import yt2html
-from yt2html import cli, common
+from yt2html import cli, common, fetching
 
 
 def run(capsys, *argv):
@@ -76,7 +76,7 @@ def test_every_option_at_most_once(capsys, options, message):
 
 def test_once_leaves_nothing_behind():
     args = cli.parse_args(["URL", "--transcript", "timed", "--video", "720p", "-o", "out",
-                               "--olang", "pl", "--json", "add"])
+                           "--olang", "pl", "--json", "add"])
     assert args.transcript == [("timed", None)] and args.output_dir == "out"
     assert cli.ONCE_GIVEN not in vars(args)
 
@@ -171,10 +171,10 @@ def test_bilingual_for_a_video_without_captions(capsys, info, tmp_path, monkeypa
     def fetch(source, args):
         return {**{k: v for k, v in info.items() if k != common.TRANSCRIPT_KEY},
                 common.NOT_SAVED_KEY: {"transcript": {"reason": "the video has no captions",
-                                                       "again": False}}}
+                                                      "again": False}}}
     monkeypatch.setattr(cli, "fetch_info", fetch)
-    monkeypatch.setattr(cli, "fetch_images", lambda *a, **k: {})
-    monkeypatch.setattr(cli, "fetch_thumbnail", lambda info: None)
+    monkeypatch.setattr(fetching, "fetch_images", lambda *a, **k: {})
+    monkeypatch.setattr(fetching, "fetch_thumbnail", lambda info: None)
     code, _ = run(capsys, "https://www.youtube.com/watch?v=TESTVIDEO01", "-o", str(tmp_path),
                   "--transcript", "dual:pl")
     html = next(tmp_path.glob("*.html")).read_text("utf-8")
@@ -190,7 +190,7 @@ def test_bilingual_with_saved_translation(capsys, info_file, tmp_path):
 
 
 def test_page_is_self_contained(capsys, info_file, tmp_path, monkeypatch):
-    monkeypatch.setattr(cli, "fetch_image", lambda url: "data:image/png;base64,AAAA")
+    monkeypatch.setattr(fetching, "fetch_image", lambda url: "data:image/png;base64,AAAA")
     out_dir = tmp_path / "pages"
     run(capsys, "--json", "use", str(info_file), "-o", str(out_dir))
     html = next(out_dir.glob("*.html")).read_text(encoding="utf-8")
@@ -342,7 +342,7 @@ def test_one_json_option_at_a_time(capsys, options, message):
 
 def test_duplicates_on_the_command_line(capsys):
     args = cli.parse_args(["https://www.youtube.com/watch?v=TESTVIDEO01",
-                               "https://youtu.be/TESTVIDEO01?si=abc", "TESTVIDEO01"])
+                           "https://youtu.be/TESTVIDEO01?si=abc", "TESTVIDEO01"])
     assert args.sources == ["https://www.youtube.com/watch?v=TESTVIDEO01"]
     assert "Ignored 2 duplicate URLs given on the command line." in capsys.readouterr().out
 

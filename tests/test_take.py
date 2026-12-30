@@ -80,7 +80,7 @@ def test_video_formats_does_not_count_a_playlist(capsys, monkeypatch):
                         {"id": "x", common.DOWNLOAD_KEY: {"deno": True}})
     monkeypatch.setattr(cli, "format_list", lambda info: ["listed"])
     args = cli.parse_args(["https://www.youtube.com/playlist?list=PLtest1234567890",
-                               "TESTVIDEO01", "--video", "formats", "--take", "1"])
+                           "TESTVIDEO01", "--video", "formats", "--take", "1"])
     assert cli.list_formats(args) == 1
     out = capsys.readouterr().out
     assert "lists single videos, not playlists" in out and "listed" in out

@@ -262,6 +262,11 @@ def format_int(value) -> str:
     return f"{int(value):,}".replace(",", THOUSANDS_SEPARATOR)
 
 
+def plural(n: int, word: str) -> str:
+    """'1 video', '2 videos'."""
+    return f"{n} {word}" + ("" if n == 1 else "s")
+
+
 def format_compact(value) -> str:
     """YouTube-style short number: 987, 1.23K, 45.6K, 1.2M (truncated)."""
     if value is None:
@@ -295,6 +300,11 @@ def format_timestamp(ts) -> str | None:
     return dt.datetime.fromtimestamp(ts).strftime(DATE_FORMAT)
 
 
+def format_date(iso: str) -> str:
+    """"2026-11-20" -> "20.11.2026"."""
+    return dt.date.fromisoformat(iso).strftime(DATE_FORMAT)
+
+
 def published_day(info: dict) -> dt.date | None:
     """Publication day as YouTube shows it (premiere/stream start if any), in
     the computer's local time zone when yt-dlp gives the moment."""
@@ -324,6 +334,14 @@ def initial_of(name: str) -> str:
     (not "@", "(" or an emoji); none for a name without one, and for an
     unknown author or channel (the caller passes "")."""
     return next((ch.upper() for ch in name or "" if ch.isalnum()), "")
+
+
+def channel_address(channel_id: str | None) -> str | None:
+    """The lasting address of a channel, by its id ("UC…"). Not by its handle
+    ("@name"): the owner can change a handle, YouTube keeps the old one for 14
+    days and then someone else may take it, so in an old copy a handle link
+    could lead to another channel."""
+    return f"{YOUTUBE}/channel/{channel_id}" if channel_id else None
 
 
 def utf8(text: str) -> bytes:

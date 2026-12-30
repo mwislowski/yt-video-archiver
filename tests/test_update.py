@@ -8,7 +8,7 @@ import re
 import pytest
 
 import yt2html
-from yt2html import cli, common
+from yt2html import cli, common, fetching
 from conftest import caption_formats
 
 URL = "https://www.youtube.com/watch?v=TESTVIDEO01"
@@ -113,11 +113,11 @@ def test_refused_again(capsys, saved, youtube):
 def test_a_note_keeps_its_first_day_for_the_same_reason():
     today = dt.date.today().isoformat()
     gaps = {"transcript pl": {"reason": "refused", "date": "2026-11-05", "again": True}}
-    cli.note_gap(gaps, "transcript pl", "refused", again=False)
+    fetching.note_gap(gaps, "transcript pl", "refused", again=False)
     assert gaps["transcript pl"] == {"reason": "refused", "date": "2026-11-05", "again": False}
-    cli.note_gap(gaps, "transcript pl", "not offered", again=False)
+    fetching.note_gap(gaps, "transcript pl", "not offered", again=False)
     assert gaps["transcript pl"]["date"] == today            # another reason: today
-    cli.note_gap(gaps, "transcript de", "refused", again=True)
+    fetching.note_gap(gaps, "transcript de", "refused", again=True)
     assert gaps["transcript de"]["date"] == today            # a new note: today
 
 
@@ -150,7 +150,7 @@ def test_the_whole_transcript_when_the_data_have_none(capsys, saved, youtube):
     # no captions then: noted, and not asked for again
     data.pop(common.TRANSCRIPT_KEY, None)
     data[common.NOT_SAVED_KEY] = {"transcript": {"reason": "the video has no captions",
-                                                  "again": False}}
+                                                 "again": False}}
     saved.write_text(json.dumps(data), encoding="utf-8")
     before = saved.read_bytes()
     code, out = run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "add",
@@ -245,7 +245,7 @@ def test_files_outside_the_output_folder_are_an_error(capsys, saved, tmp_path):
     assert args.sources == [str(saved)]
     # the same folder written another way is the same folder
     args = cli.parse_args([str(saved.parent / "." / saved.name), "-o",
-                               str(saved.parent / "sub" / ".."), "--json", "use"])
+                           str(saved.parent / "sub" / ".."), "--json", "use"])
     assert args.sources == [str(saved.parent / "." / saved.name)]
 
 
@@ -290,7 +290,7 @@ def test_a_translation_that_comes_leaves_no_note(fake_ydl):
     gaps = {"transcript pl": {"reason": "r", "date": "2026-11-05", "again": True},
             "audio de": {"reason": "r", "again": True}}
     cli.add_translations(fake_ydl(), {}, transcript, caption_formats("x")[0]["url"], ["pl"],
-                             gaps)
+                         gaps)
     assert list(gaps) == ["audio de"] and list(transcript["translations"]) == ["pl"]
 
 
@@ -364,7 +364,7 @@ def test_merge_comments():
     assert stats == {"new": 0, "gone": 0, "back": 2}          # B and C came back
     c = next(c for c in once_more if c["id"] == "C")
     assert c[common.MISSING_HISTORY_KEY] == [{"from": "2026-11-10", "until": DAY},
-                                              {"from": "2026-12-03", "until": "2026-12-10"}]
+                                             {"from": "2026-12-03", "until": "2026-12-10"}]
     b = next(c for c in once_more if c["id"] == "B")
     assert [e["text"] for e in b[common.EDITS_KEY]] == ["old text", "new text"]
     assert b[common.MISSING_HISTORY_KEY] == [{"from": "2026-12-03", "until": "2026-12-10"}]
@@ -398,7 +398,7 @@ def test_merge_keeps_the_first_time_and_the_day_seen():
         "first": {"text": "1 hour ago", "date": "2026-12-15", "timestamp": 300},
         "seen": "2026-12-15"}
     again, _ = cli.merge_comments(merged, [comment("A", _time_text="2 months ago",
-                                                       timestamp=80)], False, "2027-01-15")
+                                                   timestamp=80)], False, "2027-01-15")
     by_id = {c["id"]: c for c in again}
     assert by_id["A"][common.TIME_KEY]["first"]["text"] == "3 days ago"
     assert by_id["A"][common.TIME_KEY]["seen"] == "2027-01-15"
@@ -417,13 +417,13 @@ def test_merge_with_none_in_common_puts_the_new_ones_first():
     assert [c["id"] for c in merged] == ["N1", "N1r", "N2", "S1", "S1r", "S2"]
     info = {"comments": merged}
     cli.narrow_saved_comments(info, argparse.Namespace(no_comments=False, max_comments=3),
-                                  note=False)
+                              note=False)
     assert [c["id"] for c in info["comments"]] == ["N1", "N1r", "N2"]
     roots, children = cli.build_comment_tree(merged)
     assert [c["id"] for c in children["S1"]] == ["S1r"] and len(roots) == 4
     # one in common: a saved one before it stays first (a newest one deleted)
     merged, _ = cli.merge_comments([comment("D"), comment("S")],
-                                       [comment("N"), comment("S")], False, DAY)
+                                   [comment("N"), comment("S")], False, DAY)
     assert [c["id"] for c in merged] == ["D", "N", "S"]
 
 
@@ -617,8 +617,8 @@ def test_downloaded_folds_the_runs(info, items, text):
 
 def test_a_copy_made_again_stands_on_its_own_before_it(info):
     info[common.UPDATES_KEY] = runs(("u", "2026-01-03", "10:00"), ("again", "2026-01-04", "11:00"),
-                                     ("u", "2026-01-05", "10:00"), ("u", "2026-01-06", "10:00"),
-                                     ("again", "2026-02-01", "12:00"))
+                                    ("u", "2026-01-05", "10:00"), ("u", "2026-01-06", "10:00"),
+                                    ("again", "2026-02-01", "12:00"))
     row = cli.about_downloaded(info, dt.date(2026, 1, 1))
     assert row.endswith("before it: downloaded 02.01.2026; updated 03.01.2026 10:00; downloaded "
                         "again 04.01.2026 11:00; updated 2× (05.01–06.01.2026), last 06.01.2026 "
@@ -627,10 +627,10 @@ def test_a_copy_made_again_stands_on_its_own_before_it(info):
 
 def test_downloaded_folds_before_it_too_and_keeps_youtube_s_words(info):
     info[common.UPDATES_KEY] = runs(("u", "2026-01-03", "10:00"), ("u", "2026-01-05", "10:00"),
-                                     ("again", "2026-02-01", "12:00"),
-                                     ("r", "2026-02-02", "08:00"), ("x", "2026-02-03", "08:00"),
-                                     ("r", "2026-02-04", "08:00"), ("r", "2026-02-05", "08:00"),
-                                     ("x", "2026-02-06", "08:00"))
+                                    ("again", "2026-02-01", "12:00"),
+                                    ("r", "2026-02-02", "08:00"), ("x", "2026-02-03", "08:00"),
+                                    ("r", "2026-02-04", "08:00"), ("r", "2026-02-05", "08:00"),
+                                    ("x", "2026-02-06", "08:00"))
     info[common.UNAVAILABLE_KEY] = {"status": "ERROR", "reason": "Video unavailable"}
     row = cli.about_downloaded(info, dt.date(2026, 1, 1))
     assert row[row.index(";"):] == (
@@ -704,12 +704,12 @@ def test_refresh_title_description_and_markers(info):
     assert info["title"] == "New title" and info[common.MARKERS_KEY] == []
     # the timestamps YouTube no longer shows are kept (the user, 07.12.2026)
     assert info[common.PREVIOUS_KEY] == [{"until": dt.date.today().isoformat(), "title": old_title},
-                                          {"until": dt.date.today().isoformat(),
-                                           common.MARKERS_KEY: old_markers}]
+                                         {"until": dt.date.today().isoformat(),
+                                          common.MARKERS_KEY: old_markers}]
     cli.refresh_saved(info, {"description": "New text", common.MARKERS_KEY: None})
     assert info["description"] == "New text" and info[common.MARKERS_KEY] == []   # not read: kept
     assert info[common.PREVIOUS_KEY][-1] == {"until": dt.date.today().isoformat(),
-                                              "description": old_description}
+                                             "description": old_description}
     assert info["title"] == "New title"                       # not in the fresh data: kept
 
 
@@ -745,11 +745,11 @@ def test_earlier_timestamps_are_kept(info, capsys):
     # the page shows YouTube's of its day; About this copy and --json show name the earlier
     row = cli.about_markers(info)
     assert row.endswith(f"; earlier, kept in the saved data: chapters (3), walkthroughs (2) until "
-                        f"{cli.format_date(today)}; walkthroughs (2) until "
-                        f"{cli.format_date(today)}")
+                        f"{common.format_date(today)}; walkthroughs (2) until "
+                        f"{common.format_date(today)}")
     assert cli.contents_markers(info, {})[0][2][1] == (
-        f"earlier: chapters (3), walkthroughs (2) until {cli.format_date(today)}; "
-        f"walkthroughs (2) until {cli.format_date(today)}")
+        f"earlier: chapters (3), walkthroughs (2) until {common.format_date(today)}; "
+        f"walkthroughs (2) until {common.format_date(today)}")
     info[common.MARKERS_KEY], info["description"] = [], "No times."
     assert cli.about_markers(info).startswith("none; earlier, kept in the saved data: ")
     info.pop(common.PREVIOUS_KEY)
@@ -762,7 +762,7 @@ def test_a_copy_made_again_keeps_the_earlier_timestamps(info, capsys):
     fresh = {"title": info["title"], "description": info["description"], common.MARKERS_KEY: []}
     cli.carry_history(old, fresh)
     assert fresh[common.PREVIOUS_KEY] == [{"until": dt.date.today().isoformat(),
-                                            common.MARKERS_KEY: lists(3)}]
+                                           common.MARKERS_KEY: lists(3)}]
     fresh = {"title": info["title"], "description": info["description"],
              common.MARKERS_KEY: lists(3)}
     cli.carry_history(old, fresh)
@@ -771,7 +771,7 @@ def test_a_copy_made_again_keeps_the_earlier_timestamps(info, capsys):
     cli.carry_history(old, fresh)
     assert common.PREVIOUS_KEY not in fresh
     # chapters first, whatever YouTube's order
-    assert cli.markers_summary(list(reversed(lists(3, 2)))) == "chapters (3), walkthroughs (2)"
+    assert fetching.markers_summary(list(reversed(lists(3, 2)))) == "chapters (3), walkthroughs (2)"
 
 
 def test_refresh_sources_as_for_update(capsys, saved, youtube, refreshed, tmp_path):
@@ -791,7 +791,7 @@ def test_saved_data_survive_an_interrupted_save(capsys, saved, youtube, monkeypa
         raise KeyboardInterrupt
     monkeypatch.setattr(cli.os, "replace", interrupted)
     assert cli.main(["TESTVIDEO01", "-o", str(saved.parent), "--json", "add",
-                         "--transcript", "dual:pl"]) == 130  # as after Ctrl+C
+                     "--transcript", "dual:pl"]) == 130  # as after Ctrl+C
     assert saved.read_bytes() == before                       # the old data, whole
 
 
@@ -933,15 +933,15 @@ def test_an_interrupted_run_leaves_the_data_and_the_page_as_they_were(capsys, sa
     def interrupted(*args, **kwargs):
         raise KeyboardInterrupt
 
-    fetch_images = cli.fetch_images
-    monkeypatch.setattr(cli, "fetch_images", interrupted)
+    fetch_images = fetching.fetch_images
+    monkeypatch.setattr(fetching, "fetch_images", interrupted)
     code, _ = run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "add",
                   "--transcript", "dual:pl")
     assert code == 130
     assert saved.read_bytes() == data and page(saved.parent).read_bytes() == html
-    monkeypatch.setattr(cli, "fetch_images", fetch_images)
+    monkeypatch.setattr(fetching, "fetch_images", fetch_images)
     assert cli.main(["TESTVIDEO01", "-o", str(saved.parent), "--json", "add",
-                         "--transcript", "dual:pl"]) == 0
+                     "--transcript", "dual:pl"]) == 0
     assert 'class="transcript bilingual"' in page(saved.parent).read_text("utf-8")
 
 
@@ -1006,7 +1006,7 @@ def test_a_download_without_captions_keeps_only_the_note(monkeypatch):
             return info
 
     monkeypatch.setattr(cli.yt_dlp, "YoutubeDL", FakeYoutubeDL)
-    monkeypatch.setattr(cli, "add_watch_page_data", lambda ydl, info, cards=True: None)
+    monkeypatch.setattr(fetching, "add_watch_page_data", lambda ydl, info, cards=True: None)
     url = "https://www.youtube.com/watch?v=TESTVIDEO01"
     info = cli.fetch_info(url, cli.parse_args([url, "--transcript"]))
     assert common.TRANSCRIPT_KEY not in info
@@ -1036,11 +1036,11 @@ def test_the_watch_page_notes_stay_beside_the_transcript_and_video(monkeypatch):
 
     def unread(ydl, info, cards=True):
         gaps = {}
-        cli.note_gap(gaps, "watch page", "could not be read (x)", again=False)
+        fetching.note_gap(gaps, "watch page", "could not be read (x)", again=False)
         info[common.NOT_SAVED_KEY] = gaps
 
     monkeypatch.setattr(cli.yt_dlp, "YoutubeDL", FakeYoutubeDL)
-    monkeypatch.setattr(cli, "add_watch_page_data", unread)
+    monkeypatch.setattr(fetching, "add_watch_page_data", unread)
     url = "https://www.youtube.com/watch?v=TESTVIDEO01"
     info = cli.fetch_info(url, cli.parse_args([url, "--transcript"]))
     assert set(info[common.NOT_SAVED_KEY]) == {"watch page", "transcript"}
@@ -1054,12 +1054,12 @@ def test_the_watch_page_notes_stay_beside_the_transcript_and_video(monkeypatch):
 
 
 def test_an_error_for_a_note_is_one_short_line():
-    assert cli.error_line(OSError("offline")) == "offline"
-    assert cli.error_line(ValueError("first\nsecond")) == "first"
-    assert cli.error_line(KeyError()) == "KeyError"
-    long = cli.error_line(ValueError("x" * 300))
+    assert fetching.error_line(OSError("offline")) == "offline"
+    assert fetching.error_line(ValueError("first\nsecond")) == "first"
+    assert fetching.error_line(KeyError()) == "KeyError"
+    long = fetching.error_line(ValueError("x" * 300))
     assert len(long) == 200 and long.endswith("…")
-    assert cli.error_line(ValueError("y" * 200)) == "y" * 200
+    assert fetching.error_line(ValueError("y" * 200)) == "y" * 200
 
 
 def comments_of(n):
@@ -1116,7 +1116,7 @@ def test_a_download_notes_comments_turned_off(monkeypatch):
         info[common.COMMENTS_MESSAGE_KEY] = "Comments are turned off."
 
     monkeypatch.setattr(cli.yt_dlp, "YoutubeDL", FakeYoutubeDL)
-    monkeypatch.setattr(cli, "add_watch_page_data", page)
+    monkeypatch.setattr(fetching, "add_watch_page_data", page)
     url = "https://www.youtube.com/watch?v=TESTVIDEO01"
     info = cli.fetch_info(url, cli.parse_args([url, "--transcript"]))
     assert info["comments"] is None
@@ -1129,18 +1129,18 @@ def test_a_download_notes_comments_turned_off(monkeypatch):
 def test_a_refresh_brings_the_rest_of_the_comments_and_the_note_goes():
     saved = {"comments": comments_of(2), "comment_count": None, common.LIMIT_KEY: None,
              common.NOT_SAVED_KEY: {"comments": {"reason": "interrupted (Ctrl+C)",
-                                                  "date": "2026-11-20", "again": True}}}
+                                                 "date": "2026-11-20", "again": True}}}
     fresh = {"comments": comments_of(5), "comment_count": 5, common.LIMIT_KEY: None}
     cli.refresh_saved(saved, fresh)
     assert len(saved["comments"]) == 5 and common.NOT_SAVED_KEY not in saved
     # interrupted again: noted again
     cli.refresh_saved(saved, {"comments": comments_of(1), "comment_count": None,
-                                  common.LIMIT_KEY: None})
+                              common.LIMIT_KEY: None})
     assert saved[common.NOT_SAVED_KEY]["comments"]["reason"] == "interrupted (Ctrl+C)"
     # turned off since: the saved comments stay, so does the state; no new note
     saved = {"comments": comments_of(2), "comment_count": 2, common.LIMIT_KEY: None}
     cli.refresh_saved(saved, {"comments": None,
-                                  common.COMMENTS_MESSAGE_KEY: "Comments are turned off."})
+                              common.COMMENTS_MESSAGE_KEY: "Comments are turned off."})
     assert common.NOT_SAVED_KEY not in saved and saved[common.COMMENTS_CLOSED_KEY]
 
 
@@ -1148,10 +1148,10 @@ def test_fresh_player_data_name_the_bot_check(saved, youtube, monkeypatch, capsy
     """--json add asks for fresh player data for what is missing: YouTube's
     request to confirm one is not a bot is said there too (the user,
     05.12.2026)."""
-    monkeypatch.setattr(cli, "watch_bot_check",
+    monkeypatch.setattr(fetching, "watch_bot_check",
                         lambda ydl: ["[youtube] x: Sign in to confirm you're not a bot"])
     cli.main(["TESTVIDEO01", "-o", str(saved.parent), "--json", "add", "--transcript",
-                  "plain,dual:pl"])
+              "plain,dual:pl"])
     assert youtube["extracted"] == 1
     assert ("  Note: YouTube asked to confirm you're not a bot, so some of the video's data may "
             "be missing; try later or with --cookies BROWSER") in capsys.readouterr().out

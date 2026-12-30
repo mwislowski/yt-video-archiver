@@ -5,7 +5,7 @@ import re
 
 import pytest
 
-from yt2html import cli, common
+from yt2html import cli, common, fetching
 from conftest import make_comment, make_comments, watch_page
 
 
@@ -28,7 +28,7 @@ def test_a_pinned_comment_youtube_no_longer_sends_keeps_its_place(info):
     roots, _ = cli.build_comment_tree(comments)
     assert ids(roots) == ["N2", "N3", "P", "N1"]
     html = cli.render_page({**info, "comments": comments}, None, {},
-                               cli.dt.date(2026, 11, 20))
+                           cli.dt.date(2026, 11, 20))
     assert html.count("📌 Pinned by Channel") == 2               # its mark stays
 
 
@@ -166,7 +166,7 @@ def test_a_comment_from_an_earlier_day_says_from_when():
     old = make_comment("C", "root", "@d", "Hi", 30, "1 month ago", timestamp=at_noon("15.11.2026"))
     avatars = cli.AvatarStyles({})
     render = lambda c, children={}: cli.render_comment(c, children, avatars, "TESTVIDEO01",
-                                                            600, "Channel", DAY)
+                                                        600, "Channel", DAY)
     assert time_of(render(frozen)) == ("3 days ago (relative to 15.11.2026)", "12.11.2026")
     assert time_of(render(came)) == ("1 month ago", "12.11.2026")        # YouTube's text now
     assert ("1 month ago", "12.11.2026") == time_of(render(came, {"B": [reply]}))
@@ -183,10 +183,10 @@ def test_comments_sort_by_the_first_time():
     # the first time is exact ("3 days ago"); the one now is coarse ("1 year ago")
     a = make_comment("A", "root", "@a", "x", 10, "1 year ago",
                      **{common.TIME_KEY: {"first": {"text": "3 days ago", "timestamp": 200},
-                                           "seen": DAY}})
+                                          "seen": DAY}})
     b = make_comment("B", "root", "@b", "x", 10, "1 year ago",
                      **{common.TIME_KEY: {"first": {"text": "5 days ago", "timestamp": 100},
-                                           "seen": DAY}})
+                                          "seen": DAY}})
     assert [c["id"] for c in cli.chronological([a, b])] == ["B", "A"]
 
 
@@ -244,15 +244,15 @@ def header_answer(text, action="reloadContinuationItemsCommand", key="countText"
 
 
 def test_the_token_of_the_comment_section():
-    assert cli.comment_section_token(comment_section("ABC")) == "ABC"
+    assert fetching.comment_section_token(comment_section("ABC")) == "ABC"
     data = comment_section("ABC")    # a command without a token first: the next one's
     section = data["contents"]["twoColumnWatchNextResults"]["results"]["results"]["contents"][1]
     section["itemSectionRenderer"]["contents"].insert(0, {"x": {"continuationCommand": {}}})
-    assert cli.comment_section_token(data) == "ABC"
-    assert cli.comment_section_token({}) is None
+    assert fetching.comment_section_token(data) == "ABC"
+    assert fetching.comment_section_token({}) is None
     data = comment_section()
     data["contents"]["twoColumnWatchNextResults"]["results"]["results"]["contents"].pop()
-    assert cli.comment_section_token(data) is None          # only the comment section's
+    assert fetching.comment_section_token(data) is None          # only the comment section's
 
 
 @pytest.mark.parametrize("answer, count", [
@@ -269,7 +269,7 @@ def test_the_token_of_the_comment_section():
     ({}, None),
 ])
 def test_the_count_of_the_header(answer, count):
-    assert cli.header_count(answer) == count
+    assert fetching.header_count(answer) == count
 
 
 def render(info):
@@ -312,7 +312,7 @@ def test_the_exact_count_in_the_data_and_on_the_page(info, fake_ydl):
     """One request in yt-dlp's session (its headers, the page's context and
     the section's token); its exact number in the data, the tile formatted."""
     ydl = counting_ydl(fake_ydl, header_answer(("2,163", " Comments")))
-    cli.add_watch_page_data(ydl, info)
+    fetching.add_watch_page_data(ydl, info)
     request, = ydl.requests
     assert request.url == "https://www.youtube.com/youtubei/v1/next?prettyPrint=false"
     assert json.loads(request.data) == {"context": {"client": {"clientName": "WEB", "hl": "en"}},
@@ -320,20 +320,20 @@ def test_the_exact_count_in_the_data_and_on_the_page(info, fake_ydl):
     assert request.headers["Content-Type"] == "application/json"
     assert request.headers["X-YouTube-Client-Name"] == "1"
     assert info[common.YT_COUNT_KEY] == "2163"
-    assert cli.youtube_comment_count(info) == ("2\u00a0163", 2163)
+    assert fetching.youtube_comment_count(info) == ("2\u00a0163", 2163)
     assert '<div class="fact"><div class="value">2\u00a0163</div><div class="label">Comments' \
         in render(info)
     # the header not read: the panel's short form, as before
     for ydl in (counting_ydl(fake_ydl, None, fail=True),
                 counting_ydl(fake_ydl, header_answer(("1.5K", " Comments"))),
                 counting_ydl(fake_ydl, None, ytcfg=False)):
-        cli.add_watch_page_data(ydl, info)
+        fetching.add_watch_page_data(ydl, info)
         assert info[common.YT_COUNT_KEY] == "2K"
-    assert cli.youtube_comment_count(info) == ("2K", 2000)
+    assert fetching.youtube_comment_count(info) == ("2K", 2000)
     # no comment section on the page (turned off): no request
     ydl = counting_ydl(fake_ydl, header_answer(("5", " Comments")))
     ydl.webpage = watch_page({}, {})
-    cli.add_watch_page_data(ydl, info)
+    fetching.add_watch_page_data(ydl, info)
     assert ydl.requests == [] and info[common.YT_COUNT_KEY] is None
 
 

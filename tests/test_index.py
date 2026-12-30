@@ -10,9 +10,9 @@ from pathlib import Path
 import pytest
 import yt_dlp
 
-from yt2html import cli, common, index, player
+from yt2html import cli, common, fetching, index, player
 
-REAL_FETCH_PLAYLIST = cli.fetch_playlist   # before the fixture replaces it
+REAL_FETCH_PLAYLIST = fetching.fetch_playlist   # before the fixture replaces it
 
 DATA = Path(__file__).parent / "data"
 PLAYLIST_ID = "PLtest1234567890"
@@ -62,7 +62,7 @@ def youtube(monkeypatch, info):
                 "description": "About the playlist.", "entries": found}
 
     monkeypatch.setattr(cli, "fetch_info", fetch_info)
-    monkeypatch.setattr(cli, "fetch_playlist", fetch_playlist)
+    monkeypatch.setattr(fetching, "fetch_playlist", fetch_playlist)
     return FakeYouTube
 
 
@@ -1185,7 +1185,7 @@ def test_a_playlist_sent_in_part_takes_the_kept_list(tmp_path, youtube, capsys, 
 
     class InPart:                                   # yt-dlp's side, as it reads the list
         def __init__(self, opts):
-            assert opts["extractor_args"] == {"youtube": cli.WHOLE_LIST}
+            assert opts["extractor_args"] == {"youtube": fetching.WHOLE_LIST}
 
         def __enter__(self):
             return self
@@ -1200,7 +1200,7 @@ def test_a_playlist_sent_in_part_takes_the_kept_list(tmp_path, youtube, capsys, 
             return {"_type": "playlist", "title": "Test playlist", "entries": entries()}
 
     real = yt_dlp.YoutubeDL
-    monkeypatch.setattr(cli, "fetch_playlist", REAL_FETCH_PLAYLIST)
+    monkeypatch.setattr(fetching, "fetch_playlist", REAL_FETCH_PLAYLIST)
     monkeypatch.setattr(cli.yt_dlp, "YoutubeDL",
                         lambda opts: InPart(opts) if "extract_flat" in opts else real(opts))
     capsys.readouterr()
@@ -1286,7 +1286,7 @@ def test_videos_of_a_playlist_know_their_playlist(tmp_path, youtube):
     cli.main(["--index", listing, "-o", str(tmp_path), "--json", "add"])
     saved = json.loads(next(tmp_path.glob("*TESTVIDEO02*.info.json")).read_text("utf-8"))
     assert saved[common.PLAYLIST_KEY] == {"id": PLAYLIST_ID, "title": "Test playlist",
-                                           "position": 2, "count": 2}
+                                          "position": 2, "count": 2}
 
 
 def test_a_failed_video_is_only_in_the_console(tmp_path, youtube, capsys):
@@ -1320,7 +1320,7 @@ def test_ctrl_c_while_reading_the_playlists(tmp_path, youtube, capsys, monkeypat
     """Before any download: the usual message, the earlier index untouched."""
     def interrupted(source, args):
         raise KeyboardInterrupt
-    monkeypatch.setattr(cli, "fetch_playlist", interrupted)
+    monkeypatch.setattr(fetching, "fetch_playlist", interrupted)
     earlier = '<meta name="yt2html:index" content="list"><title>Earlier</title>earlier index'
     (tmp_path / "series.html").write_text(earlier, encoding="utf-8")
     listing = write_list(tmp_path, f"TESTVIDEO01\n{PLAYLIST_ID}\n")
@@ -1336,7 +1336,7 @@ def test_index_only_downloads_nothing(tmp_path, youtube, capsys):
     page(tmp_path, "TESTVIDEO01")
     listing = write_list(tmp_path, "!theme: light\nTESTVIDEO01\nTESTVIDEO02\n")
     assert cli.main(["--index-only", listing, "-o", str(tmp_path),
-                         "--cookies", "firefox"]) == 0
+                     "--cookies", "firefox"]) == 0
     out = capsys.readouterr().out
     assert youtube.fetched == [] and "Done:" not in out
     assert "  line 3: TESTVIDEO02 not downloaded (--index downloads it)" in out
@@ -1552,7 +1552,7 @@ def test_reverse_details_write_what_the_rows_show(tmp_path, capsys):
     (tmp_path / "series.html").write_text(html(tmp_path, text, playlists), "utf-8")
     target = tmp_path / "back.txt"
     assert cli.main(["--reverse", str(tmp_path / "series.html"), str(target),
-                         "details:title,date,lang"]) == 0
+                     "details:title,date,lang"]) == 0
     assert target.read_bytes() == REVERSED_DETAILS.encode("utf-8")       # no BOM, LF
     assert f"Saved list: {target} (10 videos)" in capsys.readouterr().out
     # it reads back, and the index made from it shows the same
@@ -1561,7 +1561,7 @@ def test_reverse_details_write_what_the_rows_show(tmp_path, capsys):
     # !dates: no: the index shows no dates, so none are written
     (tmp_path / "plain.html").write_text(html(tmp_path, "!dates: no\n" + text, playlists), "utf-8")
     assert cli.main(["--reverse", str(tmp_path / "plain.html"),
-                         str(tmp_path / "plain.txt"), "DETAILS:Title,Date,Lang"]) == 0
+                     str(tmp_path / "plain.txt"), "DETAILS:Title,Date,Lang"]) == 0
     written = (tmp_path / "plain.txt").read_text("utf-8")
     assert "!date" not in written and "= !lang: en\nMój klip" in written
 
@@ -1599,7 +1599,7 @@ def test_reverse_errors(tmp_path, capsys, make, args, message):
 def test_reverse_takes_nothing_else_and_is_not_in_help(capsys, extra, named):
     with pytest.raises(SystemExit):   # (after it, a URL would be its third value)
         cli.main([*extra, "--reverse", "a.html", "b.txt"] if extra == ["URL"] else
-                     ["--reverse", "a.html", "b.txt", *extra])
+                 ["--reverse", "a.html", "b.txt", *extra])
     assert (f"--reverse only writes the list of an index page, so it cannot be used with "
             f"{named}") in capsys.readouterr().err
     with pytest.raises(SystemExit):
@@ -1855,7 +1855,7 @@ def test_reverse_chapters_from_the_command_and_not_with_a_folder(tmp_path, capsy
     (tmp_path / "series.html").write_text(html(tmp_path, REVERSE_LIST, playlists), "utf-8")
     target = tmp_path / "back.txt"
     assert cli.main(["--reverse", str(tmp_path / "series.html"), str(target),
-                         "details:Chapters"]) == 0
+                     "details:Chapters"]) == 0
     assert target.read_text("utf-8") == REVERSED_CHAPTERS + "\n"
     with pytest.raises(SystemExit):
         cli.main(["--reverse", str(tmp_path), str(tmp_path / "f.txt"), "details:chapters"])

@@ -56,7 +56,7 @@ def page(folder):
 def test_merge_adds_the_translation_and_leaves_the_page(capsys, tmp_path, saved):
     before = data(saved)
     before[common.NOT_SAVED_KEY] = {"transcript de": {"reason": "refused", "date": "2026-11-14",
-                                                       "again": True}}
+                                                      "again": True}}
     saved.write_text(json.dumps(before), encoding="utf-8")
     srt = own_srt(tmp_path, "de")
     code, out = run(capsys, "--json", "merge", str(srt), "-o", str(tmp_path))
@@ -256,8 +256,8 @@ def test_srt_files_as_editors_write_them(tmp_path):
                      "00:00:06.000 --> 00:00:08,000\r\nthird\r\n\r\n3\r\n"
                      "01:02:03,450 --> 01:02:05,000\r\nfourth\r\n".encode("utf-8"))
     assert cli.srt_cues(path) == [{"start": 0.0, "text": "first second"},
-                                      {"start": 6.0, "text": "third"},
-                                      {"start": 3723.45, "text": "fourth"}]
+                                  {"start": 6.0, "text": "third"},
+                                  {"start": 3723.45, "text": "fourth"}]
     path.write_text("1\n00:00:00,000 --> 00:00:01,000\nx\n\nnot a block\nat all\n",
                     encoding="utf-8")
     with pytest.raises(ValueError, match=r"x.srt is not an SRT file \(block 2: 'not a block'\)"):
@@ -313,7 +313,7 @@ def own_info(info, **own):
 def test_the_line_of_own_translations():
     # by the day added, then by the code
     assert cli.own_translations_line([("fr", "2026-11-22"), ("de", "2026-11-25"),
-                                          ("en", "2026-11-22")]) == (
+                                      ("en", "2026-11-22")]) == (
         'own translations: <span class="chosen">en</span>, <span class="chosen">fr</span> '
         '(added 22.11.2026), <span class="chosen">de</span> (added 25.11.2026)')
 
@@ -336,7 +336,7 @@ def test_own_translations_under_the_languages_table(info):
     assert '<code class="command">yt2html TESTVIDEO01 --page comments:all,cards:no,avatars:yes --transcript plain,dual:pl</code>' in html
     # what the page does not show is not named: neither in the line nor in the command
     html = cli.render_page(info, None, {}, dt.date(2026, 11, 5),
-                               transcript_spec=[("dual", "pl")])
+                           transcript_spec=[("dual", "pl")])
     assert "own translation" not in html and len(re.findall(
         r'<div class="translation">', html)) == 1
     assert "--transcript dual:pl</code>" in html
@@ -345,7 +345,7 @@ def test_own_translations_under_the_languages_table(info):
 def test_only_an_own_translation_shown(info):
     own_info(info, de="2026-11-22")
     html = cli.render_page(info, None, {}, dt.date(2026, 11, 5),
-                               transcript_spec=[("dual", "de")])
+                           transcript_spec=[("dual", "de")])
     assert row(html, "Transcript") == "Original: English, auto-generated (×1); DE, own translation (×1)"
     # the command does not claim a version the page does not have
     assert '<code class="command">yt2html TESTVIDEO01 --page comments:all,cards:no,avatars:yes</code>' in html
@@ -354,7 +354,7 @@ def test_only_an_own_translation_shown(info):
 def test_no_own_line_without_formats(info):
     own_info(info, de="2026-11-22")
     html = cli.render_page(info, None, {}, dt.date(2026, 11, 5),
-                               transcript_spec=[("dual", "de")])
+                           transcript_spec=[("dual", "de")])
     assert "none in the data" in html and "own translations:" not in html
 
 
@@ -417,8 +417,8 @@ def test_corrections_of_the_transcript(capsys, tmp_path, saved):
     code, out = run(capsys, "--json", "merge", str(upper), "-o", str(tmp_path))
     assert code == 0 and data(saved)[common.TRANSCRIPT_KEY]["fixed"]["file"] == upper.name
     assert cli.fixed_view({"cues": [{"start": 0, "text": "a"}],
-                               "fixed": {"cues": [{"start": 0, "text": "b"}, {"start": 1}]}}
-                              )["cues"][0]["text"] == "a"    # (does not fit: YouTube's)
+                           "fixed": {"cues": [{"start": 0, "text": "b"}, {"start": 1}]}}
+                          )["cues"][0]["text"] == "a"    # (does not fit: YouTube's)
 
 
 def test_corrections_replaced_and_checked(capsys, tmp_path, saved):

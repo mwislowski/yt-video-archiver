@@ -4,7 +4,7 @@ import re
 
 import pytest
 
-from yt2html import cli, common
+from yt2html import cli, common, fetching
 
 
 def args_of(*argv):
@@ -86,7 +86,7 @@ def test_the_old_options_are_gone(capsys, option):
     # a clean change: nothing interprets them any more
     with pytest.raises(SystemExit):
         cli.parse_args(["URL", option, *(["5"] if option == "--max-comments" else
-                                             ["dark"] if option == "--theme" else [])])
+                                         ["dark"] if option == "--theme" else [])])
     assert "unrecognized arguments" in capsys.readouterr().err
 
 
@@ -122,7 +122,7 @@ def fetched(monkeypatch):
         def sanitize_info(self, info): return info
 
     monkeypatch.setattr(cli.yt_dlp, "YoutubeDL", Fake)
-    monkeypatch.setattr(cli, "add_watch_page_data", lambda ydl, info, cards: None)
+    monkeypatch.setattr(fetching, "add_watch_page_data", lambda ydl, info, cards: None)
 
     def fetch(*argv):
         info = cli.fetch_info("URL", args_of(*argv))
@@ -228,5 +228,5 @@ def test_refresh_says_when_the_default_limit_cut_the_comments(capsys, tmp_path, 
     assert note in capsys.readouterr().out
     # a limit given on purpose: no advice
     assert cli.main(["TESTVIDEO01", "-o", str(tmp_path), "--json", "refresh",
-                         "--page", "comments:5000"]) == 0
+                     "--page", "comments:5000"]) == 0
     assert note not in capsys.readouterr().out

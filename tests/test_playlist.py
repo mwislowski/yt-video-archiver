@@ -3,7 +3,7 @@
 import pytest
 import yt_dlp
 
-from yt2html import cli, common
+from yt2html import cli, common, fetching
 
 PLAYLIST = "https://www.youtube.com/playlist?list=PLtest1234567890"
 
@@ -44,7 +44,7 @@ def youtube(monkeypatch, info):
         return {"title": "Test playlist", "entries": FakeYouTube.playlists[source]}
 
     monkeypatch.setattr(cli, "fetch_info", fetch_info)
-    monkeypatch.setattr(cli, "fetch_playlist", fetch_playlist)
+    monkeypatch.setattr(fetching, "fetch_playlist", fetch_playlist)
     return FakeYouTube
 
 
@@ -188,13 +188,13 @@ def test_fetch_playlist_reads_only_the_list(monkeypatch):
     }
     monkeypatch.setattr(cli.yt_dlp, "YoutubeDL", FakePlaylistYDL)
     args = cli.parse_args(["x", "--cookies", "firefox"])
-    found = cli.fetch_playlist("short", args)
+    found = fetching.fetch_playlist("short", args)
     assert found["title"] == "Python course"
     assert [i["id"] for i in found["entries"]] == ["TESTVIDEO01", "TESTVIDEO02"]
     assert FakePlaylistYDL.calls == [("short", False), ("real", False)]
     assert FakePlaylistYDL.opts["extract_flat"] == "in_playlist"
     assert FakePlaylistYDL.opts["cookiesfrombrowser"] == ("firefox", None, None, None)
-    assert FakePlaylistYDL.opts["extractor_args"] == {"youtube": cli.WHOLE_LIST}
+    assert FakePlaylistYDL.opts["extractor_args"] == {"youtube": fetching.WHOLE_LIST}
 
 
 def test_a_list_sent_in_part_is_an_error_not_a_shorter_list():
@@ -206,7 +206,7 @@ def test_a_list_sent_in_part_is_an_error_not_a_shorter_list():
 
     def later_page(opts):
         ie = YoutubeTabIE(cli.yt_dlp.YoutubeDL({**opts, "quiet": True,
-                                                    "no_warnings": True}))
+                                                "no_warnings": True}))
         ie._call_api = lambda **kwargs: {}            # the answer, without the list
         ie._extract_context = lambda *a, **k: {}
         return ie._extract_response("PLx", {"continuation": "c"},
@@ -214,14 +214,14 @@ def test_a_list_sent_in_part_is_an_error_not_a_shorter_list():
 
     assert later_page({}) is None
     with pytest.raises(cli.yt_dlp.utils.ExtractorError, match="Incomplete data received"):
-        later_page({"extractor_args": {"youtube": cli.WHOLE_LIST}})
+        later_page({"extractor_args": {"youtube": fetching.WHOLE_LIST}})
 
 
 def test_fetch_playlist_rejects_a_video(monkeypatch):
     FakePlaylistYDL.answers = {"v": {"id": "TESTVIDEO01", "title": "A video"}}
     monkeypatch.setattr(cli.yt_dlp, "YoutubeDL", FakePlaylistYDL)
     with pytest.raises(ValueError, match="does not lead to a playlist"):
-        cli.fetch_playlist("v", cli.parse_args(["x"]))
+        fetching.fetch_playlist("v", cli.parse_args(["x"]))
 
 
 def test_ctrl_c_during_comments_saves_the_page_and_stops(tmp_path, capsys, youtube, info,

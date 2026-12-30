@@ -7,7 +7,7 @@ import shlex
 
 import pytest
 
-from yt2html import cli, common, index
+from yt2html import cli, common, fetching, index
 
 ID = "TESTVIDEO01"
 OTHER = "OTHERVIDEO1"
@@ -130,7 +130,7 @@ def test_a_plain_block_and_what_is_not_there(capsys, tmp_path, saved, info):
     data[common.VIDEO_KEY] = {"parameters": "", "video": {"file": f"Title [{ID}].mp4", "size": 4}}
     del data[common.TRANSCRIPT_KEY]   # none came: only its note says so
     data[common.NOT_SAVED_KEY] = {"transcript": {"reason": "the video has no subtitles",
-                                                  "date": "2026-11-22", "again": False}}
+                                                 "date": "2026-11-22", "again": False}}
     data["comments"] = None
     data[common.COMMENTS_MESSAGE_KEY] = "Comments are turned off."
     saved.write_text(json.dumps(data), encoding="utf-8")
@@ -152,8 +152,8 @@ def test_several_files_and_the_summary(capsys, tmp_path, saved, info):
     other = dict(info, id=OTHER, title="Other")
     other[common.TRANSCRIPT_KEY] = dict(info[common.TRANSCRIPT_KEY], translations={})
     other[common.VIDEO_KEY] = {"parameters": "", "video": {"file": f"Other [{OTHER}].mp4",
-                                                            "size": 3, "quality": "1080p, 30 fps",
-                                                            "date": "2026-11-20"}}
+                                                           "size": 3, "quality": "1080p, 30 fps",
+                                                           "date": "2026-11-20"}}
     (tmp_path / f"Other [{OTHER}].info.json").write_text(json.dumps(other), encoding="utf-8")
     (tmp_path / f"Other [{OTHER}].mp4").write_bytes(b"123")
     made_page(tmp_path / f"Other [{OTHER}].html", tmp_path / f"Other [{OTHER}].info.json")
@@ -262,7 +262,7 @@ def test_other_states(capsys, tmp_path, saved):
     # comments turned on again; a video file of another size than the data say
     data[common.COMMENTS_CLOSED_KEY] = [{"from": "2026-11-26", "until": "2026-11-27"}]
     data[common.VIDEO_KEY] = {"video": {"file": f"Title [{ID}].mp4", "size": 9,
-                                         "quality": "720p", "date": "2026-11-22"}}
+                                        "quality": "720p", "date": "2026-11-22"}}
     saved.write_text(json.dumps(data), encoding="utf-8")
     (tmp_path / f"Title [{ID}].mp4").write_bytes(b"12")
     code, out = run(capsys, ID, "-o", str(tmp_path), "--json", "show")
@@ -333,7 +333,7 @@ def test_the_hints_keep_the_page_as_it_is(capsys, tmp_path, saved, youtube):
     # a version the page asked for already: not twice
     data = json.loads(saved.read_text(encoding="utf-8"))
     data[common.NOT_SAVED_KEY] = {"transcript pl": {"reason": "YouTube refused (HTTP 429)",
-                                                     "date": "2026-12-17", "again": True}}
+                                                    "date": "2026-12-17", "again": True}}
     saved.write_text(json.dumps(data), encoding="utf-8")
     code, out = run(capsys, ID, "-o", str(tmp_path), "--json", "show")
     assert (f"(to try again: yt2html {ID} {folder} --json add --page cards:no "
@@ -489,7 +489,7 @@ def test_the_full_map_has_the_formats_as_saved(capsys, tmp_path, saved):
     ({common.PLAYLIST_KEY: None}, ("playlist", "not asked for", ["downloaded on its own"])),
     ({common.MARKERS_KEY: [], "chapters": None}, ("markers", "saved", ["none"])),
     ({common.NOT_SAVED_KEY: {"video": {"reason": "HTTP Error 403: Forbidden", "date": "2026-11-23",
-                                        "again": True}}},
+                                       "again": True}}},
      ("video file", "not saved", ["HTTP Error 403: Forbidden, 23.11.2026"])),
 ])
 def test_the_state_of_each_part(info, change, row):
@@ -514,7 +514,7 @@ def test_chapters_without_the_video_page_and_a_translation_partly_saved(info):
 def test_a_note_no_part_reads_is_shown_too(info):
     info[common.NOT_SAVED_KEY] = {"thumbnail": {"reason": "HTTP 404", "again": False}}
     assert cli.show_contents(info)[-1] == ("thumbnail", "not saved",
-                                               ["HTTP 404 (not asked for again)"])
+                                           ["HTTP 404 (not asked for again)"])
 
 
 def test_a_transcript_noted_as_missing_without_a_reason(info):
@@ -547,8 +547,8 @@ def test_brief(capsys, tmp_path, saved, info):
     other.update(FAILED)
     other.pop(common.CARDS_KEY, None)
     other[common.NOT_SAVED_KEY] = {**FAILED[common.NOT_SAVED_KEY],
-                                    "audio de": {"reason": "r", "again": True},
-                                    "transcript fr": {"reason": "r", "again": True}}
+                                   "audio de": {"reason": "r", "again": True},
+                                   "transcript fr": {"reason": "r", "again": True}}
     (tmp_path / f"Other [{OTHER}].info.json").write_text(json.dumps(other), encoding="utf-8")
     code, out = run(capsys, "*.info.json", "-o", str(tmp_path), "--json", "show:brief")
     assert code == 0
@@ -595,10 +595,10 @@ def test_the_texts_of_show_fit_the_width(info):
               {common.COMMENTS_MESSAGE_KEY: "Comments are turned off.", "comments": None},
               {common.LIMIT_KEY: 7, common.COMMENTS_CLOSED_KEY: [{"from": "2026-11-26"}]},
               {common.NOT_SAVED_KEY: {"transcript": {"reason": "the video has no captions",
-                                                      "date": "2026-11-22", "again": False},
-                                       "audio de.auto-dubbed": {
-                                           "reason": "YouTube offers no such audio track",
-                                           "date": "2026-11-22", "again": False}}}]
+                                                     "date": "2026-11-22", "again": False},
+                                      "audio de.auto-dubbed": {
+                                          "reason": "YouTube offers no such audio track",
+                                          "date": "2026-11-22", "again": False}}}]
     for change in states:
         for line in cli.contents_lines(cli.show_contents({**info, **change})):
             assert cli.SHOW_INDENT + len(line) <= cli.SHOW_WIDTH, line
@@ -642,7 +642,7 @@ def test_comments_not_all_there_with_the_day(info):
     info.update(comments=None)
     info[common.COMMENTS_MESSAGE_KEY] = "Comments are turned off."
     info[common.NOT_SAVED_KEY] = {"comments": {"reason": "Comments are turned off.",
-                                                "date": "2026-11-20", "again": False}}
+                                               "date": "2026-11-20", "again": False}}
     assert ("comments", "not saved", ["Comments are turned off, 20.11.2026",
                                       "(--json refresh asks again)"]) in cli.show_contents(info)
     del info[common.NOT_SAVED_KEY]   # no day (data saved before): YouTube's text as it is
@@ -650,7 +650,7 @@ def test_comments_not_all_there_with_the_day(info):
                                       "(--json refresh asks again)"]) in cli.show_contents(info)
     info.update(comments=info["comments"] or [{"id": "a", "text": "x"}], comment_count=None)
     info[common.NOT_SAVED_KEY] = {"comments": {"reason": "interrupted (Ctrl+C)",
-                                                "date": "2026-11-21", "again": True}}
+                                               "date": "2026-11-21", "again": True}}
     rows = cli.show_contents(info)
     assert ("comments", "partly saved", ["1 of 9, interrupted (Ctrl+C), 21.11.2026",
                                          "(--json refresh gets the rest)"]) in rows
@@ -660,8 +660,8 @@ def test_comments_not_all_there_with_the_day(info):
 
 def test_image_gaps(info):
     avatars = {url: "data:x" for url in cli.avatar_urls(info)}
-    extra = {url: "data:x" for url in cli.extra_image_urls(info)}
-    big = cli.full_avatar_url(cli.channel_avatar_url(info))   # among the others
+    extra = {url: "data:x" for url in fetching.extra_image_urls(info)}
+    big = fetching.full_avatar_url(cli.channel_avatar_url(info))   # among the others
     full = dict(thumbnail="data:t", cover="data:c", avatar_uris=avatars, extra_images=extra,
                 no_avatars=False)
     assert set(cli.image_gaps(info, **full)) == ({"channel avatar full size"} if big else set())
@@ -695,17 +695,17 @@ def test_image_gaps(info):
 def test_the_page_keeps_its_image_notes(tmp_path, info):
     page = tmp_path / "p.html"
     page.write_text(cli.render_page(info, "data:t", {}, dt.date(2026, 11, 27),
-                                        cover="data:c"), encoding="utf-8")
+                                    cover="data:c"), encoding="utf-8")
     notes = cli.page_image_notes(page)
-    big = cli.full_avatar_url(cli.channel_avatar_url(info))
+    big = fetching.full_avatar_url(cli.channel_avatar_url(info))
     expected = ({"channel avatar"} if cli.channel_avatar_url(info) else set()) | {"avatars"} | (
-        {"images"} if cli.extra_image_urls(info) else set()) | (
+        {"images"} if fetching.extra_image_urls(info) else set()) | (
         {"channel avatar full size"} if big else set())
     assert set(notes) == expected and notes["avatars"]["again"] is True
     avatars = {url: "data:x" for url in cli.avatar_urls(info)}
-    extra = {url: "data:x" for url in cli.extra_image_urls(info) | ({big} if big else set())}
+    extra = {url: "data:x" for url in fetching.extra_image_urls(info) | ({big} if big else set())}
     page.write_text(cli.render_page(info, "data:t", avatars, dt.date(2026, 11, 27),
-                                        cover="data:c", extra_images=extra), encoding="utf-8")
+                                    cover="data:c", extra_images=extra), encoding="utf-8")
     assert cli.page_image_notes(page) == {}   # none missing: there all the same
     assert cli.read_page_metadata(page)["yt2html:not-saved"] == "{}"
     page.write_text("<title>x</title>", encoding="utf-8")   # a page made before
@@ -760,7 +760,7 @@ def test_the_hints_in_the_current_folder(capsys, tmp_path, saved, monkeypatch):
     monkeypatch.chdir(tmp_path)
     data = json.loads(saved.read_text(encoding="utf-8"))
     data[common.NOT_SAVED_KEY] = {"audio de": {"reason": "r", "date": "2026-11-26",
-                                                "again": True}}
+                                               "again": True}}
     saved.write_text(json.dumps(data), encoding="utf-8")
     code, out = run(capsys, saved.name, "--json", "show")
     assert f"(to try again: yt2html {ID} --json add --video audio:de)" in out

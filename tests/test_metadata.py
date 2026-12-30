@@ -5,7 +5,7 @@ import datetime as dt
 import pytest
 import yt_dlp
 
-from yt2html import cli, common
+from yt2html import cli, common, fetching
 
 EPOCH = int(dt.datetime(2026, 11, 6, 14, 5).timestamp())   # local time
 
@@ -79,13 +79,13 @@ def test_the_metadata_for_the_index(info):
         "yt2html:language": "en-US",
         "yt2html:comments-status": "complete",
         "yt2html:comments-downloaded": str(len(info["comments"])),
-        "yt2html:comments-youtube": cli.youtube_comment_count(info)[0],
+        "yt2html:comments-youtube": fetching.youtube_comment_count(info)[0],
         "yt2html:cover": "data:image/jpeg;base64,Q09W",
     }
     assert list(meta)[-1] == "yt2html:cover"                  # the long one after the rest
     # the mark of the saved data the page is made from, when there are any
     meta = cli.page_metadata(info, dt.date(2026, 11, 6), "data:image/jpeg;base64,Q09W",
-                                 data="3f9a1c0e7b2d")
+                             data="3f9a1c0e7b2d")
     assert meta["yt2html:data"] == "3f9a1c0e7b2d" and list(meta)[-1] == "yt2html:cover"
     # the first 12 hex digits of the SHA-256 of the data file's bytes
     assert cli.data_mark(b"{}") == "44136fa355b3"
@@ -102,8 +102,8 @@ def test_the_page_keeps_its_options(info, tmp_path):
         "timed:fr.author,dual:fr.author+en,dual:it.translated,srt,toc")
     page = tmp_path / "page.html"
     page.write_text(cli.render_page(info, None, {}, dt.date(2026, 12, 17),
-                                        transcript_spec=spec,
-                                        page_options_text="comments:all,cards:no"),
+                                    transcript_spec=spec,
+                                    page_options_text="comments:all,cards:no"),
                     encoding="utf-8")
     assert cli.read_page_options(page) == {
         "schema": 1,
@@ -212,13 +212,13 @@ def test_the_metadata_reading_stops_at_the_title(tmp_path, monkeypatch):
 def test_the_cover_is_downloaded_and_kept_when_youtube_no_longer_gives_it(
         tmp_path, capsys, youtube, monkeypatch):
     cover = "data:image/jpeg;base64,Q09W"
-    monkeypatch.setattr(cli, "fetch_image", lambda u: cover if u == cli.cover_url(
+    monkeypatch.setattr(fetching, "fetch_image", lambda u: cover if u == fetching.cover_url(
         {"id": "TESTVIDEO01"}) else None)
     cli.main([url(1), "-o", str(tmp_path)])
     page = next(tmp_path.glob("*.html"))
     assert cli.read_page_metadata(page)["yt2html:cover"] == cover
-    assert cli.cover_url({"id": "AbC"}) == "https://i.ytimg.com/vi/AbC/mqdefault.jpg"
-    monkeypatch.setattr(cli, "fetch_image", lambda u: None)
+    assert fetching.cover_url({"id": "AbC"}) == "https://i.ytimg.com/vi/AbC/mqdefault.jpg"
+    monkeypatch.setattr(fetching, "fetch_image", lambda u: None)
     capsys.readouterr()
     cli.main([url(1), "-o", str(tmp_path), "--page", "ovr"])
     out = capsys.readouterr().out
@@ -240,4 +240,4 @@ def test_metadata_of_a_page_not_made_by_yt2html(tmp_path):
 
 def test_failure_reason():
     error = yt_dlp.utils.DownloadError("ERROR: [youtube] TESTVIDEO03: Private video. Sign in\nmore")
-    assert cli.failure_reason(error) == "Private video. Sign in"
+    assert fetching.failure_reason(error) == "Private video. Sign in"

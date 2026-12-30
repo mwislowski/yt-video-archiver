@@ -16,7 +16,7 @@ import urllib.parse
 
 import pytest
 
-from yt2html import cli, common
+from yt2html import cli, common, fetching
 
 
 # Chromium for the tests marked "browser" (one per test module)
@@ -67,8 +67,8 @@ def pytest_collection_modifyitems(config, items):
 # No network and no waiting in offline tests
 # --------------------------------------------------------------------------
 
-REAL_CONNECTED = cli.connected   # (the tests of it: test_connection.py)
-REAL_FETCH_IMAGE = cli.fetch_image   # (the tests of it: test_sections.py)
+REAL_CONNECTED = fetching.connected   # (the tests of it: test_connection.py)
+REAL_FETCH_IMAGE = fetching.fetch_image   # (the tests of it: test_sections.py)
 
 
 @pytest.fixture(autouse=True)
@@ -81,8 +81,8 @@ def offline(monkeypatch, request):
     monkeypatch.setattr(cli, "last_translation", None)   # no translation asked for yet
     if "online" in request.keywords:
         return
-    monkeypatch.setattr(cli, "fetch_image", lambda url: None)
-    monkeypatch.setattr(cli, "connected", lambda: True)
+    monkeypatch.setattr(fetching, "fetch_image", lambda url: None)
+    monkeypatch.setattr(fetching, "connected", lambda: True)
     monkeypatch.setattr(time, "sleep", lambda seconds: None)
 
 

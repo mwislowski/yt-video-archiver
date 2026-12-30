@@ -2,7 +2,7 @@
 
 import pytest
 
-from yt2html import cli, common
+from yt2html import cli, common, fetching
 
 URL = "https://www.youtube.com/watch?v=TESTVIDEO01"
 
@@ -68,7 +68,7 @@ def test_unrecognised_playlist_is_not_extracted(monkeypatch, tmp_path, capsys):
             return info
 
     monkeypatch.setattr(cli.yt_dlp, "YoutubeDL", RecordingYDL)
-    monkeypatch.setattr(cli, "add_watch_page_data",
+    monkeypatch.setattr(fetching, "add_watch_page_data",
                         lambda *a: pytest.fail("the watch page must not be read"))
     code = cli.main(["https://example.test/unusual-link", "-o", str(tmp_path)])
     assert code == 1
@@ -157,7 +157,7 @@ def test_skip_also_after_fetching_when_url_has_no_id(capsys, tmp_path, fake_fetc
     assert page.read_text() == "old"
     capsys.readouterr()
     assert cli.main(["https://example.test/unusual-link", "-o", str(tmp_path),
-                         "--transcript", "srt"]) == 0
+                     "--transcript", "srt"]) == 0
     assert (f"Skipped (page exists): {page}; SRT files are made with the page (--json use "
             "with saved data, --json add, or --page ovr)" in capsys.readouterr().out)
 
@@ -286,7 +286,7 @@ def images_served(monkeypatch, online=True):
         asked.append(url)
         return f"data:image/jpeg;base64,{base64.b64encode(url.encode()).decode()}" if online else None
 
-    monkeypatch.setattr(cli, "fetch_image", fetch)
+    monkeypatch.setattr(fetching, "fetch_image", fetch)
     return asked
 
 
@@ -317,12 +317,12 @@ def test_the_page_made_again_takes_its_images_from_the_old_page(capsys, pictured
     asked = images_served(monkeypatch)
     code, out = load(capsys, pictured)
     assert code == 0 and "Downloading 2 images (people, podcast, cards)..." in out, out
-    assert {cli.resize_avatar_url(AVATAR), PHOTO, ELSEWHERE} <= set(asked)
+    assert {fetching.resize_avatar_url(AVATAR), PHOTO, ELSEWHERE} <= set(asked)
     first = the_page(pictured.parent)
-    assert picture(cli.resize_avatar_url(AVATAR)) in first and picture(PHOTO) in first
+    assert picture(fetching.resize_avatar_url(AVATAR)) in first and picture(PHOTO) in first
     kept = cli.images_of_page(next(pictured.parent.glob("*.html")))["keyed"]
-    assert kept[cli.image_key(AVATAR)] == picture(cli.resize_avatar_url(AVATAR))
-    assert kept[cli.image_key(PHOTO)] == picture(PHOTO)
+    assert kept[fetching.image_key(AVATAR)] == picture(fetching.resize_avatar_url(AVATAR))
+    assert kept[fetching.image_key(PHOTO)] == picture(PHOTO)
     # made again: only the image of another server is asked for
     asked.clear()
     code, out = load(capsys, pictured)
@@ -330,7 +330,7 @@ def test_the_page_made_again_takes_its_images_from_the_old_page(capsys, pictured
     assert "Thumbnail and cover from the existing page." in out
     assert "1 avatar from the existing page." in out
     assert "Downloading 0" not in out
-    assert cli.image_key(AVATAR) == "be8d546d09be"   # 12 hex digits of SHA-256 of the address
+    assert fetching.image_key(AVATAR) == "be8d546d09be"   # 12 hex digits of SHA-256 of the address
     assert the_page(pictured.parent).count(picture(PHOTO)) == 1
 
 
@@ -344,7 +344,7 @@ def test_offline_the_images_stay_instead_of_placeholders(capsys, pictured, monke
     code, out = ovr(capsys, pictured, monkeypatch)       # everything asked for: nothing comes
     assert code == 0
     html = the_page(pictured.parent)
-    for url in (cli.resize_avatar_url(AVATAR), PHOTO, ELSEWHERE):
+    for url in (fetching.resize_avatar_url(AVATAR), PHOTO, ELSEWHERE):
         assert picture(url) in html
     assert "could not be downloaded; kept from the existing page." in out
     assert "placeholders used" not in out
@@ -355,7 +355,7 @@ def test_page_ovr_asks_for_every_image_again(capsys, pictured, monkeypatch):
     assert load(capsys, pictured)[0] == 0
     asked.clear()
     assert ovr(capsys, pictured, monkeypatch)[0] == 0
-    assert {cli.resize_avatar_url(AVATAR), PHOTO, ELSEWHERE} <= set(asked)
+    assert {fetching.resize_avatar_url(AVATAR), PHOTO, ELSEWHERE} <= set(asked)
     assert any("maxresdefault" in url for url in asked)     # the thumbnail too
 
 
@@ -390,7 +390,7 @@ def test_a_refresh_asks_for_the_thumbnail_and_the_cover_again(capsys, pictured, 
     code, out = run(capsys, "TESTVIDEO01", "-o", str(pictured.parent), "--json", "refresh")
     assert code == 0, out
     assert any("maxresdefault" in url for url in asked) and ELSEWHERE in asked
-    assert cli.resize_avatar_url(AVATAR) not in asked and PHOTO not in asked
+    assert fetching.resize_avatar_url(AVATAR) not in asked and PHOTO not in asked
 
 
 def test_a_refresh_says_when_the_thumbnail_changed_on_youtube(capsys, pictured, monkeypatch):
@@ -421,7 +421,7 @@ def test_a_refresh_says_when_the_thumbnail_changed_on_youtube(capsys, pictured, 
         def fetch(url):
             url += version(url)
             return f"data:image/jpeg;base64,{base64.b64encode(url.encode()).decode()}"
-        monkeypatch.setattr(cli, "fetch_image", fetch)
+        monkeypatch.setattr(fetching, "fetch_image", fetch)
 
     # the thumbnail (maxresdefault) and the cover (mqdefault): both
     served(lambda url: "#new" if url.endswith("default.jpg") else "")
@@ -433,14 +433,14 @@ def test_a_refresh_says_when_the_thumbnail_changed_on_youtube(capsys, pictured, 
     assert new["keyed"] == old["keyed"]               # the other images as they were
     out = refresh()                                   # the same new ones again: nothing to say
     assert "changed on YouTube" not in out
-    cover = cli.cover_url(json.loads(pictured.read_text(encoding="utf-8")))
+    cover = fetching.cover_url(json.loads(pictured.read_text(encoding="utf-8")))
     served(lambda url: "#newer" if url == cover else    # only the cover changes
            "#new" if url.endswith("default.jpg") else "")
     out = refresh()
     assert ("  Cover changed on YouTube since the existing page; the page shows the new one "
             "(the one before is not kept).") in out
     # one that does not come is kept from the page, without the note
-    monkeypatch.setattr(cli, "fetch_image", lambda url: None)
+    monkeypatch.setattr(fetching, "fetch_image", lambda url: None)
     out = refresh()
     assert "kept from the existing page." in out and "changed on YouTube" not in out
 
@@ -462,10 +462,10 @@ def test_a_thumbnail_the_page_did_not_have_is_no_change(capsys, pictured, monkey
 def test_only_images_of_youtube_s_servers_are_taken_first():
     for url in ("https://i.ytimg.com/vi/X/mqdefault.jpg", AVATAR, PHOTO,
                 "https://yt3.googleusercontent.com/abc=s176"):
-        assert cli.on_youtube(url), url
+        assert fetching.on_youtube(url), url
     for url in (ELSEWHERE, "https://ytimg.com.example.org/x.jpg", "https://notytimg.com/x.jpg",
                 "not a url"):
-        assert not cli.on_youtube(url), url
+        assert not fetching.on_youtube(url), url
 
 
 def test_the_image_notes_follow_the_page_made_again(capsys, pictured, monkeypatch):
@@ -507,15 +507,15 @@ def test_files_at_a_page_found_by_the_fetched_id_name_the_saved_data(capsys, tmp
 
 def test_the_counts_of_images_agree_with_their_number(capsys, monkeypatch):
     """"1 avatar", "2 avatars", "1 image (people, podcast, cards)" (the user, 14.12.2026)."""
-    monkeypatch.setattr(cli, "fetch_image", lambda url: "data:image/png;base64,AA")
+    monkeypatch.setattr(fetching, "fetch_image", lambda url: "data:image/png;base64,AA")
     one, two = "https://yt3.ggpht.com/one", "https://yt3.ggpht.com/two"
-    kept = {cli.image_key(one): "data:image/png;base64,BB"}
-    cli.fetch_images({one}, "avatar")
-    cli.fetch_images({one, two}, "avatar")
-    cli.fetch_images({one}, "image (people, podcast, cards)")
-    cli.fetch_images({one, two}, "image (people, podcast, cards)")
-    cli.fetch_images({one}, "avatar", kept=kept)
-    cli.fetch_images({one, two}, "full-size channel avatar", kept=kept)
+    kept = {fetching.image_key(one): "data:image/png;base64,BB"}
+    fetching.fetch_images({one}, "avatar")
+    fetching.fetch_images({one, two}, "avatar")
+    fetching.fetch_images({one}, "image (people, podcast, cards)")
+    fetching.fetch_images({one, two}, "image (people, podcast, cards)")
+    fetching.fetch_images({one}, "avatar", kept=kept)
+    fetching.fetch_images({one, two}, "full-size channel avatar", kept=kept)
     out = capsys.readouterr().out
     assert out.splitlines() == [
         "[yt2html] Downloading 1 avatar...",

@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 
 import yt2html
-from yt2html import cli, common
+from yt2html import cli, common, fetching
 from conftest import FakeYDL, watch_page
 from test_update import page, row, run
 
@@ -26,8 +26,8 @@ TERMINATED = ("Video unavailable. This video is no longer available because the 
 TODAY = dt.date.today()
 
 
-def refusal(video_id: str) -> cli.VideoUnavailable:
-    return cli.playability_refusal(GONE[video_id])
+def refusal(video_id: str) -> fetching.VideoUnavailable:
+    return fetching.playability_refusal(GONE[video_id])
 
 
 def test_the_text_and_the_kind_of_each_real_refusal():
@@ -45,24 +45,24 @@ def test_the_text_and_the_kind_of_each_real_refusal():
 
 
 def test_what_is_not_a_refusal_and_what_does_not_count_as_gone():
-    assert cli.playability_refusal({"playabilityStatus": {"status": "OK"}}) is None
-    assert cli.playability_refusal({}) is None
+    assert fetching.playability_refusal({"playabilityStatus": {"status": "OK"}}) is None
+    assert fetching.playability_refusal({}) is None
     # a status other than OK, but the video is there (e.g. sign in to confirm the age)
-    assert cli.playability_refusal({
+    assert fetching.playability_refusal({
         "playabilityStatus": {"status": "LOGIN_REQUIRED", "reason": "Sign in to confirm your age"},
         "videoDetails": {"videoId": "TESTVIDEO01"}}) is None
-    later = cli.playability_refusal({"playabilityStatus": {
+    later = fetching.playability_refusal({"playabilityStatus": {
         "status": "ERROR", "reason": "Something went wrong. Try again later."}})
-    bot = cli.playability_refusal({"playabilityStatus": {
+    bot = fetching.playability_refusal({"playabilityStatus": {
         "status": "LOGIN_REQUIRED", "reason": "Sign in to confirm you’re not a bot"}})
-    unknown = cli.playability_refusal({"playabilityStatus": {"status": "UNPLAYABLE"}})
+    unknown = fetching.playability_refusal({"playabilityStatus": {"status": "UNPLAYABLE"}})
     assert later.reason == "Something went wrong. Try again later." and not later.gone
     assert bot.status == "LOGIN_REQUIRED" and not bot.gone
     assert (unknown.status, unknown.reason, unknown.gone) == ("UNPLAYABLE", "UNPLAYABLE", False)
     # "Private video" counts only with YouTube's status for it
-    assert not cli.VideoUnavailable("UNPLAYABLE", "Private video").gone
+    assert not fetching.VideoUnavailable("UNPLAYABLE", "Private video").gone
     # without a reason: the error screen's title
-    titled = cli.playability_refusal({"playabilityStatus": {
+    titled = fetching.playability_refusal({"playabilityStatus": {
         "status": "ERROR", "errorScreen": {"playerInterstitialRenderer": {"content": {
             "interstitialViewModel": {"title": {"content": "Video unavailable."}}}}}}})
     assert titled.reason == "Video unavailable."
@@ -73,19 +73,19 @@ def test_an_age_restricted_video_without_cookies_is_no_refusal():
     (videoDetails): the page is made, a refresh does not record it as gone."""
     status = AGEGATE["playabilityStatus"]
     assert (status["status"], status["reason"]) == ("LOGIN_REQUIRED", "Sign in to confirm your age")
-    assert cli.playability_refusal(AGEGATE) is None
+    assert fetching.playability_refusal(AGEGATE) is None
     shell = {"id": "6Ib4MxtHFFM", "description": ""}
-    cli.add_watch_page_data(FakeYDL(webpage=watch_page({}, AGEGATE)), shell)
-    assert cli.watch_page_status(shell) == "read" and shell[common.CAPTION_KEY] is None
+    fetching.add_watch_page_data(FakeYDL(webpage=watch_page({}, AGEGATE)), shell)
+    assert fetching.watch_page_status(shell) == "read" and shell[common.CAPTION_KEY] is None
     # without videoDetails the same status would be a refusal, one that may not last
-    alone = cli.playability_refusal({"playabilityStatus": status})
+    alone = fetching.playability_refusal({"playabilityStatus": status})
     assert alone.status == "LOGIN_REQUIRED" and not alone.gone
 
 
 def test_the_watch_page_raises_before_reading_anything_else(info):
     shell = {"id": "fwjg1F_zdCk"}
-    with pytest.raises(cli.VideoUnavailable, match="has been terminated"):
-        cli.add_watch_page_data(FakeYDL(webpage=watch_page({}, GONE["fwjg1F_zdCk"])), shell)
+    with pytest.raises(fetching.VideoUnavailable, match="has been terminated"):
+        fetching.add_watch_page_data(FakeYDL(webpage=watch_page({}, GONE["fwjg1F_zdCk"])), shell)
     assert common.MARKERS_KEY not in shell
 
 
@@ -161,7 +161,7 @@ def test_another_refusal_on_refresh_fails_and_saves_nothing(capsys, saved, youtu
                                                             monkeypatch):
     before = saved.read_bytes()
     monkeypatch.setattr(cli, "fetch_info", lambda s, a: (_ for _ in ()).throw(
-        cli.VideoUnavailable("LOGIN_REQUIRED", "Sign in to confirm you’re not a bot")))
+        fetching.VideoUnavailable("LOGIN_REQUIRED", "Sign in to confirm you’re not a bot")))
     code, out = run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "refresh")
     assert code == 1 and "FAILED: TESTVIDEO01: Sign in to confirm you’re not a bot" in out
     assert saved.read_bytes() == before
@@ -172,7 +172,7 @@ def test_the_video_comes_back(capsys, saved, youtube, monkeypatch, refreshed):
     data = json.loads(saved.read_text("utf-8"))
     data[common.UNAVAILABLE_KEY] = {"status": "ERROR", "reason": TERMINATED}
     data[common.UPDATES_KEY] = [{"date": "2026-12-03", "time": "14:05", "yt2html": "x",
-                                  "added": [], "unavailable": True}]
+                                 "added": [], "unavailable": True}]
     saved.write_text(json.dumps(data), encoding="utf-8")
     code, out = run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "refresh")
     assert code == 0, out
@@ -226,7 +226,7 @@ def test_a_refresh_keeps_the_thumbnail_youtube_no_longer_gives(capsys, saved, yo
     assert "Thumbnail could not be downloaded; kept from the existing page." in out
     assert f'<img class="thumbnail" src="{THUMB}" alt="">' in old.read_text("utf-8")
     # --json use takes it from the page, without asking; a refresh asks YouTube first
-    monkeypatch.setattr(cli, "fetch_image", lambda url: "data:image/jpeg;base64,TkVX")
+    monkeypatch.setattr(fetching, "fetch_image", lambda url: "data:image/jpeg;base64,TkVX")
     run(capsys, "--json", "use", "TESTVIDEO01", "-o", str(saved.parent))
     assert f'<img class="thumbnail" src="{THUMB}" alt="">' in old.read_text("utf-8")
     run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "refresh")

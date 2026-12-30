@@ -117,7 +117,7 @@ def test_the_console_names_what_changed(capsys, tmp_path, info):
     data = tmp_path / "Title [TESTVIDEO01].info.json"
     data.write_text(json.dumps(info), encoding="utf-8")
     assert cli.main([data.name, "-o", str(tmp_path), "--json", "use",
-                         "--transcript", "timed,dual:en"]) == 0
+                     "--transcript", "timed,dual:en"]) == 0
     out = capsys.readouterr().out
     assert "  Transcript: dual:en: the original is English; shown as timed." in out
     assert "  Transcript: dual:en: the same as timed; shown once." in out
@@ -217,12 +217,12 @@ def test_page_ovr_with_an_own_version_makes_the_page(capsys, saved, youtube, mon
     data = json.loads(saved.read_text("utf-8"))
     transcript = data[common.TRANSCRIPT_KEY]
     cli.set_own(transcript, "de", {"language": "de", "name": "German",
-                                       "cues": transcript["cues"],
-                                       "own": {"file": "x.de.own.srt", "date": "2026-11-01"}})
+                                   "cues": transcript["cues"],
+                                   "own": {"file": "x.de.own.srt", "date": "2026-11-01"}})
     saved.write_text(json.dumps(data), encoding="utf-8")
     monkeypatch.setattr(cli, "fetch_info", lambda source, args: json.loads(json.dumps(info)))
     code = cli.main(["TESTVIDEO01", "-o", str(saved.parent), "--page", "ovr",
-                         "--json", "add", "--transcript", "plain,dual:de.own"])
+                     "--json", "add", "--transcript", "plain,dual:de.own"])
     out = capsys.readouterr().out
     assert code == 0 and "(lost: own translation de)" in out and "FAILED" not in out
     page = next(saved.parent.glob("*.html")).read_text("utf-8")
@@ -234,7 +234,7 @@ def test_json_load_with_an_own_version_where_youtube_refused(capsys, saved):
     """The data note YouTube's refusal of 'pl': --json use lets plain:pl.own
     through (that check is by language) and makes the page."""
     code = cli.main([saved.name, "-o", str(saved.parent), "--json", "use",
-                         "--transcript", "plain,plain:pl.own"])
+                     "--transcript", "plain,plain:pl.own"])
     assert code == 0, capsys.readouterr().out
     page = next(saved.parent.glob("*.html")).read_text("utf-8")
     assert "; Polish, own translation: not available (not in the saved data)" in row(page, "Transcript")
@@ -265,7 +265,7 @@ def test_ovr_downloads_the_transcript_again_and_drops_own_translations(capsys, s
     transcript["cues"][0]["text"] = "an old line"
     saved.write_text(json.dumps(data), encoding="utf-8")
     code = cli.main(["TESTVIDEO01", "-o", str(saved.parent), "--json", "add",
-                         "--transcript", "plain,dual:de,dual:pl,ovr"])
+                     "--transcript", "plain,dual:de,dual:pl,ovr"])
     out = capsys.readouterr().out
     assert code == 0
     after = json.loads(saved.read_text("utf-8"))[common.TRANSCRIPT_KEY]
@@ -304,7 +304,7 @@ def test_ovr_without_captions_now_keeps_the_saved_transcript(capsys, saved, yout
     before = with_own_work(saved)
     monkeypatch.setattr(cli, "choose_caption_track", lambda info: None)
     code = cli.main(["TESTVIDEO01", "-o", str(saved.parent), "--json", "add",
-                         "--transcript", "plain,dual:de,ovr", *olang])
+                     "--transcript", "plain,dual:de,ovr", *olang])
     out = capsys.readouterr().out
     assert code == 0
     assert ("The saved transcript (English) stays, with all it holds: YouTube's data have no "
@@ -328,7 +328,7 @@ def test_ovr_with_another_olang_without_captions_drops_it_and_names_all(capsys, 
     saved.write_text(json.dumps(data), encoding="utf-8")
     monkeypatch.setattr(cli, "choose_caption_track", lambda info: None)
     code = cli.main(["TESTVIDEO01", "-o", str(saved.parent), "--json", "add",
-                         "--transcript", "plain,ovr", "--olang", "de"])
+                     "--transcript", "plain,ovr", "--olang", "de"])
     out = capsys.readouterr().out
     assert code == 0
     assert "No transcript: no captions in 'de', the original language set with --olang." in out
@@ -349,7 +349,7 @@ def test_ovr_keeps_an_asked_youtube_translation_that_did_not_come(capsys, saved,
     before = json.loads(saved.read_text("utf-8"))[common.TRANSCRIPT_KEY]["translations"]["fr"]
     youtube["fail_translations"] = 1
     code = cli.main(["TESTVIDEO01", "-o", str(saved.parent), "--json", "add",
-                         "--transcript", "plain,dual:fr,ovr"])
+                     "--transcript", "plain,dual:fr,ovr"])
     out = capsys.readouterr().out
     assert code == 0
     assert ("YouTube's translation into 'fr' did not come now (YouTube refused to send it "
@@ -369,7 +369,7 @@ def test_ovr_takes_a_youtube_translation_that_came_now(capsys, saved, youtube):
         cue["text"] = "an old line"
     saved.write_text(json.dumps(data), encoding="utf-8")
     assert cli.main(["TESTVIDEO01", "-o", str(saved.parent), "--json", "add",
-                         "--transcript", "plain,dual:fr,ovr"]) == 0
+                     "--transcript", "plain,dual:fr,ovr"]) == 0
     assert "did not come now" not in capsys.readouterr().out
     french = json.loads(saved.read_text("utf-8"))[common.TRANSCRIPT_KEY]["translations"]["fr"]
     assert all(cue["text"] != "an old line" for cue in french["cues"])     # the new one
@@ -382,7 +382,7 @@ def test_ovr_drops_a_saved_youtube_translation_that_no_longer_fits(capsys, saved
     saved.write_text(json.dumps(data), encoding="utf-8")
     youtube["fail_translations"] = 1
     assert cli.main(["TESTVIDEO01", "-o", str(saved.parent), "--json", "add",
-                         "--transcript", "plain,dual:fr,ovr"]) == 0
+                     "--transcript", "plain,dual:fr,ovr"]) == 0
     out = capsys.readouterr().out
     assert ("YouTube's translation into 'fr' did not come now, and the saved one is dropped: "
             "it no longer fits the transcript (1 line in the file,") in out
@@ -395,7 +395,7 @@ def test_ovr_drops_youtube_translations_not_asked_for(capsys, saved, youtube):
     """plain,ovr: the saved fr is not asked for, so it goes (the user's
     decision 25.11.2026: ovr overwrites; one's own work is what stays)."""
     assert cli.main(["TESTVIDEO01", "-o", str(saved.parent), "--json", "add",
-                         "--transcript", "plain,ovr"]) == 0
+                     "--transcript", "plain,ovr"]) == 0
     transcript = json.loads(saved.read_text("utf-8"))[common.TRANSCRIPT_KEY]
     assert "fr" not in (transcript.get("translations") or {})
     assert "did not come now" not in capsys.readouterr().out
@@ -430,7 +430,7 @@ def test_olang_contradictions_are_notes_as_without_it(capsys, saved, youtube):
     for argv in (["--transcript", "dual:en-GB"], ["--transcript", "plain,plain:en"]):
         assert cli.parse_args(["URL", "--olang", "en", *argv]).olang == "en"
     assert cli.main(["TESTVIDEO01", "-o", str(saved.parent), "--json", "add",
-                         "--olang", "en", "--transcript", "plain,plain:en,dual:en-GB"]) == 0
+                     "--olang", "en", "--transcript", "plain,plain:en,dual:en-GB"]) == 0
     out = capsys.readouterr().out
     assert "  Transcript: plain:en: the same as plain; shown once." in out
     assert "  Transcript: dual:en-GB: the original is English; shown as timed." in out
@@ -442,7 +442,7 @@ def test_olang_dual_into_it_is_a_translation_while_the_saved_transcript_is_anoth
     YouTube's translation into Polish, asked for as one (before: refused as
     the original before anything was read)."""
     assert cli.main(["TESTVIDEO01", "-o", str(saved.parent), "--json", "add",
-                         "--olang", "pl", "--transcript", "plain,dual:pl"]) == 0
+                     "--olang", "pl", "--transcript", "plain,dual:pl"]) == 0
     out = capsys.readouterr().out
     assert "the saved transcript is in 'en', not in 'pl' (--olang)" in out
     assert "No translation into pl: " in out       # asked for (the fake has no English now)
@@ -517,10 +517,10 @@ def test_olang_with_saved_data(capsys, saved, youtube):
     # recorded, also when the page is there and nothing else is missing; a
     # transcript in another language stays, with a warning
     assert cli.main(["TESTVIDEO01", "-o", str(saved.parent), "--json", "add",
-                         "--transcript"]) == 0
+                     "--transcript"]) == 0
     capsys.readouterr()
     code = cli.main(["TESTVIDEO01", "-o", str(saved.parent), "--json", "add",
-                         "--olang", "pl", "--transcript"])
+                     "--olang", "pl", "--transcript"])
     out = capsys.readouterr().out
     data = json.loads(saved.read_text("utf-8"))
     assert code == 0 and data[common.OLANG_KEY] == "pl"
@@ -529,7 +529,7 @@ def test_olang_with_saved_data(capsys, saved, youtube):
             "downloads it again in 'pl'.") in out
     # the same again: nothing new, the page stays
     code = cli.main(["TESTVIDEO01", "-o", str(saved.parent), "--json", "add",
-                         "--olang", "pl", "--transcript"])
+                     "--olang", "pl", "--transcript"])
     assert code == 0 and "the page stays as it is" in capsys.readouterr().out
 
 
@@ -557,7 +557,7 @@ def test_json3_cues_keep_their_end():
     data = {"events": [{"tStartMs": 1000, "dDurationMs": 1500, "segs": [{"utf8": "a"}]},
                        {"tStartMs": 3000, "segs": [{"utf8": "b"}]}]}
     assert cli.parse_json3_captions(data) == [{"start": 1.0, "end": 2.5, "text": "a"},
-                                                  {"start": 3.0, "text": "b"}]
+                                              {"start": 3.0, "text": "b"}]
 
 
 def test_srt_tracks(info):
@@ -565,7 +565,7 @@ def test_srt_tracks(info):
     transcript["own"] = {"de": {"language": "de", "cues": transcript["cues"],
                                 "own": {"file": "x.de.own.srt", "date": "2026-11-01"}}}
     tracks = cli.srt_tracks(info, [("plain", None), ("timed", None), ("dual", "pl"),
-                                       ("timed", "pl"), ("plain", "de"), ("timed", "fi")])
+                                   ("timed", "pl"), ("plain", "de"), ("timed", "fi")])
     # the original once, YouTube's Polish once; one's own and what is not there: none
     assert [(code, kind) for code, kind, _ in tracks] == [("en", "auto-generated"),
                                                           ("pl", "translated")]
@@ -580,7 +580,7 @@ def test_srt_files_written_only_when_they_change(tmp_path, info, capsys):
     page_path = tmp_path / "Title [TESTVIDEO01].html"
     spec = [("plain", None), ("dual", "pl")]
     assert cli.write_srt_files(info, spec, page_path) == [".en.auto-generated.srt",
-                                                              ".pl.translated.srt"]
+                                                          ".pl.translated.srt"]
     en = tmp_path / "Title [TESTVIDEO01].en.auto-generated.srt"
     assert en.read_text("utf-8").startswith("1\n00:00:00,000 --> 00:00:06,000\nHello and welcome\n")
     assert f"Saved subtitles: {en}" in capsys.readouterr().out
@@ -601,14 +601,14 @@ def test_srt_with_the_page_from_saved_data(capsys, tmp_path, info):
     data = tmp_path / "Title [TESTVIDEO01].info.json"
     data.write_text(json.dumps(info), encoding="utf-8")
     assert cli.main([data.name, "-o", str(tmp_path), "--json", "use",
-                         "--transcript", "timed:pl,srt"]) == 0
+                     "--transcript", "timed:pl,srt"]) == 0
     names = sorted(p.name.split("]")[-1] for p in tmp_path.glob("*.srt"))
     assert names == [".pl.translated.srt"]   # the versions asked for (not the hidden original)
     html = next(tmp_path.glob("*.html")).read_text("utf-8")
     assert row(html, "Transcript") == ("Original: English, auto-generated (not shown); "
                                        "Polish, auto-translated (srt, ×1)")
     assert cli.main([data.name, "-o", str(tmp_path), "--json", "use",
-                         "--transcript", "dual:pl,srt"]) == 0     # dual: the original too
+                     "--transcript", "dual:pl,srt"]) == 0     # dual: the original too
     assert len(list(tmp_path.glob("*.srt"))) == 2
     assert re.search(r'<code class="command">.*--transcript timed:pl,srt</code>', html)
 
@@ -629,16 +629,16 @@ def test_srt_and_a_page_that_is_there(capsys, saved, youtube):
         patch.setattr(cli, "fetch_info", no_request)
         patch.setattr(cli, "fetch_formats", no_request)
         assert cli.main(["TESTVIDEO01", "-o", str(folder), "--json", "use",
-                             "--transcript", "plain,srt"]) == 0
+                         "--transcript", "plain,srt"]) == 0
     assert "Saved subtitles:" in capsys.readouterr().out and list(folder.glob("*.srt"))
     for srt in folder.glob("*.srt"):
         srt.unlink()
     # with saved data and nothing else missing: a missing SRT file is something missing
     assert cli.main(["TESTVIDEO01", "-o", str(folder), "--json", "add",
-                         "--transcript", "srt"]) == 0
+                     "--transcript", "srt"]) == 0
     assert "Saved subtitles:" in capsys.readouterr().out and list(folder.glob("*.srt"))
     assert cli.main(["TESTVIDEO01", "-o", str(folder), "--json", "add",
-                         "--transcript", "srt"]) == 0
+                     "--transcript", "srt"]) == 0
     assert "the page stays as it is" in capsys.readouterr().out
 
 
@@ -781,7 +781,7 @@ def test_json_add_asks_for_the_translation_only(saved, capsys):
     saved.write_text(json.dumps(data), encoding="utf-8")
     capsys.readouterr()
     assert cli.main(["TESTVIDEO01", "-o", str(saved.parent), "--json", "use",
-                         "--transcript", "plain,timed:pl"]) == 0
+                     "--transcript", "plain,timed:pl"]) == 0
     assert ("  Note: timed:pl: no translation in the saved data; they have subtitles of their "
             "own in 'pl'") in capsys.readouterr().out
 
@@ -817,7 +817,7 @@ def test_subtitles_of_their_own_on_the_page(info):
     # the same source twice: once (without a kind YouTube's translation comes
     # before the author's subtitles)
     versions, notes, _ = cli.resolve_versions([("timed", "pl"), ("timed", "pl.translated")],
-                                                  transcript)
+                                              transcript)
     assert versions == [("timed", "pl")]
     assert notes == ["timed:pl.translated: the same as timed:pl; shown once"]
     translation = transcript["translations"].pop("pl")
@@ -825,7 +825,7 @@ def test_subtitles_of_their_own_on_the_page(info):
     transcript["translations"]["pl"] = translation
     # what the data have not: named with its reason
     info[common.NOT_SAVED_KEY] = {"transcript pl.auto-generated": {"reason": "YouTube has none",
-                                                                    "again": False}}
+                                                                   "again": False}}
     # the only version not there: no transcript on the page (review B5's original
     # instead is gone, the user, 09.12.2026)
     html = render(info, [("plain", "pl.auto-generated")])
@@ -842,11 +842,11 @@ def test_json_write_adds_subtitles_of_their_own(capsys, saved, youtube):
     data["subtitles"] = {"pl": caption_formats("Polish", PL_TT)}
     saved.write_text(json.dumps(data), encoding="utf-8")
     args = cli.parse_args(["TESTVIDEO01", "--json", "add", "--transcript",
-                               "timed:pl.author"])
+                           "timed:pl.author"])
     assert cli.missing_for_update(data, args) == (False, ["pl.author"])
     # YouTube's data now lack them: noted, not asked for again
     assert cli.main(["TESTVIDEO01", "-o", str(saved.parent), "--json", "add",
-                         "--transcript", "timed:pl.author"]) == 0
+                     "--transcript", "timed:pl.author"]) == 0
     after = json.loads(saved.read_text("utf-8"))[common.NOT_SAVED_KEY]
     assert after["transcript pl.author"]["reason"] == "YouTube has no subtitles by the author in 'pl'"
     capsys.readouterr()
@@ -1788,7 +1788,7 @@ def test_the_row_names_each_transcript_once(info, tmp_path):
     file is next to the page, whoever made it."""
     transcript = with_pairs(info)
     text = lambda spec, **kw: row(cli.render_page(info, None, {}, dt.date(2026, 11, 5),
-                                                      transcript_spec=spec, **kw), "Transcript")
+                                                  transcript_spec=spec, **kw), "Transcript")
     assert text([("dual", "de"), ("dual", "pl"), ("timed", None), ("dual", "de.author")]) == (
         "Original: English, auto-generated (×3); German, auto-translated (×1); Polish, own "
         "translation (×1); German, by the author: not shown (lines differ from the original)")
@@ -1958,7 +1958,7 @@ def test_the_command_keeps_what_youtube_gives(info, spec, command):
     transcript = info[common.TRANSCRIPT_KEY]
     for code in ("de", "fr", "es"):
         cli.set_own(transcript, code, {"language": code, "cues": transcript["cues"],
-                                           "own": {"file": f"x.{code}.own.srt", "date": "2026-12-01"}})
+                                       "own": {"file": f"x.{code}.own.srt", "date": "2026-12-01"}})
     with_own(info)
     # every version above is there, so that what is tested is what YouTube gives
     cues = transcript["cues"]
@@ -2003,7 +2003,7 @@ def test_no_advice_about_subtitles_the_command_names(fake_ydl, capsys):
     def refused(**named):
         cli.caption_cache.clear()
         cli.add_sources(fake_ydl(fail_translations=99), info, transcript, url, ["pl"], {},
-                            **named)
+                        **named)
         return capsys.readouterr().out
 
     assert "To show them, name the kind: plain:pl.author." in refused()
@@ -2018,7 +2018,7 @@ def test_json_add_tells_add_sources_what_the_command_names(saved, monkeypatch):
                                           "cues": [{"start": 0.5, "text": "Salut"}]}}
     data[common.NOT_SAVED_KEY] = {"transcript pl": {"reason": "refused", "again": True}}
     args = cli.parse_args(["TESTVIDEO01", "--json", "add", "--transcript",
-                               "dual:pl,timed:fr.author"])
+                           "dual:pl,timed:fr.author"])
     whole, targets = cli.missing_for_update(data, args)
     assert (whole, targets) == (False, ["pl"])   # the subtitles are there: not fetched
     seen = {}

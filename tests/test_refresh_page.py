@@ -34,7 +34,7 @@ def test_a_watch_page_read_now_gives_the_top(info):
                  common.CAPTION_KEY: {"language": "en", "kind": "asr"},
                  common.ORIGINAL_AUDIO_KEY: "en", common.TRANSLATIONS_KEY: {"pl": "Polish"},
                  common.NOT_SAVED_KEY: {"cards": {"reason": "the video page was not read"},
-                                         "watch page": {"reason": "could not be read (x)"}}})
+                                        "watch page": {"reason": "could not be read (x)"}}})
     cli.refresh_saved(info, read_now(**{common.CARDS_KEY: CARD}))
     assert info[common.EXTRAS_KEY] == [SUMMARY] and info[common.LICENSE_KEY] == LICENSE
     assert info[common.CHANNEL_AVATAR_KEY] == AVATAR and info[common.CARDS_KEY] == CARD
@@ -47,7 +47,7 @@ def test_a_watch_page_read_now_gives_the_top(info):
                    for key in (common.EXTRAS_KEY, common.LICENSE_KEY))   # no history of these
     # no license now: none; the avatar not found: the saved one; the cards not asked: kept
     cli.refresh_saved(info, read_now(**{common.LICENSE_KEY: None,
-                                            common.CHANNEL_AVATAR_KEY: None}))
+                                        common.CHANNEL_AVATAR_KEY: None}))
     assert info[common.LICENSE_KEY] is None and info[common.CHANNEL_AVATAR_KEY] == AVATAR
     assert info[common.CARDS_KEY] == CARD
     cli.refresh_saved(info, read_now(**{common.CARDS_KEY: []}))   # none now: none
@@ -59,8 +59,8 @@ def test_a_watch_page_not_read_now_changes_nothing(info):
                  common.CHANNEL_AVATAR_KEY: AVATAR, common.CARDS_KEY: CARD})
     before = json.loads(json.dumps(info))
     cli.refresh_saved(info, {"id": "TESTVIDEO01", common.MARKERS_KEY: None,
-                                 common.EXTRAS_KEY: None, common.LICENSE_KEY: None,
-                                 common.CHANNEL_AVATAR_KEY: None, common.CARDS_KEY: None})
+                             common.EXTRAS_KEY: None, common.LICENSE_KEY: None,
+                             common.CHANNEL_AVATAR_KEY: None, common.CARDS_KEY: None})
     for key in (common.EXTRAS_KEY, common.LICENSE_KEY, common.CHANNEL_AVATAR_KEY,
                 common.CARDS_KEY):
         assert info[key] == before[key]

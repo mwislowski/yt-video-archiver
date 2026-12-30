@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 
 import yt2html
-from yt2html import cli, common, player
+from yt2html import cli, common, fetching, player
 
 URL = "https://www.youtube.com/watch?v=TESTVIDEO01"
 MB = 1_000_000
@@ -71,7 +71,7 @@ def youtube(monkeypatch, info):
         if opts["format"] in seen.get("fail", {}):   # one format fails: {format_id: error}
             error = seen["fail"][opts["format"]]
             if error is OFFLINE:   # a lost connection: YouTube's own name is gone too
-                monkeypatch.setattr(cli, "connected", lambda: False)
+                monkeypatch.setattr(fetching, "connected", lambda: False)
             raise error
         # the name is a yt-dlp template ("%" must come as "%%"); the extension
         # is the merged mp4, or the single format's own (m4a for audio)
@@ -308,8 +308,8 @@ def test_video_notes_once(tmp_path, youtube, monkeypatch, capsys):
     playlist = "https://www.youtube.com/playlist?list=PLtest1234567890"
     entries = [{"_type": "url", "id": f"TESTVIDEO0{n}", "title": f"Episode {n}",
                 "url": f"https://www.youtube.com/watch?v=TESTVIDEO0{n}"} for n in (1, 2)]
-    monkeypatch.setattr(cli, "fetch_playlist", lambda source, args: {"title": "Test playlist",
-                                                                  "entries": entries})
+    monkeypatch.setattr(fetching, "fetch_playlist", lambda source, args: {"title": "Test playlist",
+                                                                   "entries": entries})
     assert cli.main([playlist, "-o", str(tmp_path), "--video"]) == 0
     out = capsys.readouterr().out
     assert out.count("Note: no JavaScript runtime (Deno) found, so YouTube may offer fewer "
@@ -330,7 +330,7 @@ def test_video_notes_once(tmp_path, youtube, monkeypatch, capsys):
 def test_video_title_with_percent_and_unknown_language(tmp_path, youtube, monkeypatch):
     fetch = cli.fetch_info
     monkeypatch.setattr(cli, "fetch_info", lambda source, args: {**fetch(source, args),
-                                                                    "title": "100% real"})
+                                                                "title": "100% real"})
     youtube["fresh"] = [vfmt("399", 1080, "av01.0.08M.08", 300 * MB),
                         afmt("140", "mp4a.40.2", 9 * MB, language=None, preference=None)]
     assert cli.main([URL, "-o", str(tmp_path), "--video", "--json", "add"]) == 0
@@ -425,7 +425,7 @@ def test_audio_items_checked_at_once(value, message):
 def test_audio_with_the_video(tmp_path, youtube, capsys):
     youtube["fresh"] = DUBS
     assert cli.main([URL, "-o", str(tmp_path), "--video", "audio:pl,audio:en",
-                         "--json", "add"]) == 0
+                     "--json", "add"]) == 0
     html_path = page(tmp_path)
     track = html_path.with_name(html_path.stem + ".pl.dubbed.m4a")
     assert track.exists() and html_path.with_suffix(".mp4").exists()
@@ -586,7 +586,7 @@ SUBTITLES = {
 }
 PAGE_DATA = {common.CAPTION_KEY: {"language": "en", "kind": "asr"},
              common.TRANSLATIONS_KEY: {"en": "English", "pl": "Polish", "de": "German",
-                                        "fr": "French"}}
+                                       "fr": "French"}}
 
 
 def sub_data():
@@ -671,13 +671,13 @@ def test_ovr_starts_from_scratch_with_the_files_found(tmp_path, youtube, capsys)
     youtube["fresh"] = DUBS
     cli.main([URL, "-o", str(tmp_path), "--video", "audio:pl", "--json", "add"])
     data_path = page(tmp_path).with_suffix(".info.json")
-    day = cli.format_date(json.loads(data_path.read_text("utf-8"))[common.ARCHIVED_KEY])
+    day = common.format_date(json.loads(data_path.read_text("utf-8"))[common.ARCHIVED_KEY])
     data = json.loads(data_path.read_text("utf-8"))   # a note --video makes anew now
     data[common.NOT_SAVED_KEY] = {"audio de": {"reason": "r", "again": True}}
     data_path.write_text(json.dumps(data), encoding="utf-8")
     capsys.readouterr()
     assert cli.main([URL, "-o", str(tmp_path), "--page", "ovr", "--video", "audio:pl",
-                         "--json", "add"]) == 0
+                     "--json", "add"]) == 0
     out = capsys.readouterr().out
     assert len(youtube["downloads"]) == 2                     # nothing downloaded again
     assert "Audio skipped (file exists)" in out and "Updated page" in out
@@ -739,7 +739,7 @@ def test_renamed_files_are_found_and_described(tmp_path, youtube, capsys):
     rename_all(tmp_path, "01 ")
     capsys.readouterr()
     assert cli.main([URL, "-o", str(tmp_path), "--page", "ovr", "--video", "audio:pl",
-                         "--json", "add"]) == 0
+                     "--json", "add"]) == 0
     assert len(youtube["downloads"]) == 2                     # recognised under the new names
     html_path = page(tmp_path)
     assert html_path.name.startswith("01 ")                   # the page keeps its name
@@ -814,10 +814,10 @@ def test_replaced_data_note(tmp_path):
     youtube = {"language": "de", "cues": []}
     old = {"id": ID, common.ARCHIVED_KEY: "2026-10-12",
            common.TRANSCRIPT_KEY: {"language": "en", "translations": {"de": youtube,
-                                                                       "fr": youtube},
-                                    "own": {"pl": own, "it": own},
-                                    "fixed": {"cues": [{"start": 0, "text": "x"}]},
-                                    "tracks": {"pl.author": {}, "es.auto-generated": {}}},
+                                                                      "fr": youtube},
+                                   "own": {"pl": own, "it": own},
+                                   "fixed": {"cues": [{"start": 0, "text": "x"}]},
+                                   "tracks": {"pl.author": {}, "es.auto-generated": {}}},
            "comments": [{"id": "a"}, {"id": "b", common.MISSING_SINCE_KEY: "2026-11-02",
                                       common.EDITS_KEY: [{"text": "y", "until": "2026-11-01"}]},
                         {"id": "c", common.EDITS_KEY: [{"text": "x", "until": "2026-11-03"}]},
@@ -830,18 +830,18 @@ def test_replaced_data_note(tmp_path):
            common.COMMENTS_CLOSED_KEY: [{"from": "2026-11-05", "until": "2026-11-06"}],
            common.CARDS_KEY: [{"type": "video"}, {"type": "link"}],
            common.VIDEO_KEY: {"video": {"file": f"Title [{ID}].mp4", "quality": "1080p",
-                                         "codec": "av1"},
-                               "extra_audio": [{"audio": "pl", "role": "dubbed"},
-                                               {"audio": "de", "role": None}]},
+                                        "codec": "av1"},
+                              "extra_audio": [{"audio": "pl", "role": "dubbed"},
+                                              {"audio": "de", "role": None}]},
            common.NOT_SAVED_KEY: {"transcript fr": {"reason": "r", "again": True},
-                                   "audio es": {"reason": "r", "again": True}},
+                                  "audio es": {"reason": "r", "again": True}},
            common.UPDATES_KEY: [{"date": "2026-11-20", "added": ["translation pl"]}],
            common.PREVIOUS_KEY: [{"until": "2026-11-21", "title": "Old"}]}
     path.write_text(json.dumps(old), encoding="utf-8")
     (tmp_path / f"Title [{ID}].mp4").write_bytes(b"x")
     (tmp_path / f"Title [{ID}].pl.dubbed.m4a").write_bytes(b"x")   # de: deleted by hand
     fresh = {common.TRANSCRIPT_KEY: {"translations": {"fr": youtube},
-                                      "tracks": {"es.auto-generated": {}}},
+                                     "tracks": {"es.auto-generated": {}}},
              "comments": [{"id": "a"}], common.CARDS_KEY: []}
     assert cli.replaced_data_note(path, fresh) == (
         f"Replacing the saved data from 12.10.2026: {path} (lost: own translations it, pl; "
@@ -907,7 +907,7 @@ def test_video_file_row_by_day():
     # the video only found: from the data when nothing was found when building
     info[common.VIDEO_KEY]["video"] = {"file": "v.mp4", "size": 2 * MB}
     assert cli.about_video_file(info).startswith("downloaded 13.11.2026: extra audio m4a: de (auto-dubbed)"
-                                                     ", 70 MB; next to the page: video v.mp4, 2 MB; extra")
+                                                 ", 70 MB; next to the page: video v.mp4, 2 MB; extra")
     assert cli.about_video_file({"id": "x"}) == (
         "not downloaded; YouTube sent no video or audio formats without a message. This usually "
         "passes, so make the page again later.")
@@ -923,7 +923,7 @@ def test_update_json_records_the_files(tmp_path, youtube, capsys):
     data_path.write_text(json.dumps(data), encoding="utf-8")
     capsys.readouterr()
     assert cli.main([URL, "-o", str(tmp_path), "--json", "add", "--video", "audio:pl",
-                         "--page", "comments:100"]) == 0
+                     "--page", "comments:100"]) == 0
     out = capsys.readouterr().out
     assert f"Updated metadata: {data_path}" in out
     assert out.count("The saved data has only 7 comments") == 1       # told once
@@ -936,7 +936,7 @@ def test_update_json_records_the_files(tmp_path, youtube, capsys):
     assert f"; updated {TODAY} {data[common.UPDATES_KEY][-1]['time']}</dd>" in html
     # again, all files there: nothing new to record
     assert cli.main([URL, "-o", str(tmp_path), "--json", "add", "--video", "audio:pl",
-                         "--page", "comments:2"]) == 0
+                     "--page", "comments:2"]) == 0
     data = json.loads(data_path.read_text("utf-8"))
     assert len(data[common.UPDATES_KEY]) == 1                 # no new entry
     assert len(data["comments"]) == 7          # the page shows fewer, the data keep all
@@ -951,7 +951,7 @@ def test_update_json_narrows_only_the_page(tmp_path, youtube):
     data[common.CARDS_KEY] = [card]
     data_path.write_text(json.dumps(data), encoding="utf-8")
     assert cli.main([URL, "-o", str(tmp_path), "--json", "add", "--video",
-                         "--page", "cards:no"]) == 0
+                     "--page", "cards:no"]) == 0
     assert json.loads(data_path.read_text("utf-8"))[common.CARDS_KEY] == [card]
     assert row(page(tmp_path).read_text("utf-8"), "Info cards") == "left out"
 
@@ -965,7 +965,7 @@ def test_json_write_with_renamed_data_keeps_what_the_files_were(tmp_path, youtub
     renamed = data_path.with_name("Old name [TESTVIDEO01].info.json")
     data_path.rename(renamed)
     assert cli.main([str(renamed), "-o", str(out), "--json", "add", "--video",
-                         "audio:pl"]) == 0
+                     "audio:pl"]) == 0
     files = json.loads(renamed.read_text("utf-8"))[common.VIDEO_KEY]
     assert all(entry.get("date") == dt.date.today().isoformat()
                for entry in [files["video"], *files["extra_audio"]])
@@ -982,7 +982,7 @@ def test_interrupted_writes_leave_no_cut_files(tmp_path, youtube, monkeypatch):
     monkeypatch.setattr(cli.os, "replace", interrupted)
     with pytest.raises(KeyboardInterrupt):
         cli.write_srt_files(json.loads(page(tmp_path).with_suffix(".info.json").read_text("utf-8")),
-                                [("plain", None), ("srt", None)], page(tmp_path))
+                            [("plain", None), ("srt", None)], page(tmp_path))
     assert not list(tmp_path.glob("*.srt"))
     assert not list(tmp_path.glob("*.part"))
 
@@ -996,8 +996,8 @@ def test_files_all_there_ask_youtube_nothing(tmp_path, youtube, monkeypatch, cap
     playlist = "https://www.youtube.com/playlist?list=PLtest1234567890"
     entries = [{"_type": "url", "id": f"TESTVIDEO0{n}", "title": f"Episode {n}",
                 "url": f"https://www.youtube.com/watch?v=TESTVIDEO0{n}"} for n in (1, 2)]
-    monkeypatch.setattr(cli, "fetch_playlist", lambda source, args: {"title": "Test playlist",
-                                                                  "entries": entries})
+    monkeypatch.setattr(fetching, "fetch_playlist", lambda source, args: {"title": "Test playlist",
+                                                                   "entries": entries})
     command = [playlist, "-o", str(tmp_path), "--video", "audio:de"]
     assert cli.main(command) == 0
     fetches, downloads = subtitles["fetches"], len(subtitles["downloads"])
@@ -1188,7 +1188,7 @@ def test_a_file_server_that_does_not_resolve_fails_its_file_alone(tmp_path, yout
     youtube["fail"] = {"399+140": DEAD}
     second = URL.replace(cli.video_id_from_url(URL), "TESTVIDEO02")
     code = cli.main([URL, second, "-o", str(tmp_path), "--video", "audio:pl",
-                         "--json", "add"])
+                     "--json", "add"])
     out = capsys.readouterr().out
     assert code == 1
     assert out.count(f"Video FAILED: {NOT_FOUND}. The extra audio tracks go on; run the same "
@@ -1216,7 +1216,7 @@ def test_a_server_name_that_does_not_resolve_while_offline_stops_the_run(tmp_pat
                                                                         monkeypatch, capsys):
     youtube["fresh"] = DUBS
     youtube["fail"] = {"399+140": DEAD}
-    monkeypatch.setattr(cli, "connected", lambda: False)   # www.youtube.com gone too
+    monkeypatch.setattr(fetching, "connected", lambda: False)   # www.youtube.com gone too
     assert cli.main([URL, "-o", str(tmp_path), *TRACKS]) == 1
     out = capsys.readouterr().out
     assert "this video and the ones after it are as they were" in out
@@ -1249,10 +1249,10 @@ def test_ovr_drops_the_old_notes_of_video_only(tmp_path, youtube, capsys):
     path = page(tmp_path).with_suffix(".info.json")
     data = json.loads(path.read_text("utf-8"))
     data[common.NOT_SAVED_KEY] = {"audio it": {"reason": "old", "again": True},
-                                   "transcript pl": {"reason": "refused", "again": True}}
+                                  "transcript pl": {"reason": "refused", "again": True}}
     path.write_text(json.dumps(data), encoding="utf-8")
     assert cli.main([URL, "-o", str(tmp_path), "--video", "ovr,audio:pl",
-                         "--json", "add"]) == 0
+                     "--json", "add"]) == 0
     assert list(saved_data(tmp_path)[common.NOT_SAVED_KEY]) == ["transcript pl"]
     # without ovr a track there takes its own note away, the others stay
     data = saved_data(tmp_path)
@@ -1283,7 +1283,7 @@ def test_offline_names_only_what_this_run_downloaded(tmp_path, youtube, capsys):
     youtube["fail"] = {"140-4": OFFLINE}                   # es-US, after de-DE
     capsys.readouterr()
     assert cli.main([URL, "-o", str(tmp_path), "--video", "audio:pl,audio:de,audio:es-US",
-                         "--json", "add"]) == 1
+                     "--json", "add"]) == 1
     out = capsys.readouterr().out
     assert ("saved what was downloaded: extra audio de-DE (auto-dubbed); not downloaded: "
             "audio es-US.") in out
@@ -1325,7 +1325,7 @@ def test_a_track_in_the_video_takes_its_note_away(tmp_path, youtube, capsys):
     data[common.NOT_SAVED_KEY] = {"audio en": {"reason": "old", "again": True}}
     path.write_text(json.dumps(data), encoding="utf-8")
     assert cli.main([URL, "-o", str(tmp_path), "--video", "audio:pl,audio:en,audio:de",
-                         "--json", "add"]) == 0
+                     "--json", "add"]) == 0
     assert common.NOT_SAVED_KEY not in saved_data(tmp_path)   # en is the video's own
 
 
@@ -1343,7 +1343,7 @@ def test_another_track_keeps_the_ones_recorded_before(tmp_path, youtube, capsys)
     audio:de after audio:pl lost pl from the data, and the page its switch."""
     youtube["fresh"] = DUBS
     assert cli.main([URL, "-o", str(tmp_path), "--video", "1080p,audio:pl",
-                         "--json", "add"]) == 0
+                     "--json", "add"]) == 0
     assert cli.main([URL, "-o", str(tmp_path), "--video", "audio:de", "--json", "add"]) == 0
     assert tracks_of(tmp_path) == [("pl", "dubbed"), ("de-DE", "auto-dubbed")]
     html = page(tmp_path).read_text("utf-8")
@@ -1354,7 +1354,7 @@ def test_another_track_keeps_the_ones_recorded_before(tmp_path, youtube, capsys)
     assert record["video"]["date"] == dt.date.today().isoformat()
     # the image downloaded again: its parameters are this run's
     assert cli.main([URL, "-o", str(tmp_path), "--video", "ovr,audio:es-us",
-                         "--json", "add"]) == 0
+                     "--json", "add"]) == 0
     assert saved_data(tmp_path)[common.VIDEO_KEY]["parameters"] == (
         "ovr,audio:pl,audio:de,audio:es-us")
 
@@ -1363,7 +1363,7 @@ def test_a_refresh_with_video_keeps_the_tracks(tmp_path, youtube, capsys):
     youtube["fresh"] = DUBS
     assert cli.main([URL, "-o", str(tmp_path), "--video", "audio:pl", "--json", "add"]) == 0
     assert cli.main(["TESTVIDEO01", "-o", str(tmp_path), "--json", "refresh",
-                         "--video"]) == 0
+                     "--video"]) == 0
     assert tracks_of(tmp_path) == [("pl", "dubbed")]
     assert 'data-audio="' in page(tmp_path).read_text("utf-8")
 
@@ -1371,10 +1371,10 @@ def test_a_refresh_with_video_keeps_the_tracks(tmp_path, youtube, capsys):
 def test_the_record_of_a_file_gone_stays(tmp_path, youtube, capsys):
     youtube["fresh"] = DUBS
     assert cli.main([URL, "-o", str(tmp_path), "--video", "audio:pl,audio:de",
-                         "--json", "add"]) == 0
+                     "--json", "add"]) == 0
     (tmp_path / (page(tmp_path).stem + ".pl.dubbed.m4a")).unlink()
     assert cli.main([URL, "-o", str(tmp_path), "--video", "audio:de,audio:es-US",
-                         "--json", "add"]) == 0
+                     "--json", "add"]) == 0
     assert tracks_of(tmp_path) == [("pl", "dubbed"), ("de-DE", "auto-dubbed"),
                                    ("es-US", "dubbed")]
     html = page(tmp_path).read_text("utf-8")
@@ -1400,7 +1400,7 @@ def test_merging_the_record():
     assert merged["parameters"] == "ovr,1080p,audio:pl,audio:de"
     # the image not downloaded now: its parameters stay
     assert cli.merge_video_record(old, {**new, "parameters": "audio:pl,audio:de"},
-                                      image_new=False)["parameters"] == "720p,audio:pl,audio:de"
+                                  image_new=False)["parameters"] == "720p,audio:pl,audio:de"
     # without a video file in the run: the saved one
     without = {k: v for k, v in new.items() if k != "video"}
     assert cli.merge_video_record(old, without, image_new=False)["video"] == old["video"]
@@ -1540,29 +1540,29 @@ def test_the_history_goes_into_the_copy_made_again(tmp_path, youtube, capsys):
     data = json.loads(data_path.read_text("utf-8"))
     today = dt.date.today().isoformat()
     assert data[common.PREVIOUS_KEY] == [{"until": "2026-11-21", "description": "Older text"},
-                                          {"until": today, "title": "The old title"}]
+                                         {"until": today, "title": "The old title"}]
     runs = data[common.UPDATES_KEY]
     assert [r["date"] for r in runs[:2]] == ["2026-11-20", "2026-11-22"]
     assert runs[2]["replaced"] == first and runs[2]["date"] == today and len(runs) == 3
-    assert (f";<br>before it: downloaded {cli.format_date(first)}; updated or refreshed 2× "
+    assert (f";<br>before it: downloaded {common.format_date(first)}; updated or refreshed 2× "
             "(20.11–22.11.2026), last 22.11.2026 21:15</dd>") in page(tmp_path).read_text("utf-8")
     lines = cli.show_data(data, "full")
     assert lines[0].endswith(", again (--page ovr)")
-    assert lines[1:] == [f"before it: downloaded {cli.format_date(first)}",
+    assert lines[1:] == [f"before it: downloaded {common.format_date(first)}",
                          "before it: updated 20.11.2026 18:02 (translation pl)",
                          "before it: refreshed 22.11.2026 21:15 (2 new comments)"]
     # show:standard folds them, as the page does (the user, 13.12.2026)
     assert cli.show_data(data)[1:] == [
-        f"before it: downloaded {cli.format_date(first)}",
+        f"before it: downloaded {common.format_date(first)}",
         "before it: updated or refreshed 2× (20.11–22.11.2026), last 22.11.2026 21:15"]
     # a later run of this copy comes before "before it"; made again twice: the first copy
     data[common.UPDATES_KEY] += [{"date": "2026-11-28", "time": "09:00", "added": ["x"]}]
     assert cli.show_data(data, "full")[1] == "updated 28.11.2026 09:00 (x)"
     data[common.UPDATES_KEY] += [{"date": "2026-11-29", "replaced": today}]
     lines = cli.show_data(data, "full")
-    assert lines[1:3] == [f"before it: downloaded {cli.format_date(first)}",
+    assert lines[1:3] == [f"before it: downloaded {common.format_date(first)}",
                           "before it: updated 20.11.2026 18:02 (translation pl)"]
-    assert re.fullmatch(rf"before it: downloaded again {cli.format_date(today)} \d\d:\d\d",
+    assert re.fullmatch(rf"before it: downloaded again {common.format_date(today)} \d\d:\d\d",
                         lines[-2])
     assert lines[-1] == "before it: updated 28.11.2026 09:00 (x)"
 
@@ -1602,7 +1602,7 @@ def test_ovr_replaces_a_file_whose_ending_is_in_capitals(tmp_path, youtube):
         (tmp_path / (stem + ending)).rename(tmp_path / (stem + ending.upper()))
     youtube["downloads"].clear()
     assert cli.main([URL, "-o", str(tmp_path), "--video", "ovr,audio:pl",
-                         "--json", "add"]) == 0
+                     "--json", "add"]) == 0
     assert len(youtube["downloads"]) == 2
     names = sorted(p.name for p in tmp_path.iterdir() if not p.name.endswith((".html", ".json")))
     assert names == sorted([stem + ".MP4", stem + ".PL.DUBBED.M4A"]) or os.name == "nt"
@@ -1661,7 +1661,7 @@ def test_youtube_s_reason_for_no_formats_in_the_console_and_the_note(tmp_path, y
     assert data[common.NOT_SAVED_KEY]["video"] == {   # the whole message, as YouTube's
         "reason": f"YouTube sent no video or audio formats with the message: {SME}",
         "date": today, "again": True}
-    assert cli.NO_FORMATS_KEY not in data   # the saved data keep their formats
+    assert fetching.NO_FORMATS_KEY not in data   # the saved data keep their formats
 
 
 def test_a_video_run_with_formats_ends_the_reason(tmp_path, youtube):
@@ -1669,10 +1669,10 @@ def test_a_video_run_with_formats_ends_the_reason(tmp_path, youtube):
     saved = page(tmp_path).with_suffix(".info.json")
     data = json.loads(saved.read_text("utf-8"))
     del data["formats"]
-    data[cli.NO_FORMATS_KEY] = {"date": "2026-12-14", "message": SME}
+    data[fetching.NO_FORMATS_KEY] = {"date": "2026-12-14", "message": SME}
     saved.write_text(json.dumps(data), encoding="utf-8")
     cli.main([URL, "-o", str(tmp_path), "--video", "--json", "add"])
     data = saved_data(tmp_path)
-    assert data["formats"] and cli.NO_FORMATS_KEY not in data
+    assert data["formats"] and fetching.NO_FORMATS_KEY not in data
     assert "YouTube sent no" not in page(tmp_path).read_text("utf-8")
 

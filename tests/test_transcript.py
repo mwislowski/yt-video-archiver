@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from yt2html import cli, common
+from yt2html import cli, common, fetching
 
 from conftest import (ORIGINAL_CAPTIONS, FakeHTTPError, FakeYDL, caption_formats,
                       translated_captions, watch_page)
@@ -32,7 +32,7 @@ class TestDefaultCaptionTrack:
             "captionTracks": asr("ar", "bn", "nl", "en"),
             "audioTracks": [{"audioTrackId": a, "defaultCaptionTrackIndex": 3} for a in audio],
             "defaultAudioTrackIndex": 2}}}
-        assert cli.default_caption_track(player) == {"language": "en", "kind": "asr"}
+        assert fetching.default_caption_track(player) == {"language": "en", "kind": "asr"}
 
     def test_original_audio_marked_in_streams(self):
         # Polish original, English dub played by default.
@@ -43,19 +43,19 @@ class TestDefaultCaptionTrack:
             "streamingData": {"adaptiveFormats": [
                 {"audioTrack": {"id": "en-US.10", "displayName": "English (US)", "audioIsDefault": True}},
                 {"audioTrack": {"id": "pl.4", "displayName": "Polish original"}}]}}
-        assert cli.default_caption_track(player) == {"language": "pl", "kind": None}
+        assert fetching.default_caption_track(player) == {"language": "pl", "kind": None}
         # the player starting with the dub: the stream's mark still names the original
         player["captions"]["playerCaptionsTracklistRenderer"]["defaultAudioTrackIndex"] = 0
-        assert cli.default_caption_track(player) == {"language": "pl", "kind": None}
+        assert fetching.default_caption_track(player) == {"language": "pl", "kind": None}
 
     def test_single_track(self):
         player = {"captions": {"playerCaptionsTracklistRenderer": {
             "captionTracks": asr("pl"), "audioTracks": [{"captionTrackIndices": [0]}],
             "defaultAudioTrackIndex": 0}}}
-        assert cli.default_caption_track(player) == {"language": "pl", "kind": "asr"}
+        assert fetching.default_caption_track(player) == {"language": "pl", "kind": "asr"}
 
     def test_no_captions(self):
-        assert cli.default_caption_track({}) is None
+        assert fetching.default_caption_track({}) is None
 
 
 class TestChooseTrack:
@@ -198,33 +198,33 @@ class TestFetching:
         # gives the gap YouTube sees and the real wait (the user, 15.12.2026).
         clock[0] = 120.0
         cli.fetch_transcript(fake_ydl(), english_info(), {}, ["pl", "de"],
-                                 not_before=cli.Deadline(100.0, 80.0))
+                             not_before=cli.Deadline(100.0, 80.0))
         out = capsys.readouterr().out
         assert out.count("  Waiting 80 s (real 60 s)...") == 1
         assert out.count("  Waiting 75 s (real 75 s)...") == 1
         assert "requested too soon" not in out
         assert clock[0] == 255.0
         cli.fetch_transcript(fake_ydl(), english_info(), {}, ["pl", "de"],
-                                 not_before=cli.Deadline(100.0, 80.0))
+                             not_before=cli.Deadline(100.0, 80.0))
         assert "Waiting" not in capsys.readouterr().out      # downloaded already: no wait
 
     def test_the_next_video_s_translation_waits_after_this_one_s(self, fake_ydl, clock, capsys):
         # in one run (a list): the wait counts from the last translation asked for,
         # refused ones too, when that ends later than the video's own wait
         cli.fetch_transcript(fake_ydl(fail_translations=1), english_info(), {}, ["pl"],
-                                 not_before=cli.Deadline(30.0, 70.0))
+                             not_before=cli.Deadline(30.0, 70.0))
         assert clock[0] == 100.0
         assert "  Waiting 70 s (real 0 s)..." in capsys.readouterr().out   # said even so
         cli.caption_cache.clear()                        # another video
         cli.fetch_transcript(fake_ydl(), english_info(), {}, ["de"],
-                                 not_before=cli.Deadline(60.0, 70.0))
+                             not_before=cli.Deadline(60.0, 70.0))
         assert "  Waiting 75 s (real 75 s)..." in capsys.readouterr().out and clock[0] == 175.0
 
     def test_a_gap_already_longer_is_given_as_it_is(self, fake_ydl, clock, capsys):
         # drawn 52 s, but the video's data took 70 s: YouTube sees 70 s, not 52
         clock[0] = 170.0
         cli.fetch_transcript(fake_ydl(), english_info(), {}, ["pl"],
-                                 not_before=cli.Deadline(100.0, 52.0))
+                             not_before=cli.Deadline(100.0, 52.0))
         assert "  Waiting 70 s (real 0 s)..." in capsys.readouterr().out
 
     def test_wait_is_random_within_the_range(self, monkeypatch):
@@ -239,7 +239,7 @@ class TestFetching:
         # what YouTube does not have: the transcript without it, with the reason
         gaps = {}
         transcript = cli.fetch_transcript(fake_ydl(**kwargs), english_info(), gaps,
-                                              [target, "de"])
+                                          [target, "de"])
         assert target not in transcript["translations"]
         assert ("de" in transcript["translations"]) is not bool(kwargs)   # the others still come
         assert message in gaps[f"transcript {target}"]["reason"]
@@ -447,34 +447,34 @@ def without_audio_tracks(**extra):
 
 class TestOriginalFromTheWatchPage:
     def test_read_from_the_audio_tracks(self):
-        assert cli.page_original_language(DUBBED_PLAYER) == "pl"
+        assert fetching.page_original_language(DUBBED_PLAYER) == "pl"
         # the default captions there follow the original (the user's own browser)
-        assert cli.default_caption_track(DUBBED_PLAYER) == {"language": "pl", "kind": "asr"}
+        assert fetching.default_caption_track(DUBBED_PLAYER) == {"language": "pl", "kind": "asr"}
 
     def test_by_yt_dlps_rule(self):
         def player(*tracks):
             return {"streamingData": {"adaptiveFormats": [{"itag": 1}] + [
                 {"itag": 140, "audioTrack": t} for t in tracks]}}
-        assert cli.page_original_language({}) is None
-        assert cli.page_original_language(player()) is None
+        assert fetching.page_original_language({}) is None
+        assert fetching.page_original_language(player()) is None
         # the dub YouTube plays by default is not the original
-        assert cli.page_original_language(player(
+        assert fetching.page_original_language(player(
             {"displayName": "English (US)", "id": "en-US.10", "audioIsDefault": True})) is None
         # an audio description is not the original, even when its name says so
-        assert cli.page_original_language(player(
+        assert fetching.page_original_language(player(
             {"displayName": "English original descriptive", "id": "en.3"},
             {"displayName": "English ORIGINAL", "id": "en-GB.4"})) == "en-GB"
-        assert cli.page_original_language(player({"displayName": "Polish original"})) is None
+        assert fetching.page_original_language(player({"displayName": "Polish original"})) is None
 
     def test_saved_with_the_page_data(self):
         info = {"id": "imRB4Y2ShoM"}
-        cli.add_watch_page_data(FakeYDL(webpage=watch_page({}, DUBBED_PLAYER)), info)
+        fetching.add_watch_page_data(FakeYDL(webpage=watch_page({}, DUBBED_PLAYER)), info)
         assert info[common.ORIGINAL_AUDIO_KEY] == "pl"
         # the page without the player data, or not read at all: unknown
-        cli.add_watch_page_data(FakeYDL(webpage=watch_page({})), info)
+        fetching.add_watch_page_data(FakeYDL(webpage=watch_page({})), info)
         assert info[common.ORIGINAL_AUDIO_KEY] is None
         info[common.ORIGINAL_AUDIO_KEY] = "pl"
-        cli.add_watch_page_data(FakeYDL(webpage="<html></html>"), info)
+        fetching.add_watch_page_data(FakeYDL(webpage="<html></html>"), info)
         assert info[common.ORIGINAL_AUDIO_KEY] is None
 
     def test_the_page_tells_the_original_when_the_formats_do_not(self):
@@ -564,13 +564,13 @@ class TestOriginalUncertain:
         # give, the only one, brings the original, with its usual note (review B5)
         info.update(without_audio_tracks())
         html = cli.render_page(info, None, {}, dt.date(2026, 11, 5),
-                                   transcript_spec=[("plain", None)])
+                               transcript_spec=[("plain", None)])
         bare = cli.render_page({**info, common.TRANSCRIPT_KEY: None}, None, {},
-                                   dt.date(2026, 11, 5), transcript_spec=[("dual", "it")])
+                               dt.date(2026, 11, 5), transcript_spec=[("dual", "it")])
         assert 'class="note uncertain"' not in bare
         assert ".transcript .note{color:var(--muted);font-size:12px;" in bare   # grey
         instead = cli.render_page(info, None, {}, dt.date(2026, 11, 5),
-                                      transcript_spec=[("dual", "it")])
+                                  transcript_spec=[("dual", "it")])
         assert instead.count('class="note uncertain"') == html.count('class="note uncertain"') == 1
 
     def test_a_transcript_of_an_unknown_language(self, info):

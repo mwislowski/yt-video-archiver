@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 import yt2html
-from yt2html import cli, common, player
+from yt2html import cli, common, fetching, player
 from conftest import (comments_panel, license_contents, people_item, podcast_item,
                       structured_description, summary_item, watch_page)
 
@@ -18,7 +18,7 @@ DAY = dt.date(2026, 11, 5)
 
 
 def extras(*items):
-    return cli.parse_description_extras({"engagementPanels": [structured_description(
+    return fetching.parse_description_extras({"engagementPanels": [structured_description(
         [{"expandableVideoDescriptionBodyRenderer": {}}, *items,
          {"videoDescriptionTranscriptSectionRenderer": {}}])]})
 
@@ -49,7 +49,7 @@ def test_relative_and_scheme_less_links_become_addresses():
                                 "urlEndpoint": {"url": "/t/terms"}}}},
                             {"startIndex": 10, "length": 4, "onTap": {"innertubeCommand": {
                                 "urlEndpoint": {"url": "//example.com/more"}}}}]}
-    assert [link["url"] for link in cli.attributed_text(node)["links"]] == [
+    assert [link["url"] for link in fetching.attributed_text(node)["links"]] == [
         "https://www.youtube.com/t/terms", "https://example.com/more"]
 
 
@@ -183,30 +183,30 @@ def test_people_photo_placeholder_and_full_description(info):
 def test_license():
     data = {"contents": license_contents("Creative Commons Attribution license (reuse allowed)",
                                          "https://www.youtube.com/t/creative_commons")}
-    assert cli.parse_license(data) == {"title": "License", "runs": [
+    assert fetching.parse_license(data) == {"title": "License", "runs": [
         {"text": "Creative Commons Attribution license (reuse allowed)",
          "url": "https://www.youtube.com/t/creative_commons"}]}
-    assert cli.parse_license({}) is None
+    assert fetching.parse_license({}) is None
 
 
 def test_license_falls_back_to_yt_dlp_text():
-    assert cli.license_of({"license": "CC"})["runs"] == [{"text": "CC", "url": None}]
+    assert fetching.license_of({"license": "CC"})["runs"] == [{"text": "CC", "url": None}]
 
 
 def test_license_falls_back_when_the_video_page_could_not_be_read():
     info = {"license": "CC", **dict.fromkeys(common.PAGE_KEYS),
             common.NOT_SAVED_KEY: {"watch page": {"reason": "could not be read", "again": False}}}
-    assert cli.license_of(info)["runs"] == [{"text": "CC", "url": None}]
+    assert fetching.license_of(info)["runs"] == [{"text": "CC", "url": None}]
     del info[common.NOT_SAVED_KEY]
     info[common.EXTRAS_KEY] = []  # read: no license row
-    assert cli.license_of(info) is None
+    assert fetching.license_of(info) is None
     page_read = {common.LICENSE_KEY: None, common.EXTRAS_KEY: [], "license": "CC"}
-    assert cli.license_of(page_read) is None
+    assert fetching.license_of(page_read) is None
 
 
 def test_redirect_links_are_unwrapped():
     url = "https://www.youtube.com/redirect?event=x&q=https%3A%2F%2Fcreativecommons.org%2F"
-    assert cli.unwrap_redirect(url) == "https://creativecommons.org/"
+    assert fetching.unwrap_redirect(url) == "https://creativecommons.org/"
 
 
 def comment_section(*contents):
@@ -224,17 +224,17 @@ def test_comments_message_from_page():
         {"text": "Comments are turned off. "},
         {"text": "Learn more", "navigationEndpoint": {"urlEndpoint": {
             "url": "https://support.google.com/youtube/answer/9706180?hl=en"}}}]}}}
-    assert cli.parse_comments_message(comment_section(message)) == "Comments are turned off."
+    assert fetching.parse_comments_message(comment_section(message)) == "Comments are turned off."
     # comments (a continuation) in the section, or no section: no message
-    assert cli.parse_comments_message(comment_section({"continuationItemRenderer": {}})) is None
-    assert cli.parse_comments_message(comment_section({"messageRenderer": {}})) is None
-    assert cli.parse_comments_message({}) is None
+    assert fetching.parse_comments_message(comment_section({"continuationItemRenderer": {}})) is None
+    assert fetching.parse_comments_message(comment_section({"messageRenderer": {}})) is None
+    assert fetching.parse_comments_message({}) is None
 
 
 def test_comment_count_from_page():
-    assert cli.parse_comment_count({"engagementPanels": [comments_panel("116")]}) == "116"
-    assert cli.youtube_comment_count({common.YT_COUNT_KEY: "1,234"}) == ("1 234", 1234)
-    assert cli.youtube_comment_count({common.YT_COUNT_KEY: "1.2K"}) == ("1.2K", 1200)
+    assert fetching.parse_comment_count({"engagementPanels": [comments_panel("116")]}) == "116"
+    assert fetching.youtube_comment_count({common.YT_COUNT_KEY: "1,234"}) == ("1 234", 1234)
+    assert fetching.youtube_comment_count({common.YT_COUNT_KEY: "1.2K"}) == ("1.2K", 1200)
 
 
 CHANNEL_BY_ID = "https://www.youtube.com/channel/UCw3L8lysSdQpNaeGLBqnr5A"
@@ -267,9 +267,9 @@ def player_likes(count=None, allow_ratings=True):
 @pytest.mark.parametrize("count, expected", [
     ("0", 0), ("1234", 1234), (None, None), ("1.2K", None), ("", None), (5, None)])
 def test_like_count_from_the_player_data(count, expected):
-    assert cli.like_count(player_likes(count)) == expected
-    assert cli.like_count({}) is None
-    assert cli.like_count({"microformat": {}}) is None
+    assert fetching.like_count(player_likes(count)) == expected
+    assert fetching.like_count({}) is None
+    assert fetching.like_count({"microformat": {}}) is None
 
 
 def likes_tile(info):
@@ -280,20 +280,20 @@ def likes_tile(info):
 def test_zero_likes_shown_as_zero_and_hidden_ones_as_a_dash(info, fake_ydl):
     # yt-dlp gives None in both cases; the watch page tells them apart
     info["like_count"] = None
-    cli.add_watch_page_data(fake_ydl(webpage=watch_page({}, player_likes("0"))), info)
+    fetching.add_watch_page_data(fake_ydl(webpage=watch_page({}, player_likes("0"))), info)
     assert info["like_count"] == 0 and likes_tile(info) == "0"
     info["like_count"] = None
-    cli.add_watch_page_data(
+    fetching.add_watch_page_data(
         fake_ydl(webpage=watch_page({}, player_likes(None, allow_ratings=False))), info)
     assert info["like_count"] is None and likes_tile(info) == "—"
 
 
 def test_like_count_of_yt_dlp_wins_and_is_kept_without_the_page(info, fake_ydl):
     info["like_count"] = 7
-    cli.add_watch_page_data(fake_ydl(webpage=watch_page({}, player_likes("9"))), info)
+    fetching.add_watch_page_data(fake_ydl(webpage=watch_page({}, player_likes("9"))), info)
     assert info["like_count"] == 7
     info["like_count"] = None
-    cli.add_watch_page_data(fake_ydl(webpage=watch_page({})), info)   # no player data
+    fetching.add_watch_page_data(fake_ydl(webpage=watch_page({})), info)   # no player data
     assert info["like_count"] is None
 
 
@@ -372,7 +372,7 @@ def test_videos_with_the_id_are_found_when_the_page_is_built(capsys, info, tmp_p
     assert 'data-files="[&quot;042 renamed [TESTVIDEO01].MP4&quot;]"' in html
     (out / "Second [TESTVIDEO01].webm").write_text("x")
     assert cli.video_files_for(info, out) == ["042 renamed [TESTVIDEO01].MP4",
-                                                  "Second [TESTVIDEO01].webm"]
+                                              "Second [TESTVIDEO01].webm"]
     assert "Note: several videos for [TESTVIDEO01]" in capsys.readouterr().out
 
 
@@ -417,7 +417,7 @@ def test_every_timestamp_can_play_the_local_copy(info):
     info["comments"][0]["text"] = "Best part at 1:23"
     info["description"] = "Starts at 0:42 sharp."
     html = cli.render_page(info, None, {}, dt.date(2026, 11, 6),
-                               transcript_spec=[("timed", None), ("dual", "pl")])
+                           transcript_spec=[("timed", None), ("dual", "pl")])
     import re
     links = re.findall(r'<a class="t" data-t="(\d+)" href="([^"]+)"', html)
     times = {int(t) for t, _ in links}
@@ -429,8 +429,8 @@ def test_every_timestamp_can_play_the_local_copy(info):
 
 def test_transcript_cues_carry_their_start(info):
     html = cli.render_page(info, None, {}, dt.date(2026, 11, 6),
-                               transcript_spec=[("timed", None), ("plain", None),
-                                                ("dual", "pl")])
+                           transcript_spec=[("timed", None), ("plain", None),
+                                            ("dual", "pl")])
     assert '<div class="cue" data-c="0"><span class="time">' in html
     assert '<div class="bi-row" data-c="0"><span class="time">' in html
     assert '<p><span data-c="0">' in html
@@ -568,11 +568,11 @@ def owner_data(*urls: str) -> dict:
 def test_channel_avatar_is_read_from_the_owner_row():
     data = owner_data("https://yt3.ggpht.test/a=s48", "https://yt3.ggpht.test/a=s88",
                       "https://yt3.ggpht.test/a=s176")
-    assert cli.parse_channel_avatar(data) == "https://yt3.ggpht.test/a=s176"  # largest
-    assert cli.parse_channel_avatar(owner_data("//yt3.ggpht.test/b=s48")) == \
+    assert fetching.parse_channel_avatar(data) == "https://yt3.ggpht.test/a=s176"  # largest
+    assert fetching.parse_channel_avatar(owner_data("//yt3.ggpht.test/b=s48")) == \
         "https://yt3.ggpht.test/b=s48"
-    assert cli.parse_channel_avatar(owner_data()) is None
-    assert cli.parse_channel_avatar({}) is None
+    assert fetching.parse_channel_avatar(owner_data()) is None
+    assert fetching.parse_channel_avatar({}) is None
 
 
 def channel_row(html: str) -> str:
@@ -583,7 +583,7 @@ def test_channel_avatar_without_a_comment_of_the_uploader(info):
     info["comments"] = [c for c in info["comments"] if not c.get("author_is_uploader")]
     info[common.CHANNEL_AVATAR_KEY] = "https://yt3.ggpht.test/owner=s176"
     html = cli.render_page(info, None, {"https://yt3.ggpht.test/owner=s176":
-                                            "data:image/png;base64,AAAA"}, DAY)
+                                        "data:image/png;base64,AAAA"}, DAY)
     assert 'class="avatar av0"' in channel_row(html)
     assert '.av0{background-image:url("data:image/png;base64,AAAA")}' in html
 
@@ -603,7 +603,7 @@ def test_channel_avatar_prefers_the_watch_page_and_falls_back_to_a_comment(info)
 
 
 def test_watch_page_gives_the_channel_avatar(info, fake_ydl):
-    cli.add_watch_page_data(fake_ydl(webpage=watch_page(
+    fetching.add_watch_page_data(fake_ydl(webpage=watch_page(
         owner_data("https://yt3.ggpht.test/o=s48"), {})), info)
     assert info[common.CHANNEL_AVATAR_KEY] == "https://yt3.ggpht.test/o=s48"
 
@@ -616,7 +616,7 @@ def test_channel_avatar_is_downloaded_small_also_with_no_avatars(capsys, info, t
         (tmp_path / folder).mkdir()
         (tmp_path / folder / "x.info.json").write_text(json.dumps(info), encoding="utf-8")
     requested = []
-    monkeypatch.setattr(cli, "fetch_image",
+    monkeypatch.setattr(fetching, "fetch_image",
                         lambda url: requested.append(url) or "data:image/png;base64,AAAA")
     cli.main(["--json", "use", "x.info.json", "-o", str(tmp_path / "a")])
     assert f"https://yt3.ggpht.test/owner=s{common.AVATAR_SIZE}" in requested
@@ -659,7 +659,7 @@ def test_explore_covers_keep_their_shape(info, chromium, tmp_path):
                                                ("Podcast", "https://i.test/square.jpg"),
                                                ("Not downloaded " * 12, "https://i.test/none.jpg"))]
     info[common.EXTRAS_KEY] = [{"type": "playlists", "title": "Explore this course",
-                                 "items": items}]
+                                "items": items}]
     html = cli.render_page(info, None, {}, DAY, extra_images={
         "https://i.test/wide.jpg": svg(320, 180), "https://i.test/square.jpg": svg(240, 240)})
     path = tmp_path / "page.html"
@@ -691,12 +691,12 @@ def png(width: int, height: int) -> str:
 
 
 def test_the_full_avatar_address():
-    assert (cli.full_avatar_url("https://yt3.ggpht.com/abc=s176-c-k-c0x00ffffff-no-rj")
+    assert (fetching.full_avatar_url("https://yt3.ggpht.com/abc=s176-c-k-c0x00ffffff-no-rj")
             == "https://yt3.ggpht.com/abc=s0-c-k-c0x00ffffff-no-rj")
-    assert cli.full_avatar_url("https://yt3.ggpht.com/owner=s88") == \
+    assert fetching.full_avatar_url("https://yt3.ggpht.com/owner=s88") == \
         "https://yt3.ggpht.com/owner=s0"
-    assert cli.full_avatar_url("https://example.org/a.png") is None   # no size: none
-    assert cli.full_avatar_url(None) is None
+    assert fetching.full_avatar_url("https://example.org/a.png") is None   # no size: none
+    assert fetching.full_avatar_url(None) is None
 
 
 def test_the_full_avatar_is_kept_in_the_page_and_taken_from_it(capsys, info, tmp_path,
@@ -705,14 +705,14 @@ def test_the_full_avatar_is_kept_in_the_page_and_taken_from_it(capsys, info, tmp
     info[common.CHANNEL_AVATAR_KEY] = "https://yt3.ggpht.com/owner=s176"
     (tmp_path / "x.info.json").write_text(json.dumps(info), encoding="utf-8")
     requested = []
-    monkeypatch.setattr(cli, "fetch_image",
+    monkeypatch.setattr(fetching, "fetch_image",
                         lambda url: requested.append(url) or "data:image/png;base64,AAAA")
     cli.main(["x.info.json", "-o", str(tmp_path), "--json", "use"])
     assert "https://yt3.ggpht.com/owner=s0" in requested
     page = next(tmp_path.glob("*.html"))
     html = page.read_text("utf-8")
     channel = html[html.index('<div class="channel">'):html.index('<div class="facts">')]
-    key = cli.image_key("https://yt3.ggpht.com/owner=s0")
+    key = fetching.image_key("https://yt3.ggpht.com/owner=s0")
     assert ' data-full aria-hidden="true"' in channel
     assert (f'<template class="full-avatar"><img class="full-avatar" '
             f'src="data:image/png;base64,AAAA" data-key="{key}" alt=""></template>') in channel
@@ -725,7 +725,7 @@ def test_the_full_avatar_is_kept_in_the_page_and_taken_from_it(capsys, info, tmp
     assert f'data-key="{key}"' in page.read_text("utf-8")
     # not downloaded: the small one only, no click, a note
     page.unlink()
-    monkeypatch.setattr(cli, "fetch_image",
+    monkeypatch.setattr(fetching, "fetch_image",
                         lambda url: None if "=s0" in url else "data:image/png;base64,AAAA")
     cli.main(["x.info.json", "-o", str(tmp_path), "--json", "use"])
     html = page.read_text("utf-8")
@@ -740,7 +740,7 @@ def test_a_click_opens_the_full_avatar_in_a_new_tab(info, chromium, tmp_path):
     small, big = "https://yt3.ggpht.com/owner=s176", "https://yt3.ggpht.com/owner=s0"
     path = tmp_path / "Title [TESTVIDEO01].html"
     path.write_text(cli.render_page(info, None, {small: png(8, 8)}, DAY,
-                                        extra_images={big: png(30, 20)}), encoding="utf-8")
+                                    extra_images={big: png(30, 20)}), encoding="utf-8")
     page = chromium.new_page()
     try:
         page.goto(path.as_uri())   # opened from the disk, as the user does
@@ -784,35 +784,35 @@ REID_AVATAR = ("https://yt3.ggpht.com/EW2Zwi9-6P2KOUSLRu96UtN-yzmSrjUxFGHShCPwQ9
 
 def test_the_channels_of_a_video_made_together():
     # x7Z_1miRWB8 "Masters of Scale and Reid Hoffman", from the watch page of 10.12.2026
-    assert cli.parse_collaborators(collaboration_data()) == [
+    assert fetching.parse_collaborators(collaboration_data()) == [
         {"name": "Masters of Scale", "channel_id": "UCiemDAS1bXMBTx3jIIOukFg",
          "handle": "@MastersofScale_", "subscribers": 161_000, "verified": True,
          "avatar": OWNER_AVATAR},
         {"name": "Reid Hoffman", "channel_id": "UCmeNQxKCoV3cULPuPbcj7Ag",
          "handle": "@reidhoffman", "subscribers": 118_000, "verified": False,
          "avatar": REID_AVATAR}]
-    assert cli.parse_collaborators({}) is None                   # one channel: none
+    assert fetching.parse_collaborators({}) is None                   # one channel: none
     for text, number in (("161K subscribers", 161_000), ("1.23M subscribers", 1_230_000),
                          ("987 subscribers", 987), ("1 subscriber", 1), ("2B subscribers", 2e9),
                          ("No subscribers", None), ("", None), ("1.2.3K subscribers", None)):
-        assert cli.subscriber_number(text) == number, text
+        assert fetching.subscriber_number(text) == number, text
 
 
 def test_the_owner_from_the_channels_not_from_yt_dlp():
     # yt-dlp: 161 (from "161 thousand subscribers"), no badge, no avatar
     info = {"channel_follower_count": 161, "channel_is_verified": None,
             common.CHANNEL_AVATAR_KEY: None}
-    channels = cli.parse_collaborators(collaboration_data())
-    cli.set_collaborators(info, channels)
+    channels = fetching.parse_collaborators(collaboration_data())
+    fetching.set_collaborators(info, channels)
     assert info == {"channel_follower_count": 161_000, "channel_is_verified": True,
                     common.CHANNEL_AVATAR_KEY: OWNER_AVATAR,
                     common.COLLABORATORS_KEY: channels}
-    cli.set_collaborators(info, None)        # a video of one channel: no key
+    fetching.set_collaborators(info, None)        # a video of one channel: no key
     assert common.COLLABORATORS_KEY not in info and info["channel_follower_count"] == 161_000
 
 
 def test_a_refresh_reads_the_channels_from_the_watch_page_read_now():
-    channels = cli.parse_collaborators(collaboration_data())
+    channels = fetching.parse_collaborators(collaboration_data())
     info = {"channel_follower_count": 161}       # saved before
     fresh = {common.MARKERS_KEY: [], common.COLLABORATORS_KEY: channels,
              "channel_follower_count": 161_000, "comments": None}
@@ -830,15 +830,15 @@ def together(info):
                 channel_follower_count=161, channel_is_verified=None)
     info[common.CHANNEL_AVATAR_KEY] = None
     info["comments"] = []
-    cli.set_collaborators(info, cli.parse_collaborators(collaboration_data()))
+    fetching.set_collaborators(info, fetching.parse_collaborators(collaboration_data()))
     return info
 
 
 def test_each_channel_under_the_video_as_one_alone(info):
     info = together(info)
     small = {OWNER_AVATAR: "data:image/png;base64,AAAA", REID_AVATAR: "data:image/png;base64,BBBB"}
-    full = {cli.full_avatar_url(OWNER_AVATAR): "data:image/png;base64,CCCC",
-            cli.full_avatar_url(REID_AVATAR): "data:image/png;base64,DDDD"}
+    full = {fetching.full_avatar_url(OWNER_AVATAR): "data:image/png;base64,CCCC",
+            fetching.full_avatar_url(REID_AVATAR): "data:image/png;base64,DDDD"}
     html = cli.render_page(info, None, small, DAY, extra_images=full)
     row = html[html.index('<div class="channels">'):html.index('<div class="facts">')]
     blocks = row.split('<div class="channel">')[1:]
@@ -858,7 +858,7 @@ def test_each_channel_under_the_video_as_one_alone(info):
     assert gaps["channel avatar full size"]["reason"] == ("2 of 2 full-size channel avatars "
                                                           "could not be downloaded")
     html = cli.render_page(info, None, small, DAY,
-                               extra_images={cli.full_avatar_url(REID_AVATAR): "data:x;base64,"})
+                           extra_images={fetching.full_avatar_url(REID_AVATAR): "data:x;base64,"})
     assert "channel avatars 2 of 2, at full size 1" in html
 
 
@@ -866,8 +866,8 @@ def test_each_channel_under_the_video_as_one_alone(info):
 def test_each_channel_opens_its_own_full_avatar(info, chromium, tmp_path):
     info = together(info)
     small = {OWNER_AVATAR: png(8, 8), REID_AVATAR: png(8, 8)}
-    full = {cli.full_avatar_url(OWNER_AVATAR): png(30, 20),
-            cli.full_avatar_url(REID_AVATAR): png(12, 34)}
+    full = {fetching.full_avatar_url(OWNER_AVATAR): png(30, 20),
+            fetching.full_avatar_url(REID_AVATAR): png(12, 34)}
     path = tmp_path / "Title [TESTVIDEO01].html"
     path.write_text(cli.render_page(info, None, small, DAY, extra_images=full),
                     encoding="utf-8")
@@ -901,11 +901,11 @@ def test_the_channels_read_with_care():
         "customContent"]["listViewModel"]["listItems"]
     # a subtitle without a handle: the count all the same, no handle
     items[1]["listItemViewModel"]["subtitle"]["content"] = "⁨118K subscribers⁩"
-    second = cli.parse_collaborators(data)[1]
+    second = fetching.parse_collaborators(data)[1]
     assert second["handle"] is None and second["subscribers"] == 118_000
     # a window with one channel only: not a video made together
     del items[1:]
-    assert cli.parse_collaborators(data) is None
+    assert fetching.parse_collaborators(data) is None
 
 
 def test_a_verified_channel_beside_the_owner_has_its_badge(info):
@@ -935,10 +935,10 @@ def made(capsys, tmp_path, monkeypatch, info, folder, *page):
     (tmp_path / folder).mkdir(exist_ok=True)
     (tmp_path / folder / "x.info.json").write_text(json.dumps(info), encoding="utf-8")
     requested = []
-    monkeypatch.setattr(cli, "fetch_image",
+    monkeypatch.setattr(fetching, "fetch_image",
                         lambda url: requested.append(url) or "data:image/png;base64,AAAA")
     assert cli.main(["x.info.json", "-o", str(tmp_path / folder), "--json", "use",
-                         *(["--page", *page] if page else [])]) == 0
+                     *(["--page", *page] if page else [])]) == 0
     html = next((tmp_path / folder).glob("*.html")).read_text("utf-8")
     command = re.search(r'<code class="command">(.*?)</code>', html).group(1)
     return [u for u in requested if "/a" in u and "yt3" in u], capsys.readouterr().out, command

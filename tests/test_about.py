@@ -8,7 +8,7 @@ import re
 import pytest
 
 import yt2html
-from yt2html import cli, common
+from yt2html import cli, common, fetching
 from conftest import caption_formats, watch_page
 
 DAY = dt.date(2026, 11, 5)
@@ -32,7 +32,7 @@ def row(html: str, name: str) -> str:
 def render(info, **options) -> str:
     options.setdefault("built", BUILT)
     return cli.render_page(info, options.pop("thumbnail", None), options.pop("avatars", {}),
-                               DAY, **options)
+                           DAY, **options)
 
 
 # --------------------------------------------------------------------------
@@ -109,14 +109,14 @@ def test_playlist_context_is_the_playlist_used(tmp_path, monkeypatch, info):
     playlist = "https://www.youtube.com/playlist?list=PLtest1234567890"
     entries = [{"_type": "url", "id": f"TESTVIDEO0{n}", "title": f"Episode {n}",
                 "url": f"https://www.youtube.com/watch?v=TESTVIDEO0{n}"} for n in (1, 2, 3)]
-    monkeypatch.setattr(cli, "fetch_playlist", lambda source, args: {"title": "Test playlist",
-                                                                  "entries": entries})
+    monkeypatch.setattr(fetching, "fetch_playlist", lambda source, args: {"title": "Test playlist",
+                                                                   "entries": entries})
     monkeypatch.setattr(cli, "fetch_info",
                         lambda source, args: {**info, "id": cli.video_id_from_url(source)})
     assert cli.main([playlist, "-o", str(tmp_path), "--json", "add"]) == 0
     saved = json.loads(next(tmp_path.glob("*TESTVIDEO02*.info.json")).read_text("utf-8"))
     assert saved[common.PLAYLIST_KEY] == {"id": "PLtest1234567890", "title": "Test playlist",
-                                           "position": 2, "count": 3}
+                                          "position": 2, "count": 3}
     html = next(tmp_path.glob("*TESTVIDEO02*.html")).read_text("utf-8")
     assert row(html, "Playlist") == "video 2 of 3 in Test playlist"
     # a single video given separately is not "from a playlist"
@@ -127,7 +127,7 @@ def test_playlist_context_is_the_playlist_used(tmp_path, monkeypatch, info):
 
 
 def test_fetch_info_keeps_the_download_settings(monkeypatch, info, capsys):
-    monkeypatch.setattr(cli, "add_watch_page_data", lambda ydl, i, cards=True: None)
+    monkeypatch.setattr(fetching, "add_watch_page_data", lambda ydl, i, cards=True: None)
 
     signed = []
 
@@ -164,7 +164,7 @@ def test_fetch_info_keeps_the_download_settings(monkeypatch, info, capsys):
     today = cli.dt.date.today().isoformat()
     c = fetched["comments"][1]                         # each comment: the time it came with
     assert c[common.TIME_KEY] == {"first": {"text": c["_time_text"], "date": today,
-                                             "timestamp": c["timestamp"]}, "seen": today}
+                                            "timestamp": c["timestamp"]}, "seen": today}
     monkeypatch.setattr(cli.shutil, "which", lambda name: name == "deno" and "/bin/deno")
     assert cli.fetch_info("u", args)[common.DOWNLOAD_KEY]["deno"] is True
     # --transcript dual: translations a random 10-30 s after fetching started
@@ -178,7 +178,7 @@ def test_fetch_info_keeps_the_download_settings(monkeypatch, info, capsys):
     assert asked[0][1].gap == 40.0          # the gap kept for the console
     # what did not come is in the data
     monkeypatch.setattr(cli, "fetch_transcript", lambda ydl, i, gaps, languages, not_before:
-                        cli.note_gap(gaps, "transcript pl", "refused", again=True))
+                        fetching.note_gap(gaps, "transcript pl", "refused", again=True))
     fetched = cli.fetch_info("u", cli.parse_args(["u", "--transcript", "dual:pl"]))
     assert fetched[common.NOT_SAVED_KEY]["transcript pl"]["reason"] == "refused"
 
@@ -238,7 +238,7 @@ def test_command_names_all_comments_now_that_the_default_is_a_limit(info):
 def test_command_has_the_settings_that_shaped_the_page(info):
     info[common.LIMIT_KEY] = 500
     info[common.DOWNLOAD_KEY] = {"yt2html": "0.6.0", "signed_in": True,
-                                  "cookies_from_browser": "firefox"}
+                                 "cookies_from_browser": "firefox"}
     html = render(info, transcript_spec=[("timed", None), ("dual", "pl")],
                   theme="light", show_snapshot=False, no_avatars=True)
     # no --cookies: a session of this computer, not the copy (the user, 16.12.2026)
@@ -275,7 +275,7 @@ def test_command_left_out_comments_and_transcript(info):
     assert command(render(info)) == "yt2html TESTVIDEO01 --page comments:no"
     # asked for, but none came: only its note says so
     info[common.NOT_SAVED_KEY] = {"transcript": {"reason": "the video has no captions",
-                                                  "again": False}}
+                                                 "again": False}}
     assert command(render(info)) == "yt2html TESTVIDEO01 --page comments:no --transcript"
     # asked for at download, not shown now
     assert command(render(info, transcript_spec=[])) == "yt2html TESTVIDEO01 --page comments:no"
@@ -283,7 +283,7 @@ def test_command_left_out_comments_and_transcript(info):
     del info[common.CARDS_KEY]
     assert command(render(info)) == "yt2html TESTVIDEO01 --page comments:no,cards:no --transcript"
     info[common.NOT_SAVED_KEY]["cards"] = {"reason": "the video page was not read",
-                                            "again": False}
+                                           "again": False}
     assert command(render(info)) == "yt2html TESTVIDEO01 --page comments:no --transcript"
 
 
@@ -304,7 +304,7 @@ def test_command_of_a_page_built_from_saved_data(capsys, tmp_path, info):
     saved = tmp_path / "p" / "x.info.json"
     saved.write_text(json.dumps(info), encoding="utf-8")
     cli.main([str(saved), "-o", str(tmp_path / "p"), "--transcript",
-                  "timed", "--json", "use", "--page", "theme:dark,cards:no"])
+              "timed", "--json", "use", "--page", "theme:dark,cards:no"])
     html = next((tmp_path / "p").glob("*.html")).read_text("utf-8")
     assert command(html) == ("yt2html TESTVIDEO01 --page comments:50,cards:no,avatars:yes,theme:dark "
                              "--transcript timed")
@@ -321,7 +321,7 @@ def test_command_of_a_page_built_from_saved_data(capsys, tmp_path, info):
     ("chrome+gnomekeyring:Profile 2", ("chrome", "Profile 2", "GNOMEKEYRING", None)),
 ])
 def test_cookies_spec_is_split_like_yt_dlp_does(spec, expected):
-    assert cli.cookies_spec(spec) == expected
+    assert fetching.cookies_spec(spec) == expected
 
 
 def test_cookies_spec_errors_come_before_any_download(capsys):
@@ -332,7 +332,7 @@ def test_cookies_spec_errors_come_before_any_download(capsys):
 
 
 def test_fetch_info_gives_yt_dlp_the_split_spec(monkeypatch, info):
-    monkeypatch.setattr(cli, "add_watch_page_data", lambda ydl, i, cards=True: None)
+    monkeypatch.setattr(fetching, "add_watch_page_data", lambda ydl, i, cards=True: None)
     seen = {}
 
     class Fake:
@@ -344,10 +344,10 @@ def test_fetch_info_gives_yt_dlp_the_split_spec(monkeypatch, info):
 
     monkeypatch.setattr(cli.yt_dlp, "YoutubeDL", Fake)
     cli.fetch_info("u", cli.parse_args(["u", "--cookies",
-                                                 "firefox:fTW1hk7Y.Profile 1"]))
+                                         "firefox:fTW1hk7Y.Profile 1"]))
     assert seen["cookiesfrombrowser"] == ("firefox", "fTW1hk7Y.Profile 1", None, None)
     # a single format: yt-dlp does not warn about a missing ffmpeg (a page needs none)
-    assert seen["format"] == cli.NO_MERGE_FORMAT == "bv*/b/ba"
+    assert seen["format"] == fetching.NO_MERGE_FORMAT == "bv*/b/ba"
 
 
 def test_only_cookies(info, capsys):
@@ -374,12 +374,12 @@ def test_only_cookies(info, capsys):
 # --------------------------------------------------------------------------
 
 def test_video_page_status(info, fake_ydl):
-    cli.add_watch_page_data(fake_ydl(webpage=watch_page({}, {})), info)
-    assert cli.watch_page_status(info) == "read" and info[common.COMMENTS_MESSAGE_KEY] is None
+    fetching.add_watch_page_data(fake_ydl(webpage=watch_page({}, {})), info)
+    assert fetching.watch_page_status(info) == "read" and info[common.COMMENTS_MESSAGE_KEY] is None
     assert common.NOT_SAVED_KEY not in info
     assert row(render(info), "Video page") == "read"
-    cli.add_watch_page_data(fake_ydl(webpage=watch_page({})), info)
-    assert cli.watch_page_status(info) == "partial"
+    fetching.add_watch_page_data(fake_ydl(webpage=watch_page({})), info)
+    assert fetching.watch_page_status(info) == "partial"
     assert info[common.NOT_SAVED_KEY]["watch page"]["reason"].startswith(
         "read without the player data (")
     assert row(render(info), "Video page") == \
@@ -390,8 +390,8 @@ def test_video_page_status(info, fake_ydl):
             raise OSError("offline")
 
     info[common.COMMENTS_MESSAGE_KEY] = "x"
-    cli.add_watch_page_data(Broken(), info)
-    assert cli.watch_page_status(info) == "failed" and info[common.COMMENTS_MESSAGE_KEY] is None
+    fetching.add_watch_page_data(Broken(), info)
+    assert fetching.watch_page_status(info) == "failed" and info[common.COMMENTS_MESSAGE_KEY] is None
     assert info[common.NOT_SAVED_KEY] == {
         "watch page": {"reason": "could not be read (offline)", "date": dt.date.today().isoformat(),
                        "again": False},
@@ -403,14 +403,14 @@ def test_video_page_status(info, fake_ydl):
     assert "the channel avatar only from the author's comments" in text
     # read again: its notes go (a reading decides them), others stay
     info[common.NOT_SAVED_KEY]["audio de"] = {"reason": "r", "again": True}
-    cli.add_watch_page_data(fake_ydl(webpage=watch_page({}, {})), info)
+    fetching.add_watch_page_data(fake_ydl(webpage=watch_page({}, {})), info)
     assert info[common.NOT_SAVED_KEY] == {"audio de": {"reason": "r", "again": True}}
 
 
 def test_markers_from_the_page(info):
     assert row(render(info), "Markers") == "chapters (3), from the description; walkthroughs (1)"
     info[common.NOT_SAVED_KEY] = {"watch page": {"reason": "read without the player data",
-                                                  "again": False}}  # only the player data missing
+                                                 "again": False}}  # only the player data missing
     assert row(render(info), "Markers") == "chapters (3), from the description; walkthroughs (1)"
     info[common.MARKERS_KEY][0]["source"] = "auto"
     assert row(render(info), "Markers").startswith("chapters (3), auto-generated by YouTube;")
@@ -452,7 +452,7 @@ REDIRECT = "https://www.youtube.com/redirect?event=infocard&redir_token=x"
 def test_info_cards_row(info):
     assert row(render(info), "Info cards") == "left out"
     info[common.NOT_SAVED_KEY] = {"cards": {"reason": "the video page was not read",
-                                             "again": False}}
+                                            "again": False}}
     assert row(render(info), "Info cards") == "unknown (the video page could not be read)"
     info[common.CARDS_KEY] = []
     assert row(render(info), "Info cards") == "none"
@@ -464,7 +464,7 @@ def test_info_cards_row(info):
 
 def test_info_cards_kinds_in_a_fixed_order_and_redirects(info):
     info[common.CARDS_KEY] = [card("link", REDIRECT), card("video"), card("playlist"),
-                               card("link", "https://example.org/"), card("video")]
+                              card("link", "https://example.org/"), card("video")]
     assert row(render(info), "Info cards") == \
         "5 cards: 2 videos, 1 playlist, 2 links (1 kept as a YouTube redirect)"
     info[common.CARDS_KEY] = [card("link", REDIRECT), card("link", REDIRECT)]
@@ -490,7 +490,7 @@ def test_transcript_left_out_or_missing(info):
     del info[common.TRANSCRIPT_KEY]
     assert row(render(info), "Transcript") == "left out"
     info[common.NOT_SAVED_KEY] = {"transcript": {"reason": "could not be downloaded (HTTP Error 429)",
-                                                  "date": "2026-11-05", "again": False}}
+                                                 "date": "2026-11-05", "again": False}}
     assert row(render(info), "Transcript") == "none: HTTP 429"   # (an HTTP error by its code)
     info[common.NOT_SAVED_KEY]["transcript"]["reason"] = "the video has no captions"
     assert row(render(info), "Transcript") == "none: the video has no captions"
@@ -503,7 +503,7 @@ def test_transcript_language_features_and_versions(info):
     assert row(render(info), "Transcript") == "Original: English, auto-generated (×1)"
     info[common.TRANSCRIPT_KEY]["translations"] = saved
     info[common.TRANSCRIPT_KEY]["translations"]["de"] = {"language": "de", "name": "German",
-                                                          "cues": []}
+                                                         "cues": []}
     spec = [("timed", None), ("dual", "pl"), ("dual", "de")]
     # each transcript once, the original first, with the number of its sections
     assert row(render(info, transcript_spec=spec), "Transcript") == (
@@ -519,7 +519,7 @@ def test_the_row_describes_the_page_not_the_saved_data(info):
 
 def test_author_subtitles_of_an_unknown_original_language(info):
     info[common.TRANSCRIPT_KEY].update(name="German", language="de", kind="manual",
-                                        original=False, translations={})
+                                       original=False, translations={})
     assert row(render(info), "Transcript") == "Original (uncertain): German, by the author (×1)"
     info[common.OLANG_KEY] = "de"
     assert row(render(info), "Transcript") == \
@@ -553,7 +553,7 @@ def test_comments_row(info):
     # one of each, and the thousands as everywhere else (before 0.15.9: 1200 threads, 1100 replies)
     info["comments"] = [{"id": "a", "parent": "root"}, {"id": "b", "parent": "a"}]
     assert cli.about_comments(info).startswith("2 downloaded, YouTube's count unknown; "
-                                                   "1 thread, 1 reply; ")
+                                               "1 thread, 1 reply; ")
     info["comments"] = ([{"id": f"r{i}", "parent": "root"} for i in range(1200)]
                         + [{"id": f"a{i}", "parent": "r0"} for i in range(1100)])
     assert "; 1\u00a0200 threads, 1\u00a0100 replies; " in cli.about_comments(info)
@@ -607,7 +607,7 @@ def test_images_row(info):
         "thumbnail 1280×720; channel avatar; comment avatars 5 of 5; no other images"
     del avatars["https://yt3.ggpht.test/@newest=s88-c-k-c0x00ffffff-no-rj"]
     info[common.CARDS_KEY] = [{"type": "video", "image": "https://img.test/a"},
-                               {"type": "video", "image": "https://img.test/b"}]
+                              {"type": "video", "image": "https://img.test/b"}]
     html = render(info, avatars=avatars, extra_images={"https://img.test/a": "data:,x"})
     assert row(html, "Images") == \
         "no thumbnail; channel avatar; comment avatars 4 of 5 (1 shown as letters); other images 1 of 2"
@@ -1190,7 +1190,7 @@ def test_video_formats_name_the_audio_languages(info):
     else YouTube's list of translation languages, else the code."""
     hls = {"protocol": "m3u8_native"}
     info[common.TRANSLATIONS_KEY] = {"pt-BR": "Portuguese (Brazil)", "de": "German",
-                                      "iw": "Hebrew", "fr": "French"}
+                                     "iw": "Hebrew", "fr": "French"}
     info["formats"] = [
         vfmt("137", 1080, "avc1.640028", 100 * MB),
         afmt("140", "mp4a.40.2", 9 * MB, "en-US", format_note="English (US) original (default), medium"),
@@ -1211,7 +1211,7 @@ def test_video_formats_name_the_audio_languages(info):
         ["xx", "xx", "dubbed"]]
     # HLS notes are in the track's own language: not used
     assert cli.language_name(info, [afmt("234", "mp4a.40.2", None, "fr", format_note=
-                                             "Français - dubbed-auto", **hls)], "fr") == "French"
+                                         "Français - dubbed-auto", **hls)], "fr") == "French"
     assert cli.language_name({}, [], "pl") == "pl"
 
 
@@ -1314,7 +1314,7 @@ def test_format_list_audio_lines(info):
         "  1080p, 25 fps  (1080p25)  av1  ~300 MB", "audio: none", "subtitles: none"]   # no audio: no default
     info["formats"] = [vfmt("244", 480, "vp9", 50 * MB)]
     assert cli.format_list(info)[1] == ("image: nothing a download can take "
-                                            "(no av1 or h264 up to 1080p)")
+                                        "(no av1 or h264 up to 1080p)")
     del info["formats"]
     assert cli.format_list(info)[1:] == [   # --video formats: now, without the day
         "YouTube sent no video or audio formats without a message. This usually passes, so "
@@ -1364,7 +1364,7 @@ def test_video_formats_option_fetches_only_the_video_data(capsys, monkeypatch, i
     monkeypatch.setattr(cli.yt_dlp, "YoutubeDL", Fake)
     monkeypatch.setattr(cli.shutil, "which", lambda name: None)
     code = cli.main(["--video", "formats", "TESTVIDEO02", "TESTVIDEO01",
-                         "PLeBgIYTbh-CzUlJnPXenyingrNSXQgFoa", "--cookies", "firefox"])
+                     "PLeBgIYTbh-CzUlJnPXenyingrNSXQgFoa", "--cookies", "firefox"])
     out = capsys.readouterr().out
     assert code == 1
     assert "getcomments" not in seen["opts"] and seen["opts"]["cookiesfrombrowser"][0] == "firefox"
@@ -1574,7 +1574,7 @@ def test_the_bot_check_is_seen_as_yt_dlp_reports_it(capsys):
     """yt-dlp's own path: the extractor's raise_no_formats() with
     ignore_no_formats_error gives a warning; it is seen, and still printed."""
     with cli.yt_dlp.YoutubeDL({"quiet": True, "ignore_no_formats_error": True}) as ydl:
-        seen = cli.watch_bot_check(ydl)
+        seen = fetching.watch_bot_check(ydl)
         extractor = ydl.get_info_extractor("Youtube")
         extractor.raise_no_formats("Sign in to confirm your age", expected=True)
         assert seen == []                                   # an age check is not it
@@ -1645,21 +1645,21 @@ def test_video_formats_name_the_bot_check(capsys, monkeypatch, info, extra, note
 
 
 def test_a_page_fetch_names_the_bot_check(capsys, monkeypatch, info):
-    monkeypatch.setattr(cli, "add_watch_page_data", lambda ydl, i, cards=True: None)
+    monkeypatch.setattr(fetching, "add_watch_page_data", lambda ydl, i, cards=True: None)
     monkeypatch.setattr(cli.yt_dlp, "YoutubeDL", bot_checking_ydl(info))
     fetched = cli.fetch_info("u", cli.parse_args(["u"]))
     assert ("  Note: YouTube asked to confirm you're not a bot, so some of the video's data may "
             "be missing; try later or with --cookies BROWSER") in capsys.readouterr().out
-    assert cli.BOT_CHECK_KEY not in cli.saved_form(fetched)   # for the run only
+    assert fetching.BOT_CHECK_KEY not in cli.saved_form(fetched)   # for the run only
     warning = cli.uncertain_warning(fetched)
     assert warning.endswith("--olang CODE; or make the page again later.")
-    del fetched[cli.BOT_CHECK_KEY]
+    del fetched[fetching.BOT_CHECK_KEY]
     assert cli.uncertain_warning(fetched).endswith(
         "or make the page again later; if YouTube asked you to confirm you're not a bot, try "
         "with --cookies.")
     monkeypatch.setattr(cli.yt_dlp, "YoutubeDL",
                         bot_checking_ydl(info, "some other reason"))
-    assert cli.BOT_CHECK_KEY not in cli.fetch_info("u", cli.parse_args(["u"]))
+    assert fetching.BOT_CHECK_KEY not in cli.fetch_info("u", cli.parse_args(["u"]))
     assert "not a bot" not in capsys.readouterr().out
 
 
@@ -1669,7 +1669,7 @@ SME = "Video unavailable. It was blocked due to the claimed content by SME."
 
 
 def test_youtube_s_words_without_yt_dlp_s_advice():
-    words = cli.youtube_words
+    words = fetching.youtube_words
     assert words(SME) == SME
     assert words(f"Sign in to confirm you're not a bot. {HINT}", HINT) == (
         "Sign in to confirm you're not a bot.")
@@ -1689,7 +1689,7 @@ def test_the_reason_is_seen_as_yt_dlp_passes_it(capsys):
     """yt-dlp's own path: its YouTube extractor's raise_no_formats(), with
     its real sign-in hint; still printed as yt-dlp's warning."""
     with cli.yt_dlp.YoutubeDL({"quiet": True, "ignore_no_formats_error": True}) as ydl:
-        said = cli.watch_no_formats(ydl)
+        said = fetching.watch_no_formats(ydl)
         extractor = ydl.get_info_extractor("Youtube")
         extractor.raise_no_formats(SME, expected=True)
         extractor.raise_no_formats(
@@ -1699,19 +1699,19 @@ def test_the_reason_is_seen_as_yt_dlp_passes_it(capsys):
 
 
 def test_a_fetch_keeps_youtube_s_reason_while_there_are_no_formats(monkeypatch, info):
-    monkeypatch.setattr(cli, "add_watch_page_data", lambda ydl, i, cards=True: None)
+    monkeypatch.setattr(fetching, "add_watch_page_data", lambda ydl, i, cards=True: None)
     monkeypatch.setattr(cli.yt_dlp, "YoutubeDL", bot_checking_ydl(info, SME))
     fetched = cli.fetch_info("u", cli.parse_args(["u"]))
     today = dt.date.today().isoformat()
-    assert fetched[cli.NO_FORMATS_KEY] == {"date": today, "message": SME}
-    assert cli.saved_form(fetched)[cli.NO_FORMATS_KEY] == {"date": today, "message": SME}
+    assert fetched[fetching.NO_FORMATS_KEY] == {"date": today, "message": SME}
+    assert cli.saved_form(fetched)[fetching.NO_FORMATS_KEY] == {"date": today, "message": SME}
     monkeypatch.setattr(cli.yt_dlp, "YoutubeDL", bot_checking_ydl(info, None))
-    assert cli.fetch_info("u", cli.parse_args(["u"]))[cli.NO_FORMATS_KEY] == {
+    assert cli.fetch_info("u", cli.parse_args(["u"]))[fetching.NO_FORMATS_KEY] == {
         "date": today}                                    # none given: the day only
     for said, kept in (([""], {}), (["", SME], {"message": SME})):   # only yt-dlp's advice: none
         fresh = {"id": "x"}
         cli.note_no_formats(fresh, said)
-        assert fresh[cli.NO_FORMATS_KEY] == {"date": today, **kept}
+        assert fresh[fetching.NO_FORMATS_KEY] == {"date": today, **kept}
     # formats came (a reason said anyway): no key
 
     class WithFormats(bot_checking_ydl(info, SME)):
@@ -1719,12 +1719,12 @@ def test_a_fetch_keeps_youtube_s_reason_while_there_are_no_formats(monkeypatch, 
             self.extractor.raise_no_formats(SME, True)
             return {**info, "formats": video_formats_example()}
     monkeypatch.setattr(cli.yt_dlp, "YoutubeDL", WithFormats)
-    assert cli.NO_FORMATS_KEY not in cli.fetch_info("u", cli.parse_args(["u"]))
+    assert fetching.NO_FORMATS_KEY not in cli.fetch_info("u", cli.parse_args(["u"]))
 
 
 def test_the_one_wording_on_the_page_in_about_and_in_show(info):
     info.pop("formats", None)
-    info[cli.NO_FORMATS_KEY] = {"date": "2026-12-14", "message": "A <b> & B."}
+    info[fetching.NO_FORMATS_KEY] = {"date": "2026-12-14", "message": "A <b> & B."}
     said = ("YouTube sent no video or audio formats on 14.12.2026 with the message: "
             "A &lt;b&gt; &amp; B.")
     html = render(info)

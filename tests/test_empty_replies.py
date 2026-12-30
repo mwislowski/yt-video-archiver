@@ -8,7 +8,7 @@ import re
 
 import pytest
 
-from yt2html import cli, common
+from yt2html import cli, common, fetching
 from test_about import render, row
 
 DAY = "2026-12-29"
@@ -20,12 +20,12 @@ def give_up(extractor):
     _extract_response() uses it, asks again and then goes on."""
     for retry in extractor.RetryManager(fatal=False):
         retry.error = cli.yt_dlp.utils.ExtractorError("Incomplete data received",
-                                                          expected=True)
+                                                      expected=True)
 
 
 def test_the_empty_thread_is_seen_as_yt_dlp_reports_it(capsys):
     with cli.yt_dlp.YoutubeDL({}) as ydl:
-        empty = cli.watch_empty_replies(ydl)
+        empty = fetching.watch_empty_replies(ydl)
         extractor = ydl.get_info_extractor("Youtube")
         give_up(extractor)                                  # no thread named: not counted
         extractor.to_screen(NOTE)
@@ -48,26 +48,26 @@ def comments(info):
 
 
 def test_the_thread_of_the_number(capsys, info):
-    cli.mark_empty_replies(info, [3, 5, 99, 0], DAY)    # N2; N2r2, a reply of N2; none
+    fetching.mark_empty_replies(info, [3, 5, 99, 0], DAY)    # N2; N2r2, a reply of N2; none
     marked = [c["id"] for c in info["comments"] if c.get(common.REPLIES_MISSING_KEY)]
     assert marked == ["N2"] and info["comments"][2][common.REPLIES_MISSING_KEY] == DAY
     assert capsys.readouterr().out.strip().endswith(
         "Note: YouTube sent the replies of 1 comment thread empty (also after 3 retries); "
         "the page says where.")
-    cli.mark_empty_replies(info, [1, 7], DAY)
+    fetching.mark_empty_replies(info, [1, 7], DAY)
     assert "replies of 2 comment threads empty" in capsys.readouterr().out
     # a reply whose thread is not there, parents that go round: the reply itself
     loop = [{"id": "a", "parent": "b"}, {"id": "b", "parent": "a"}]
-    assert cli.thread_of(loop[0], {c["id"]: c for c in loop})["id"] in ("a", "b")
-    assert cli.thread_of({"id": "r", "parent": "x"}, {})["id"] == "r"
+    assert fetching.thread_of(loop[0], {c["id"]: c for c in loop})["id"] in ("a", "b")
+    assert fetching.thread_of({"id": "r", "parent": "x"}, {})["id"] == "r"
     capsys.readouterr()
-    cli.mark_empty_replies(info, [99], DAY)
-    cli.mark_empty_replies(info, [], DAY)
+    fetching.mark_empty_replies(info, [99], DAY)
+    fetching.mark_empty_replies(info, [], DAY)
     assert capsys.readouterr().out == ""
 
 
 def test_fetch_info_marks_them(monkeypatch, info, capsys):
-    monkeypatch.setattr(cli, "add_watch_page_data", lambda ydl, i, cards=True: None)
+    monkeypatch.setattr(fetching, "add_watch_page_data", lambda ydl, i, cards=True: None)
 
     class Fake:
         def __init__(self, opts): pass
