@@ -4,6 +4,10 @@ All notable changes to this project. Versions before 1.0: the third number for f
 
 ## [Unreleased]
 
+### Changed
+
+- **The players of a video's page and of an index are one piece of code** (inside the program: the module `yt2html_player.py`, with one script core that both players build on). They look and work as before. Pages and indexes made from now on carry the new script, about 2 kilobytes more; those made before keep their own and work as they did.
+
 ## [0.17.5] - 2026-12-30
 
 ### Changed
