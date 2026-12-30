@@ -10,6 +10,7 @@ import pytest
 
 import yt2html
 from conftest import caption_formats
+from test_players import FULL, jumps, open_player, spy
 
 DAY = dt.date(2026, 11, 24)
 SHORT = Path(__file__).parent / "data" / "short.webm"
@@ -122,12 +123,25 @@ def test_the_console_names_what_changed(capsys, tmp_path, info):
     assert "  Transcript: dual:en: the same as timed; shown once." in out
 
 
-def test_the_player_takes_the_original_and_one_button_per_translation():
-    js = yt2html.PLAYER_JS
-    assert "var lists = everyList.filter(function (list) { return !list.section.hidden; });" in js
-    assert "var source = originals.filter(timed)[0] || originals[0];" in js
-    assert "if (!group.variants.some(function (v) { return v.kind === kind; })) {" in js
-    assert "textOf(translation.els[j], translation.col)" in js
+@pytest.mark.browser
+def test_the_lines_come_from_the_original_with_timestamps_or_a_hidden_one(info, chromium,
+                                                                         tmp_path):
+    """The sentences under the video are the original's: of its transcript
+    with timestamps before its continuous one, and with only a translation
+    on the page of the hidden original, which Follow does not go through."""
+    page = open_player(chromium, tmp_path, render(info, [("plain", None), ("timed", None)]))
+    page.click("[data-do=subtitles]")
+    page.click(".now-playing")                          # shows the sentence in its transcript
+    assert page.evaluate("document.querySelector('.found').closest('section').className") \
+        == "transcript with-timestamps original"
+    page.close()
+    page = open_player(chromium, tmp_path, render(info, [("timed", "pl")]))
+    page.click("[data-do=subtitles]")
+    assert page.inner_text(".now-playing .current") == "Hello and welcome"
+    page.click("[data-do=follow]")
+    assert page.inner_text("[data-do=follow]") == "Follow"          # one transcript to follow
+    assert page.inner_text("section.transcript .now .text") == "pl: hello"
+    page.close()
 
 
 @pytest.mark.browser
@@ -1073,113 +1087,35 @@ def test_follow_goes_through_subtitles_of_their_own_in_the_browser(info, chromiu
 
 # The player's panel and Follow (the user, 29.11.2026) -----------------------------------------
 
-def open_player(chromium, tmp_path, html, viewport=None):
-    page_path = tmp_path / "Title [TESTVIDEO01].html"
-    page_path.write_text(html, encoding="utf-8")
-    shutil.copy(SHORT, tmp_path / "Title [TESTVIDEO01].webm")
-    page = chromium.new_page(viewport=viewport or {"width": 1280, "height": 800})
-    page.goto(page_path.as_uri())
-    page.click(".fact.play")
-    page.wait_for_function("document.querySelector('video').readyState >= 1")
-    return page
-
-
-SPY = """() => {   // the video at 50 s of 100, every jump noted (the test video is 1.5 s)
-  const v = document.querySelector('video');
-  v.pause();
-  window.jumps = [];
-  Object.defineProperty(v, 'currentTime', {get: () => 50, set: t => window.jumps.push(t),
-                                           configurable: true});
-  Object.defineProperty(v, 'duration', {get: () => 100, configurable: true});
-  document.activeElement.blur();
-}"""
-LABELS = """() => ['back', 'forward'].map(d => {
-  const b = document.querySelector('.player [data-do=' + d + ']');
-  return [b.textContent, b.title, b.getAttribute('aria-label')];
-})"""
-LONG = [["−10 s", "10 s back (←)", "10 seconds back"],
-        ["+10 s", "10 s forward (→)", "10 seconds forward"]]
-SHORT_WORDS = [["−3 s", "3 s back (Shift+←)", "3 seconds back"],
-               ["+3 s", "3 s forward (Shift+→)", "3 seconds forward"]]
-
-
-def steps_and_labels(page, title_selector):
-    """The steps of the arrows, Shift+arrows and the ±10 s buttons with and
-    without Shift, and the buttons' words while Shift is held (the user,
-    29.12.2026): returns the jumps."""
-    page.evaluate(SPY)
-    for key in ("ArrowLeft", "ArrowRight", "Shift+ArrowLeft", "Shift+ArrowRight"):
-        page.keyboard.press(key)
-    page.click(".player [data-do=back]")
-    page.click(title_selector)                      # a caret in the text, then Shift+click
-    page.click(".player [data-do=back]", modifiers=["Shift"])
-    assert page.evaluate("window.getSelection().isCollapsed")   # selects no text (Chromium)
-    page.click(".player [data-do=forward]", modifiers=["Shift"])
-    assert page.evaluate(LABELS) == LONG
-    page.keyboard.down("Shift")
-    assert page.evaluate(LABELS) == SHORT_WORDS
-    page.keyboard.up("Shift")
-    assert page.evaluate(LABELS) == LONG
-    # Shift pressed in another window: the first move shows it; leaving the window ends it
-    page.evaluate("document.dispatchEvent(new MouseEvent('mousemove', {shiftKey: true}))")
-    assert page.evaluate(LABELS) == SHORT_WORDS
-    page.evaluate("window.dispatchEvent(new Event('blur'))")
-    assert page.evaluate(LABELS) == LONG
-    return page.evaluate("window.jumps")
-
-
-# the handlers the page gives the browser's media controls, kept to be called
-MEDIA_HANDLERS = """
-window.handlers = {};
-if (navigator.mediaSession) navigator.mediaSession.setActionHandler = function (name, f) {
-  window.handlers[name] = f;
-};
-"""
-
-
 @pytest.mark.browser
-def test_shift_steps_three_seconds_and_shift_s_repeats(info, chromium, tmp_path):
-    page_path = tmp_path / "Title [TESTVIDEO01].html"
-    page_path.write_text(render(info, [("timed", None)]), encoding="utf-8")
-    shutil.copy(SHORT, tmp_path / "Title [TESTVIDEO01].webm")
-    page = chromium.new_page(viewport={"width": 1280, "height": 800})
-    page.add_init_script(MEDIA_HANDLERS)
-    page.goto(page_path.as_uri())
-    page.click(".fact.play")
-    page.wait_for_function("document.querySelector('video').readyState >= 1")
-    assert steps_and_labels(page, "h1") == [40, 60, 47, 53, 40, 47, 53]
-    page.evaluate("window.jumps = []")
+def test_shift_s_repeats_the_sentence_and_shift_d_goes_to_the_next(info, chromium, tmp_path):
+    """↺ and Shift+S: the start of the sentence being said, in its first half
+    second of listening the one before; ↻ and Shift+D: the next sentence."""
+    page = open_player(chromium, tmp_path, render(info, [("timed", None)]))
+    spy(page, now=8, total=600)                         # 2 s into the sentence at 0:06
     page.click(".player [data-do=repeat]")
-    page.evaluate("document.activeElement.blur()")
     page.keyboard.press("Shift+S")
     page.evaluate("document.dispatchEvent(new KeyboardEvent('keydown', "   # Caps Lock on
                   "{key: 's', shiftKey: true}))")
-    repeat, again, caps = page.evaluate("window.jumps")
-    assert repeat == again == caps and repeat not in (47, 53)   # the sentence, as ↺
-    page.evaluate("window.jumps = []")
+    assert jumps(page) == [6, 6, 6]
     page.click(".player [data-do=next]")
-    page.evaluate("document.activeElement.blur()")
     page.keyboard.press("Shift+D")
-    by_click, by_key = page.evaluate("window.jumps")
-    assert by_click == by_key and by_click > 50     # the next sentence, forward
-    # the browser's own controls: 10 s, whatever they pass
-    page.evaluate("window.jumps = []; window.handlers.seekbackward({action: 'seekbackward'}); "
-                  "window.handlers.seekforward({action: 'seekforward'})")
-    assert page.evaluate("window.jumps") == [40, 60]
+    assert jumps(page) == [120, 120]
+    spy(page, now=6.8, total=600)                       # 0.8 s into it: the sentence again
+    page.keyboard.press("Shift+S")
+    page.evaluate("document.querySelector('video').playbackRate = 2")
+    page.keyboard.press("Shift+S")                      # at double speed 0.4 s of listening:
+    assert jumps(page) == [6, 0]                        # the sentence before
     page.close()
 
 
-FULL = "document.fullscreenElement && document.fullscreenElement.className"
-
-
 @pytest.mark.browser
-def test_full_screen_shows_the_picture_and_the_sentence(info, chromium, tmp_path):
-    """F or a double click (the user, 29.12.2026): the frame around the video
-    full screen, the keys still working, the sentence of Subtitles on the
-    picture; F again leaves it and puts the lines back under the buttons."""
+def test_full_screen_shows_the_sentence_on_the_picture(info, chromium, tmp_path):
+    """Full screen (the user, 29.12.2026; the frame, the keys, the cursor:
+    test_players.py): the sentence of Subtitles shows on the picture; leaving
+    it puts the lines back under the buttons."""
     page = open_player(chromium, tmp_path, render(info, [("timed", None)]))
     page.click("[data-do=subtitles]")
-    page.evaluate("document.activeElement.blur()")
     place = "Array.from(document.querySelector('.player').children).map(e => e.className)"
     before = page.evaluate(place)
     page.keyboard.press("f")
@@ -1188,22 +1124,10 @@ def test_full_screen_shows_the_picture_and_the_sentence(info, chromium, tmp_path
     shown = page.evaluate("""() => Array.from(document.querySelectorAll('.screen .now-playing > *'))
         .filter(e => getComputedStyle(e).display !== 'none').map(e => e.className)""")
     assert set(shown) <= {"line current", "line translation"} and "line current" in shown
-    page.evaluate(SPY.replace("document.activeElement.blur();", ""))
-    page.keyboard.press("ArrowLeft")                    # the keys keep working
-    assert page.evaluate("window.jumps") == [40]
-    page.wait_for_function("document.querySelector('.screen').classList.contains('still')",
-                           timeout=4000)              # the cursor hides after 2 s
-    page.mouse.move(200, 200)
-    page.mouse.move(210, 210)
-    assert not page.evaluate("document.querySelector('.screen').classList.contains('still')")
     page.keyboard.press("F")
     page.wait_for_function(f"!({FULL})")
     page.wait_for_function("document.querySelector('.screen .now-playing') === null")
     assert page.evaluate(place) == before               # the lines back in their place
-    page.dblclick(".player video")
-    page.wait_for_function(f"({FULL}) === 'screen'")
-    page.keyboard.press("Control+f")                    # Ctrl+F stays the browser's find
-    assert page.evaluate(f"({FULL})") == "screen"
     page.close()
 
 

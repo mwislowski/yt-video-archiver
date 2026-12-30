@@ -369,9 +369,6 @@ def test_videos_with_the_id_are_found_when_the_page_is_built(capsys, info, tmp_p
     yt2html.main(["--json", "use", str(saved), "-o", str(out)])
     html = next(out.glob("*.html")).read_text("utf-8")
     assert 'data-files="[&quot;042 renamed [TESTVIDEO01].MP4&quot;]"' in html
-    # the page tries them first, then its own name and yt-dlp's name with every extension
-    assert "var candidates = JSON.parse(panel.dataset.files || '[]').map(encodeURIComponent);" \
-        in yt2html.PLAYER_JS
     (out / "Second [TESTVIDEO01].webm").write_text("x")
     assert yt2html.video_files_for(info, out) == ["042 renamed [TESTVIDEO01].MP4",
                                                   "Second [TESTVIDEO01].webm"]
@@ -396,14 +393,11 @@ def test_player_tile_label_gets_the_quality_and_the_language(info):
     del info["formats"]
     assert 'data-qualities="{}" data-language=""' in yt2html.render_page(info, None, {},
                                                                         dt.date(2026, 11, 6))
+    # a size the data do not name: the script's rule and steps are those of
+    # quality_from_size() (two copies, kept the same by this test)
     js = yt2html.PLAYER_JS
-    # the full code only if "1080p · CODE" fits, else the language alone; the
-    # same size rule as quality_from_size()
-    assert "tileLabel.textContent = '1080p · ' + code;" in js
-    assert "if (tileLabel.scrollWidth > tileLabel.clientWidth) code = code.split('-')[0];" in js
     assert "Math.max(Math.min(w, h), Math.max(w, h) * 9 / 16)" in js
     assert f"var LADDER = {list(yt2html.QUALITY_LADDER)};" in js
-    assert "if (video.videoWidth) labelTile();" in js
     # the label never widens the tile; what does not fit is cut off
     assert ".fact.play .label{opacity:.85}" in yt2html.CSS     # the rule of every tile:
     assert ".fact .value,.fact .label{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}" \
@@ -460,9 +454,7 @@ def test_player_buttons_repeat_and_no_pop_out(info):
                                                     "forward", "end"]
     assert ">↺</button>" in row and "(Shift+S)" in row and 'aria-label="Repeat sentence"' in row
     assert ">↻</button>" in row and "(Shift+D)" in row and 'aria-label="Next sentence"' in row
-    assert 'data-do="pip"' not in html and "requestPictureInPicture" not in yt2html.PLAYER_JS
-    # the browser's own picture-in-picture still switches the page's layout
-    assert "enterpictureinpicture" in yt2html.PLAYER_JS
+    assert 'data-do="pip"' not in html
 
 
 def player_function(name):
@@ -501,9 +493,6 @@ def test_repeat_goes_to_the_current_sentence_and_at_once_to_the_previous(chromiu
     finally:
         page.close()
     assert got == [target for _, _, target in cases]
-    assert ("repeat: function () {\n      var t = video.currentTime;\n"
-            "      jump(source ? repeatTarget(source.times, t, video.playbackRate) : t - 5);"
-            ) in yt2html.PLAYER_JS
 
 
 @pytest.mark.browser
@@ -524,24 +513,6 @@ def test_next_goes_to_the_next_sentence_however_far(chromium):
     finally:
         page.close()
     assert got == [target for _, target in cases]
-    assert ("next: function () {\n      var t = video.currentTime;\n"
-            "      jump(source ? nextTarget(source.times, t) : t + 5);") in yt2html.PLAYER_JS
-
-
-def test_keys_of_the_player():
-    js = yt2html.PLAYER_JS
-    for key, action in (("' '", "['toggle']"), ("'ArrowLeft'", "['back']"),
-                        ("'ArrowRight'", "['forward']"), ("'Shift+ArrowLeft'", "['back', SHORT_STEP]"),
-                        ("'Shift+ArrowRight'", "['forward', SHORT_STEP]"), ("'Shift+S'", "['repeat']"), ("'Shift+D'", "['next']"),
-                        ("'Ctrl+ArrowLeft'", "['start']"), ("'Ctrl+ArrowRight'", "['end']")):
-        assert f"{key}: {action}" in js
-    assert "var SHORT_STEP = 3;" in js
-
-
-def test_follow_cycles_through_the_transcripts_and_then_off():
-    js = yt2html.PLAYER_JS
-    assert "else if (follow + 1 < lists.length) setFollow(follow + 1);" in js
-    assert "else { setFollow(-1); lastFollow = 0; }" in js
 
 
 def test_css_has_only_printable_characters():
@@ -563,33 +534,21 @@ def test_subtitles_cycle_and_language_buttons(info):
     assert ('data-do="subtitles" aria-pressed="false" title="Show the current sentence under the '
             'video; again: with one line before and after, with two, off">Subtitles'
             '<span class="dots"></span></button><span class="langs"></span></div>') in html
-    js = yt2html.PLAYER_JS
-    assert "subtitles: function () { setSubtitles((subtitles + 1) % 4); }" in js
-    assert "['', '<i></i>', '<i class=\"full\"></i>', '<i class=\"full\"></i><i class=\"full\"></i>'][mode]" in js
     # the dots are drawn in CSS: hollow and filled ones have the same size
     assert ".player .dots i{width:6px;height:6px;border-radius:50%;border:1.5px solid currentColor;" in yt2html.CSS
     assert ".player .dots i.full{background:currentColor}" in yt2html.CSS
-    assert "bilinguals.map(function (group, i)" in js           # one language button per language
-    assert "box.hidden = true;" in js                           # nothing under the video at first
     assert ".player .now-playing .line{color:var(--muted);font-size:18px;" in yt2html.CSS
     # the translation stands out from the original lines, faintly, only through the variables
     assert "color:color-mix(in srgb,var(--accent-text) 30%,var(--muted))" in yt2html.CSS
 
 
 def test_chapters_toggle_keeps_its_line_and_buttons_only_when_useful():
-    js = yt2html.PLAYER_JS
-    assert "boxPart.chapter.classList.toggle('off', !showChapters);" in js
     assert ".player .now-playing .chapter.off{visibility:hidden}" in yt2html.CSS  # reserved line
     chapter = yt2html.CSS.split(".player .now-playing .chapter{", 1)[1].split("}", 1)[0]
     assert "color:var(--accent-text)" in chapter and "opacity:.75" in chapter
     assert "white-space:nowrap" in chapter and "text-overflow:ellipsis" in chapter
     rule = yt2html.CSS.split(".player .now-playing{", 1)[1].split("}", 1)[0]
     assert "border" not in rule
-    assert "if (!lists.length) { followButton.remove(); subtitlesButton.remove(); langs.remove(); }" in js
-    assert "if (!chapters.length) chaptersButton.remove();" in js
-    assert "subtitlesButton.textContent = 'Chapters'" not in js   # the old label trick is gone
-    # each button its own lines: Chapters alone shows no sentence
-    assert "boxPart.current.textContent = subtitles ? cue(i) : '';" in js
 
 
 # Channel avatar: from the owner row under the video, else from an uploader's comment

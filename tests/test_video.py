@@ -551,16 +551,11 @@ def test_player_audio_switches(info):
     assert ".player .buttons.audio button[aria-pressed=true]{background:var(--audio);" in yt2html.CSS
     assert "button.original{width" not in yt2html.CSS
     assert "--audio:#5b47c4" in yt2html.LIGHT_VARIABLES
-    # the script: the video muted, the track follows it, a bad file switched off
+    # the script (the tracks found, greyed, played: test_players.py): a file
+    # that fails only when its track is turned on gives way to the next name,
+    # the last one to the original
     js = yt2html.PLAYER_JS
-    assert "video.muted = true;" in js and "new Audio(encodeURIComponent(names[i]));" in js
-    # the names tried: the file found, the page's own name with the ending, the file saved
-    assert ("[button.dataset.found, page + button.dataset.suffix, button.dataset.audio]" in js)
     assert "if (i + 1 < names.length) { load(i + 1); return; }" in js
-    # looked for as soon as the video is found: a track without a file greyed out at once
-    assert "if (!body.classList.contains('has-video')) all('[data-audio]', panel).forEach(findTrack);" in js
-    assert "if (i >= names.length) { button.disabled = true; return; }" in js
-    assert "button.dataset.file = names[i];" in js and "return button.dataset.file ? [button.dataset.file]" in js
     assert "button.disabled = true;" in js and "setAudio(panel.querySelector('[data-audio=\"\"]'));" in js
     # averaged over a second, corrected only between 80 and 20 ms (each speed
     # change can click), set to the video's time only when a second off
@@ -619,12 +614,8 @@ def test_player_spoken_names_and_speeds():
         assert f'aria-label="{label}">' in html
     assert re.findall(r'aria-label="Speed ([0-9.]+)">', html) == list(yt2html.PLAYER_SPEEDS)
     assert yt2html.PLAYER_SPEEDS == ("0.25", "0.5", "0.75", "1", "1.25", "1.5", "1.75", "2")
-    js = yt2html.PLAYER_JS
-    # the play button's spoken name follows its symbol
-    assert "toggle.textContent = '❚❚'; toggle.setAttribute('aria-label', 'Pause');" in js
-    assert "toggle.textContent = '▶'; toggle.setAttribute('aria-label', 'Play');" in js
     # the extra track never slower than 0.25× (Firefox mutes slower sound)
-    assert "var rate = Math.max(0.25, video.playbackRate * (nudging" in js
+    assert "var rate = Math.max(0.25, video.playbackRate * (nudging" in yt2html.PLAYER_JS
 
 
 def test_language_names_and_the_guessed_original(info):

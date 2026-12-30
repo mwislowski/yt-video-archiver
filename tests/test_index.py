@@ -986,7 +986,6 @@ def test_the_player_is_shown_by_its_script(tmp_path):
     assert ".player{display:none}" in yt2html.CSS
     assert '<body>\n<aside class="player ix-player" aria-label="Video player">' in result
     assert result.count("<script>") == 1 and f"<script>{index.PLAYER_JS}</script>" in result
-    assert "body.classList.add('player-open')" in index.PLAYER_JS
 
 
 def test_the_player_panel():

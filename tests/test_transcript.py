@@ -420,9 +420,6 @@ class TestSpeakerChanges:
         assert '<p><span data-c="0">Hello and welcome</span>' in html      # start of a part
         assert f"first line {yt2html.PLAIN_SPEAKER_MARK} second voice" in html
 
-    def test_lines_under_the_video_leave_the_marks_out(self):
-        assert "all('.speaker', copy).forEach(function (mark) { mark.remove(); });" in yt2html.PLAYER_JS
-
 
 def test_bilingual_section_names_its_language(info):
     _, html = sections(info, [("dual", "pl")])

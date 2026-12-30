@@ -1,5 +1,6 @@
-"""The index player in a real browser: Chromium, clicked with Playwright;
-also the layouts of the index (!layout), measured where the browser puts them.
+"""The index player in a real browser: Chromium, clicked with Playwright
+(what it does as the page's player does: test_players.py); also the layouts
+of the index (!layout), measured where the browser puts them.
 
 Run with: uv run --group browser pytest --browser (once before:
 uv run --group browser playwright install chromium). The video is a real
@@ -13,6 +14,7 @@ from pathlib import Path
 import pytest
 
 import yt2html_index as index
+from test_players import MEDIA_HANDLERS
 
 pytestmark = pytest.mark.browser
 
@@ -27,7 +29,8 @@ def open_index(chromium, tmp_path):
     the index of the list built over tmp_path, opened from the disk."""
     contexts = []
 
-    def open_it(text: str, files=(), broken=(), javascript=True, width=1280, height=720):
+    def open_it(text: str, files=(), broken=(), javascript=True, width=1280, height=720,
+                script=""):
         for name in files:
             shutil.copy(VIDEO, tmp_path / name)
         for name in broken:
@@ -42,6 +45,8 @@ def open_index(chromium, tmp_path):
                                        reduced_motion="reduce")
         contexts.append(context)
         page = context.new_page()
+        if script:
+            page.add_init_script(script)
         page.goto(page_path.as_uri())
         return page
 
@@ -271,13 +276,20 @@ def test_keys(open_index):
     page.wait_for_function("() => document.querySelector('video').paused")
 
 
-def test_to_the_start_always_stops(open_index):
-    page = open_index("a.webm\n", files=["a.webm"])
+def test_the_browser_s_media_controls_change_the_file(open_index):
+    """The previous and next track of the browser's own controls (media keys,
+    its picture-in-picture window) are the buttons: greyed, they do nothing."""
+    page = open_index("a.webm\nb.webm\n", files=["a.webm", "b.webm"], script=MEDIA_HANDLERS)
+    page.evaluate("window.handlers.nexttrack()")    # nothing before the first play
+    page.wait_for_timeout(200)
+    assert playing_title(page) == ""
     thumb(page, 1).click()
     page.wait_for_function(PLAYING)
-    button(page, "start").click()
-    assert page.evaluate("[document.querySelector('video').paused, "
-                         "document.querySelector('video').currentTime]") == [True, 0]
+    page.evaluate("window.handlers.nexttrack()")
+    wait_title(page, "b")
+    page.evaluate("window.handlers.nexttrack()")    # the last file
+    page.evaluate("window.handlers.previoustrack()")
+    wait_title(page, "a")
 
 
 def test_the_speed_stays_from_file_to_file(open_index):
@@ -734,31 +746,15 @@ def test_in_a_narrow_window_the_cards_follow_the_smaller_thumbnail(open_index):
     assert short["infoMin"] == "54px" and short["info"]["height"] >= 54
 
 
-@pytest.mark.browser
-def test_shift_steps_three_seconds(open_index):
-    from test_transcript_versions import steps_and_labels
-    page = open_index("# Series\na.webm\n", files=["a.webm"])
-    thumb(page, 1).click()
-    page.wait_for_function(PLAYING)
-    assert steps_and_labels(page, "h1") == [40, 60, 47, 53, 40, 47, 53]
-
-
-def test_full_screen(open_index):
-    """F (the user, 29.12.2026): after the first play, as the other keys."""
+def test_full_screen_waits_for_the_first_play(open_index):
+    """F (the user, 29.12.2026) does nothing before the first play, as the
+    other keys; after it: test_players.py."""
     page = open_index("# Series\na.webm\n", files=["a.webm"])
     full = "document.fullscreenElement && document.fullscreenElement.className"
-    page.keyboard.press("F")                        # nothing before the first play
+    page.keyboard.press("F")
     page.wait_for_timeout(200)
     assert page.evaluate(f"({full})") is None
     thumb(page, 1).click()
     page.wait_for_function(PLAYING)
-    page.evaluate("document.activeElement.blur()")
-    page.keyboard.press("F")
+    page.keyboard.press("F")                        # (the thumbnail keeps the focus)
     page.wait_for_function(f"({full}) === 'screen ix-screen'")
-    page.keyboard.press(" ")                        # the keys keep working
-    page.wait_for_function("document.querySelector('video').paused")
-    page.keyboard.press("F")
-    page.wait_for_function(f"!({full})")
-    page.dblclick(".ix-player video")
-    page.wait_for_function(f"({full}) === 'screen ix-screen'")
-
