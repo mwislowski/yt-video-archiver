@@ -13,8 +13,7 @@ from pathlib import Path
 
 import pytest
 
-import yt2html
-import yt2html_index as index
+from yt2html import cli, common, index
 
 pytestmark = pytest.mark.browser
 
@@ -62,7 +61,7 @@ def jumps(page) -> list:
 
 
 def page_html(info, spec=(("timed", None),), **more) -> str:
-    return yt2html.render_page(info, None, {}, DAY, transcript_spec=list(spec), **more)
+    return cli.render_page(info, None, {}, DAY, transcript_spec=list(spec), **more)
 
 
 def open_page(chromium, tmp_path, html, video=NAME + ".webm", name=NAME, viewport=None):
@@ -396,7 +395,7 @@ def test_the_times_on_the_page_play_the_local_copy_while_the_player_is_open(chro
 def test_the_video_next_to_the_page_is_found(chromium, tmp_path, info, page_name, video, listed):
     """A browser cannot list a folder: the page tries the files found when it
     was made, its own name and yt-dlp's name, each with every extension."""
-    video = video.replace("{yt-dlp}", yt2html.video_names(info)[0])
+    video = video.replace("{yt-dlp}", cli.video_names(info)[0])
     page = open_page(chromium, tmp_path, page_html(info, video_files=listed), video=video,
                      name=page_name)
     page.locator(".fact.play").wait_for()
@@ -436,7 +435,7 @@ def test_another_audio_track_plays_instead_of_the_video_s_sound(chromium, tmp_pa
     page was made, the page's name with the track's ending, the name saved; a
     track without a file is greyed at once. A track on: the video muted, the
     track at the video's time and speed, stopping and playing with it."""
-    info[yt2html.VIDEO_KEY] = {"extra_audio": [
+    info[common.VIDEO_KEY] = {"extra_audio": [
         {"audio": "pl", "file": "Saved [TESTVIDEO01].pl.dubbed.m4a", "role": "dubbed", "size": 9},
         {"audio": "de", "file": "Saved [TESTVIDEO01].de.dubbed.m4a", "role": "dubbed", "size": 9},
         {"audio": "fr", "file": "Saved [TESTVIDEO01].fr.dubbed.m4a", "role": "dubbed", "size": 9}]}
@@ -540,9 +539,9 @@ def test_subtitles_and_chapters_show_their_lines_under_the_video(chromium, tmp_p
 def test_the_lines_leave_out_the_marks_of_a_new_speaker(chromium, tmp_path, info):
     """The continuous transcript writes a mark where the speaker changes;
     the sentence under the video is the words alone."""
-    info[yt2html.TRANSCRIPT_KEY]["cues"][1]["text"] = "first line >> second voice"
+    info[common.TRANSCRIPT_KEY]["cues"][1]["text"] = "first line >> second voice"
     page = open_player(chromium, tmp_path, page_html(info, (("plain", None),)))
-    assert yt2html.PLAIN_SPEAKER_MARK in page.content()
+    assert cli.PLAIN_SPEAKER_MARK in page.content()
     page.click("[data-do=subtitles]")
     video_at(page, 7)
     assert page.inner_text(".now-playing .current") == "first line second voice"
@@ -558,9 +557,9 @@ def test_the_lines_leave_out_the_marks_of_a_new_speaker(chromium, tmp_path, info
 def test_only_the_buttons_that_have_something_to_show(chromium, tmp_path, info, transcript,
                                                       chapters, buttons):
     if not transcript:
-        info[yt2html.TRANSCRIPT_KEY] = None
+        info[common.TRANSCRIPT_KEY] = None
     if not chapters:
-        info[yt2html.MARKERS_KEY] = []
+        info[common.MARKERS_KEY] = []
     page = open_player(chromium, tmp_path, page_html(info))
     assert page.evaluate("[...document.querySelectorAll('.player .buttons.follow [data-do]')]"
                          ".map(b => b.dataset.do)") == buttons

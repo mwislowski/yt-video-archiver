@@ -16,7 +16,7 @@ import urllib.parse
 
 import pytest
 
-import yt2html
+from yt2html import cli, common
 
 
 # Chromium for the tests marked "browser" (one per test module)
@@ -67,8 +67,8 @@ def pytest_collection_modifyitems(config, items):
 # No network and no waiting in offline tests
 # --------------------------------------------------------------------------
 
-REAL_CONNECTED = yt2html.connected   # (the tests of it: test_connection.py)
-REAL_FETCH_IMAGE = yt2html.fetch_image   # (the tests of it: test_sections.py)
+REAL_CONNECTED = cli.connected   # (the tests of it: test_connection.py)
+REAL_FETCH_IMAGE = cli.fetch_image   # (the tests of it: test_sections.py)
 
 
 @pytest.fixture(autouse=True)
@@ -76,13 +76,13 @@ def offline(monkeypatch, request):
     """Images are never downloaded and time.sleep does not wait; no run of a
     test writes to the service log of the computer the tests run on (tests
     of the log set YT2HTML_LOG themselves)."""
-    monkeypatch.delenv(yt2html.SERVICE_LOG_ENV, raising=False)
-    monkeypatch.setattr(yt2html, "caption_cache", {})   # each test downloads afresh
-    monkeypatch.setattr(yt2html, "last_translation", None)   # no translation asked for yet
+    monkeypatch.delenv(cli.SERVICE_LOG_ENV, raising=False)
+    monkeypatch.setattr(cli, "caption_cache", {})   # each test downloads afresh
+    monkeypatch.setattr(cli, "last_translation", None)   # no translation asked for yet
     if "online" in request.keywords:
         return
-    monkeypatch.setattr(yt2html, "fetch_image", lambda url: None)
-    monkeypatch.setattr(yt2html, "connected", lambda: True)
+    monkeypatch.setattr(cli, "fetch_image", lambda url: None)
+    monkeypatch.setattr(cli, "connected", lambda: True)
     monkeypatch.setattr(time, "sleep", lambda seconds: None)
 
 
@@ -104,7 +104,7 @@ def marker_panel(panel_id: str, title: str, items: list[tuple[int, str]],
     for start, text in items:
         contents.append({"macroMarkersListItemRenderer": {
             "title": {"simpleText": text},
-            "timeDescription": {"simpleText": yt2html.format_duration(start)},
+            "timeDescription": {"simpleText": common.format_duration(start)},
             "onTap": {"watchEndpoint": {"startTimeSeconds": start}},
         }})
     return {"engagementPanelSectionListRenderer": {
@@ -322,24 +322,24 @@ def info() -> dict:
         "thumbnail": "https://i.ytimg.test/vi/TESTVIDEO01/maxresdefault.jpg",
         "description": "Description with https://example.org and 1:23.\n" + CHAPTER_DESCRIPTION,
         "comments": make_comments(),
-        yt2html.ARCHIVED_KEY: "2026-11-05",
-        yt2html.LIMIT_KEY: None,
-        yt2html.YT_COUNT_KEY: "9",
-        yt2html.MARKERS_KEY: [
+        common.ARCHIVED_KEY: "2026-11-05",
+        common.LIMIT_KEY: None,
+        common.YT_COUNT_KEY: "9",
+        common.MARKERS_KEY: [
             {"id": "chapters", "title": "Chapters", "source": "description",
-             "items": [{"start_time": s, "time_text": yt2html.format_duration(s), "title": t}
+             "items": [{"start_time": s, "time_text": common.format_duration(s), "title": t}
                        for s, t in CHAPTERS]},
             {"id": "engagement-panel-macro-markers-problem-walkthroughs",
              "title": "Walkthroughs", "source": None,
              "items": [{"start_time": 21, "time_text": "0:21", "title": "What is a test?"}]},
         ],
-        yt2html.EXTRAS_KEY: [],
-        yt2html.LICENSE_KEY: None,
-        yt2html.TRANSCRIPT_KEY: {
+        common.EXTRAS_KEY: [],
+        common.LICENSE_KEY: None,
+        common.TRANSCRIPT_KEY: {
             "language": "en", "name": "English", "kind": "auto",
-            "cues": yt2html.parse_json3_captions(ORIGINAL_CAPTIONS),
+            "cues": cli.parse_json3_captions(ORIGINAL_CAPTIONS),
             "translations": {"pl": {"language": "pl", "name": "Polish",
-                                    "cues": yt2html.parse_json3_captions(translated_captions("pl"))}},
+                                    "cues": cli.parse_json3_captions(translated_captions("pl"))}},
         },
     }
 
@@ -418,12 +418,12 @@ def cards_collection(*cues: tuple[int, str]) -> dict:
 def saved(tmp_path, info):
     """Saved data in the output folder (as --json add leaves them), with a
     refused Polish translation and German that YouTube does not offer."""
-    info[yt2html.CAPTION_KEY] = {"language": "en", "kind": "asr"}
-    info[yt2html.TRANSLATIONS_KEY] = {"pl": "Polish", "fr": "French"}
-    transcript = info[yt2html.TRANSCRIPT_KEY]
+    info[common.CAPTION_KEY] = {"language": "en", "kind": "asr"}
+    info[common.TRANSLATIONS_KEY] = {"pl": "Polish", "fr": "French"}
+    transcript = info[common.TRANSCRIPT_KEY]
     french = {"language": "fr", "name": "French", "cues": transcript["cues"]}
     transcript["translations"] = {"fr": french}      # already there: kept, not asked for
-    info[yt2html.NOT_SAVED_KEY] = {
+    info[common.NOT_SAVED_KEY] = {
         "transcript pl": {"reason": "YouTube refused to send it (HTTP 429 Too Many Requests)",
                           "date": "2026-11-05", "again": True},
         "transcript de": {"reason": "YouTube offers no translation of this transcript into 'de'",
@@ -462,10 +462,10 @@ def youtube(monkeypatch):
         def sanitize_info(self, info):
             return info
 
-    real = yt2html.yt_dlp.YoutubeDL      # still names the page (output_path)
-    monkeypatch.setattr(yt2html.yt_dlp, "YoutubeDL",
+    real = cli.yt_dlp.YoutubeDL      # still names the page (output_path)
+    monkeypatch.setattr(cli.yt_dlp, "YoutubeDL",
                         lambda opts: FakeYoutubeDL(opts) if "skip_download" in opts else real(opts))
-    monkeypatch.setattr(yt2html, "fetch_info", lambda s, a: pytest.fail("no full download"))
+    monkeypatch.setattr(cli, "fetch_info", lambda s, a: pytest.fail("no full download"))
     return seen
 
 
@@ -483,10 +483,10 @@ def refreshed(saved, youtube, monkeypatch, info):
         next(c for c in fresh["comments"] if c["id"] == "N1")["text"] = "Edited"
         fresh["comment_count"] = len(fresh["comments"])
         fresh["view_count"] = 30_000_000
-        fresh[yt2html.YT_COUNT_KEY] = "10"
-        fresh[yt2html.ARCHIVED_KEY] = dt.date.today().isoformat()
+        fresh[common.YT_COUNT_KEY] = "10"
+        fresh[common.ARCHIVED_KEY] = dt.date.today().isoformat()
         fresh["automatic_captions"] = {"en-orig": caption_formats("English (Original)")}
         return fresh
 
-    monkeypatch.setattr(yt2html, "fetch_info", fetch_info)
+    monkeypatch.setattr(cli, "fetch_info", fetch_info)
     return asked

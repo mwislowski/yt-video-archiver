@@ -9,44 +9,45 @@ from pathlib import Path
 import pytest
 
 import yt2html
+from yt2html import cli, common
 
 
 def run(capsys, *argv):
-    code = yt2html.main(list(argv))
+    code = cli.main(list(argv))
     return code, capsys.readouterr().out
 
 
 def test_version(capsys):
     with pytest.raises(SystemExit) as exit_info:
-        yt2html.parse_args(["--version"])
+        cli.parse_args(["--version"])
     assert exit_info.value.code == 0
     out = capsys.readouterr().out
     assert out.startswith(f"yt2html {yt2html.__version__} (yt-dlp ")
 
 
 def test_defaults():
-    args = yt2html.parse_args(["URL"])
+    args = cli.parse_args(["URL"])
     assert args.theme == "auto"
     assert args.transcript == []                     # no option: no transcript
     assert args.output_dir == "."
-    assert yt2html.parse_args(["URL", "--transcript"]).transcript == [("plain", None)]
-    assert yt2html.parse_args(["URL", "--transcript", "--page", "theme:dark"]).transcript == [("plain", None)]
+    assert cli.parse_args(["URL", "--transcript"]).transcript == [("plain", None)]
+    assert cli.parse_args(["URL", "--transcript", "--page", "theme:dark"]).transcript == [("plain", None)]
 
 
 def test_transcript_option_and_the_address(capsys):
     # with versions the order is free
-    args = yt2html.parse_args(["--transcript", "plain,timed", "URL1", "URL2"])
+    args = cli.parse_args(["--transcript", "plain,timed", "URL1", "URL2"])
     assert args.sources == ["URL1", "URL2"]
     # alone, the address goes first; else it is taken as the versions
-    assert yt2html.parse_args(["URL1", "--transcript"]).sources == ["URL1"]
+    assert cli.parse_args(["URL1", "--transcript"]).sources == ["URL1"]
     with pytest.raises(SystemExit):
-        yt2html.parse_args(["--transcript", "https://www.youtube.com/watch?v=x"])
+        cli.parse_args(["--transcript", "https://www.youtube.com/watch?v=x"])
     assert "the video's address goes before --transcript" in capsys.readouterr().err
 
 
 def test_invalid_transcript_option_is_rejected(capsys):
     with pytest.raises(SystemExit):
-        yt2html.parse_args(["URL", "--transcript", "plain,plain"])
+        cli.parse_args(["URL", "--transcript", "plain,plain"])
     assert "given more than once" in capsys.readouterr().err
 
 
@@ -69,15 +70,15 @@ def test_every_option_at_most_once(capsys, options, message):
     default (--transcript [], -o the current folder) count too."""
     sources = [] if options[0].startswith("--index") else ["URL"]
     with pytest.raises(SystemExit):
-        yt2html.parse_args(sources + options)
+        cli.parse_args(sources + options)
     assert message in capsys.readouterr().err
 
 
 def test_once_leaves_nothing_behind():
-    args = yt2html.parse_args(["URL", "--transcript", "timed", "--video", "720p", "-o", "out",
+    args = cli.parse_args(["URL", "--transcript", "timed", "--video", "720p", "-o", "out",
                                "--olang", "pl", "--json", "add"])
     assert args.transcript == [("timed", None)] and args.output_dir == "out"
-    assert yt2html.ONCE_GIVEN not in vars(args)
+    assert cli.ONCE_GIVEN not in vars(args)
 
 
 def test_load_json_saves_in_current_folder(capsys, info_file, tmp_path, monkeypatch):
@@ -101,7 +102,7 @@ def test_output_the_code_page_cannot_show(info, tmp_path, monkeypatch):
     data.write_text(json.dumps(info, ensure_ascii=False), encoding="utf-8")
     raw = io.BytesIO()
     monkeypatch.setattr(sys, "stdout", io.TextIOWrapper(raw, encoding="cp1252"))
-    code = yt2html.main(["--json", "use", str(data), "-o", str(tmp_path / "pages")])
+    code = cli.main(["--json", "use", str(data), "-o", str(tmp_path / "pages")])
     sys.stdout.flush()
     out = raw.getvalue().decode("cp1252")
     assert code == 0 and "Saved page: " in out and "War ?? Ring" in out
@@ -110,7 +111,7 @@ def test_output_the_code_page_cannot_show(info, tmp_path, monkeypatch):
 
 def test_no_output_stream(monkeypatch):
     monkeypatch.setattr(sys, "stdout", None)        # pythonw and other windowless starts
-    yt2html.readable_output()
+    cli.readable_output()
 
 
 def test_output_folder_option(capsys, info_file, tmp_path):
@@ -147,7 +148,7 @@ def test_no_transcript_without_the_option(capsys, info_file, tmp_path):
 
 def test_bilingual_missing_at_download_is_a_note(capsys, info, tmp_path):
     # YouTube had no German when the data was saved: rebuilt without it, no error
-    info[yt2html.NOT_SAVED_KEY] = {"transcript de": {
+    info[common.NOT_SAVED_KEY] = {"transcript de": {
         "reason": "YouTube offers no translation of this transcript into 'de' (available: pl)",
         "date": "2026-11-05", "again": False}}
     out_dir = tmp_path / "pages"
@@ -168,12 +169,12 @@ def test_bilingual_missing_at_download_is_a_note(capsys, info, tmp_path):
 def test_bilingual_for_a_video_without_captions(capsys, info, tmp_path, monkeypatch):
     # downloaded now: no captions at all is a note, the page is made
     def fetch(source, args):
-        return {**{k: v for k, v in info.items() if k != yt2html.TRANSCRIPT_KEY},
-                yt2html.NOT_SAVED_KEY: {"transcript": {"reason": "the video has no captions",
+        return {**{k: v for k, v in info.items() if k != common.TRANSCRIPT_KEY},
+                common.NOT_SAVED_KEY: {"transcript": {"reason": "the video has no captions",
                                                        "again": False}}}
-    monkeypatch.setattr(yt2html, "fetch_info", fetch)
-    monkeypatch.setattr(yt2html, "fetch_images", lambda *a, **k: {})
-    monkeypatch.setattr(yt2html, "fetch_thumbnail", lambda info: None)
+    monkeypatch.setattr(cli, "fetch_info", fetch)
+    monkeypatch.setattr(cli, "fetch_images", lambda *a, **k: {})
+    monkeypatch.setattr(cli, "fetch_thumbnail", lambda info: None)
     code, _ = run(capsys, "https://www.youtube.com/watch?v=TESTVIDEO01", "-o", str(tmp_path),
                   "--transcript", "dual:pl")
     html = next(tmp_path.glob("*.html")).read_text("utf-8")
@@ -189,7 +190,7 @@ def test_bilingual_with_saved_translation(capsys, info_file, tmp_path):
 
 
 def test_page_is_self_contained(capsys, info_file, tmp_path, monkeypatch):
-    monkeypatch.setattr(yt2html, "fetch_image", lambda url: "data:image/png;base64,AAAA")
+    monkeypatch.setattr(cli, "fetch_image", lambda url: "data:image/png;base64,AAAA")
     out_dir = tmp_path / "pages"
     run(capsys, "--json", "use", str(info_file), "-o", str(out_dir))
     html = next(out_dir.glob("*.html")).read_text(encoding="utf-8")
@@ -333,14 +334,14 @@ def test_load_json_takes_no_playlist_ids(capsys, tmp_path, monkeypatch):
 ])
 def test_one_json_option_at_a_time(capsys, options, message):
     with pytest.raises(SystemExit):
-        yt2html.parse_args(["x.info.json", *options])
+        cli.parse_args(["x.info.json", *options])
     assert message in capsys.readouterr().err
 
 
 # Sources in the command ------------------------------------------------------
 
 def test_duplicates_on_the_command_line(capsys):
-    args = yt2html.parse_args(["https://www.youtube.com/watch?v=TESTVIDEO01",
+    args = cli.parse_args(["https://www.youtube.com/watch?v=TESTVIDEO01",
                                "https://youtu.be/TESTVIDEO01?si=abc", "TESTVIDEO01"])
     assert args.sources == ["https://www.youtube.com/watch?v=TESTVIDEO01"]
     assert "Ignored 2 duplicate URLs given on the command line." in capsys.readouterr().out
@@ -348,14 +349,14 @@ def test_duplicates_on_the_command_line(capsys):
 
 def test_nothing_to_do(capsys):
     with pytest.raises(SystemExit):
-        yt2html.parse_args([])
+        cli.parse_args([])
     assert "give at least one URL, or a list file with --index FILE" in capsys.readouterr().err
 
 
 def test_the_batch_file_option_is_gone(capsys, tmp_path):
     # replaced by --index FILE (archiving from a list always makes its index)
     with pytest.raises(SystemExit):
-        yt2html.parse_args(["-a", str(tmp_path / "list.txt")])
+        cli.parse_args(["-a", str(tmp_path / "list.txt")])
     assert "unrecognized arguments: -a" in capsys.readouterr().err
 
 
@@ -371,8 +372,8 @@ def test_load_takes_an_address_as_add_does(capsys, tmp_path, monkeypatch):
         assert f"Reading {Path('out') / 'Title [TESTVIDEO01].info.json'}" in out
     code, out = run(capsys, "--json", "use", "https://www.youtube.com/@someone", "-o", "out")
     assert code == 1 and "not the address of a YouTube video: https://www.youtube.com/@" in out
-    assert yt2html.with_scheme("YouTube.Rewind.2018.mp4") == "YouTube.Rewind.2018.mp4"
-    assert yt2html.with_scheme("m.youtube.com/watch?v=x") == "https://m.youtube.com/watch?v=x"
+    assert cli.with_scheme("YouTube.Rewind.2018.mp4") == "YouTube.Rewind.2018.mp4"
+    assert cli.with_scheme("m.youtube.com/watch?v=x") == "https://m.youtube.com/watch?v=x"
 
 
 @pytest.mark.parametrize("argv, message", [
@@ -382,7 +383,7 @@ def test_load_takes_an_address_as_add_does(capsys, tmp_path, monkeypatch):
 def test_nothing_given_says_what_to_give(capsys, argv, message):
     # review D7: merge and --video formats do not take --index
     with pytest.raises(SystemExit):
-        yt2html.parse_args(argv)
+        cli.parse_args(argv)
     assert f"error: {message}\n" in capsys.readouterr().err
 
 
@@ -391,10 +392,10 @@ def test_a_name_with_its_folder_dot_is_in_the_current_folder(capsys, tmp_path, m
     monkeypatch.chdir(tmp_path)
     for source in ("./x [TESTVIDEO01].info.json", ".\\x [TESTVIDEO01].info.json"):
         with pytest.raises(SystemExit):
-            yt2html.parse_args([source, "--json", "use", "-o", "out"])
+            cli.parse_args([source, "--json", "use", "-o", "out"])
         assert ('is not in the output folder (out); the pages, their data and files stay in '
                 'one folder: add -o "." or give the name only') in capsys.readouterr().err
-        args = yt2html.parse_args([source, "--json", "use"])
+        args = cli.parse_args([source, "--json", "use"])
         assert args.sources == [source]
-    args = yt2html.parse_args(["x [TESTVIDEO01].info.json", "--json", "use", "-o", "out"])
+    args = cli.parse_args(["x [TESTVIDEO01].info.json", "--json", "use", "-o", "out"])
     assert args.sources == [str(Path("out") / "x [TESTVIDEO01].info.json")]

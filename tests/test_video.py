@@ -12,11 +12,11 @@ from pathlib import Path
 import pytest
 
 import yt2html
-import yt2html_player as player
+from yt2html import cli, common, player
 
 URL = "https://www.youtube.com/watch?v=TESTVIDEO01"
 MB = 1_000_000
-TODAY = dt.date.today().strftime(yt2html.DATE_FORMAT)
+TODAY = dt.date.today().strftime(common.DATE_FORMAT)
 
 
 def vfmt(fid, height, vcodec, size, fps=25, **extra):
@@ -52,26 +52,26 @@ def youtube(monkeypatch, info):
     seen = {"fetches": 0, "downloads": [], "sleeps": []}
 
     def fetch_info(source, args):
-        return {**json.loads(json.dumps(info)), "id": yt2html.video_id_from_url(source),
+        return {**json.loads(json.dumps(info)), "id": cli.video_id_from_url(source),
                 "formats": json.loads(json.dumps(FORMATS)),
-                yt2html.DOWNLOAD_KEY: {"deno": True}}
+                common.DOWNLOAD_KEY: {"deno": True}}
 
     def fetch_formats(source, args):
         seen["fetches"] += 1
-        assert yt2html.video_id_from_url(source), f"not a video address: {source}"
-        fresh = {"id": yt2html.video_id_from_url(source), "duration": 600,
+        assert cli.video_id_from_url(source), f"not a video address: {source}"
+        fresh = {"id": cli.video_id_from_url(source), "duration": 600,
                  "formats": json.loads(json.dumps(seen.get("fresh", FORMATS)))}
-        yt2html.note_no_formats(fresh, [seen["said"]] if seen.get("said") else [])
+        cli.note_no_formats(fresh, [seen["said"]] if seen.get("said") else [])
         return fresh
 
     def yt_download(fresh, opts):
         seen["downloads"].append(opts)
         if seen.get("error"):
-            raise yt2html.yt_dlp.utils.DownloadError("ERROR: HTTP Error 403: Forbidden")
+            raise cli.yt_dlp.utils.DownloadError("ERROR: HTTP Error 403: Forbidden")
         if opts["format"] in seen.get("fail", {}):   # one format fails: {format_id: error}
             error = seen["fail"][opts["format"]]
             if error is OFFLINE:   # a lost connection: YouTube's own name is gone too
-                monkeypatch.setattr(yt2html, "connected", lambda: False)
+                monkeypatch.setattr(cli, "connected", lambda: False)
             raise error
         # the name is a yt-dlp template ("%" must come as "%%"); the extension
         # is the merged mp4, or the single format's own (m4a for audio)
@@ -79,12 +79,12 @@ def youtube(monkeypatch, info):
             f["ext"] for f in fresh["formats"] if f["format_id"] == opts["format"])
         Path(opts["outtmpl"]["default"] % {"ext": ext}).write_bytes(b"x" * 1234)
 
-    monkeypatch.setattr(yt2html, "fetch_info", fetch_info)
-    monkeypatch.setattr(yt2html, "fetch_formats", fetch_formats)
-    monkeypatch.setattr(yt2html, "yt_download", yt_download)
-    monkeypatch.setattr(yt2html.shutil, "which", lambda name: f"/usr/bin/{name}")
-    monkeypatch.setattr(yt2html.time, "sleep", seen["sleeps"].append)
-    monkeypatch.setattr(yt2html.random, "uniform", lambda a, b: 9.0)
+    monkeypatch.setattr(cli, "fetch_info", fetch_info)
+    monkeypatch.setattr(cli, "fetch_formats", fetch_formats)
+    monkeypatch.setattr(cli, "yt_download", yt_download)
+    monkeypatch.setattr(cli.shutil, "which", lambda name: f"/usr/bin/{name}")
+    monkeypatch.setattr(cli.time, "sleep", seen["sleeps"].append)
+    monkeypatch.setattr(cli.random, "uniform", lambda a, b: 9.0)
     return seen
 
 
@@ -102,7 +102,7 @@ def page(folder):
     ("1080p60", (1080, 60, False)),
 ])
 def test_video_parameters(value, expected):
-    spec = yt2html.video_spec(value)
+    spec = cli.video_spec(value)
     assert (spec["height"], spec["fps"], spec["ovr"]) == expected
     assert spec["text"] == value.strip().lower()
 
@@ -128,21 +128,21 @@ def test_video_parameters(value, expected):
 ])
 def test_video_parameter_errors(value, message):
     with pytest.raises(argparse.ArgumentTypeError, match=re.escape(message)):
-        yt2html.video_spec(value)
+        cli.video_spec(value)
 
 
 def test_video_option_order(capsys):
     # the documented way: the address first
-    args = yt2html.parse_args([URL, "--video"])
+    args = cli.parse_args([URL, "--video"])
     assert args.sources == [URL] and args.video["height"] is None
     # with parameters the order is free; "=" works too
-    assert yt2html.parse_args(["--video", "720p30", URL]).video["fps"] == 30
-    assert yt2html.parse_args(["--video=720p", URL]).video["height"] == 720
-    assert yt2html.parse_args(["--video", "--json", "add", URL]).video["text"] == ""
-    assert yt2html.parse_args([URL]).video is None
+    assert cli.parse_args(["--video", "720p30", URL]).video["fps"] == 30
+    assert cli.parse_args(["--video=720p", URL]).video["height"] == 720
+    assert cli.parse_args(["--video", "--json", "add", URL]).video["text"] == ""
+    assert cli.parse_args([URL]).video is None
     # the one mistake: the address taken as the parameters
     with pytest.raises(SystemExit):
-        yt2html.parse_args(["--video", URL])
+        cli.parse_args(["--video", URL])
     assert "the video's address goes before --video" in capsys.readouterr().err
 
 
@@ -154,17 +154,17 @@ def test_video_option_order(capsys):
 ])
 def test_video_refuses_options(capsys, options, message):
     with pytest.raises(SystemExit):
-        yt2html.parse_args([URL, "--video", *options])
+        cli.parse_args([URL, "--video", *options])
     assert message in capsys.readouterr().err
 
 
 def test_formats_is_a_listing_not_a_download():
     # --video formats (--video-formats until 0.17.0; the user, 28.12.2026)
-    args = yt2html.parse_args([URL, "--video", "Formats"])
+    args = cli.parse_args([URL, "--video", "Formats"])
     assert args.video_formats and args.video is None
-    args = yt2html.parse_args([URL, "--video", "720p"])
+    args = cli.parse_args([URL, "--video", "720p"])
     assert not args.video_formats and args.video["height"] == 720
-    assert not yt2html.parse_args([URL]).video_formats
+    assert not cli.parse_args([URL]).video_formats
 
 
 # The download ----------------------------------------------------------------
@@ -172,7 +172,7 @@ def test_formats_is_a_listing_not_a_download():
 def test_video_after_the_page(tmp_path, youtube, capsys):
     # the fresh list (one more format than the page had) replaces the old one
     youtube["fresh"] = FORMATS + [vfmt("135", 480, "avc1.4d401e", 50 * MB)]
-    assert yt2html.main([URL, "-o", str(tmp_path), "--video", "--json", "add"]) == 0
+    assert cli.main([URL, "-o", str(tmp_path), "--video", "--json", "add"]) == 0
     html_path = page(tmp_path)
     video = html_path.with_suffix(".mp4")
     assert video.read_bytes() == b"x" * 1234           # named like the page
@@ -197,7 +197,7 @@ def test_video_after_the_page(tmp_path, youtube, capsys):
     assert ".formats-info .formats .chosen,.formats-info .translation .chosen{color:var(--chosen)}" in html
     # the data: the result and the list it was chosen from
     saved = json.loads(html_path.with_suffix(".info.json").read_text("utf-8"))
-    assert saved[yt2html.VIDEO_KEY] == {
+    assert saved[common.VIDEO_KEY] == {
         "date": dt.date.today().isoformat(), "parameters": "", "video": {
             "file": video.name, "size": 1234, "date": dt.date.today().isoformat(),
             "quality": "1080p, 25 fps", "codec": "av1", "video_format": "399",
@@ -208,7 +208,7 @@ def test_video_after_the_page(tmp_path, youtube, capsys):
 
 
 def test_video_limit_and_both_marks(tmp_path, youtube):
-    assert yt2html.main([URL, "-o", str(tmp_path), "--video", "720p"]) == 0
+    assert cli.main([URL, "-o", str(tmp_path), "--video", "720p"]) == 0
     assert youtube["downloads"][0]["format"] == "398+140"
     html = page(tmp_path).read_text("utf-8")
     # downloaded in yellow, the planned default stays blue
@@ -219,83 +219,83 @@ def test_video_limit_and_both_marks(tmp_path, youtube):
 def test_video_frame_rate_limit(info):
     info["formats"] = [vfmt("302", 720, "avc1.4d401f", 90 * MB, fps=60),
                        vfmt("136", 720, "avc1.4d401f", 60 * MB, fps=30), afmt("140", "mp4a.40.2", 9 * MB)]
-    choice = yt2html.video_choice(info)
-    take = lambda value: yt2html.choose_variant(choice, yt2html.video_spec(value))["format"]["format_id"]
+    choice = cli.video_choice(info)
+    take = lambda value: cli.choose_variant(choice, cli.video_spec(value))["format"]["format_id"]
     assert take("720p") == "302" and take("720p30") == "136" and take("") == "302"
-    assert yt2html.choose_variant(choice, yt2html.video_spec("480p")) is None
-    assert yt2html.limit_text(yt2html.video_spec("720p30")) == "720p30"
-    assert yt2html.limit_text(yt2html.video_spec("")) == "1080p"
+    assert cli.choose_variant(choice, cli.video_spec("480p")) is None
+    assert cli.limit_text(cli.video_spec("720p30")) == "720p30"
+    assert cli.limit_text(cli.video_spec("")) == "1080p"
 
 
 def test_video_file_already_there(tmp_path, youtube, capsys):
-    yt2html.main([URL, "-o", str(tmp_path), "--video"])
+    cli.main([URL, "-o", str(tmp_path), "--video"])
     capsys.readouterr()
     # again: the page is skipped, the video too, and YouTube is not asked
-    assert yt2html.main([URL, "-o", str(tmp_path), "--video"]) == 0
+    assert cli.main([URL, "-o", str(tmp_path), "--video"]) == 0
     out = capsys.readouterr().out
     assert "Skipped (page exists)" in out
     assert f"Video skipped (file exists): {page(tmp_path).with_suffix('.mp4')}. Add \"ovr\" " \
            "to --video to download it again." in out
     assert youtube["fetches"] == 1
     # again: downloaded again, yt-dlp told to overwrite
-    assert yt2html.main([URL, "-o", str(tmp_path), "--video", "ovr"]) == 0
+    assert cli.main([URL, "-o", str(tmp_path), "--video", "ovr"]) == 0
     assert youtube["fetches"] == 2 and youtube["downloads"][-1]["overwrites"] is True
 
 
 def test_video_for_an_existing_page(tmp_path, youtube, capsys):
-    yt2html.main([URL, "-o", str(tmp_path)])
+    cli.main([URL, "-o", str(tmp_path)])
     before = page(tmp_path).read_text("utf-8")
     capsys.readouterr()
     # the page is there: only the video is downloaded, the page stays as it is
-    assert yt2html.main([URL, "-o", str(tmp_path), "--video"]) == 0
+    assert cli.main([URL, "-o", str(tmp_path), "--video"]) == 0
     out = capsys.readouterr().out
     assert "Saved video:" in out and "Updated page" not in out
     assert page(tmp_path).read_text("utf-8") == before
 
 
 def test_video_part_files_are_not_a_video(tmp_path, youtube):
-    yt2html.main([URL, "-o", str(tmp_path)])
+    cli.main([URL, "-o", str(tmp_path)])
     # one format of an interrupted download: not taken as the video
     (tmp_path / (page(tmp_path).stem + ".f399.mp4")).write_bytes(b"x")
     # yt-dlp's file of a joining that did not finish (Ctrl+C, a full disk): cut short
     (tmp_path / (page(tmp_path).stem + ".temp.mp4")).write_bytes(b"half")
-    assert yt2html.video_files_for({"id": "TESTVIDEO01"}, tmp_path) == []
-    assert yt2html.main([URL, "-o", str(tmp_path), "--video"]) == 0
+    assert cli.video_files_for({"id": "TESTVIDEO01"}, tmp_path) == []
+    assert cli.main([URL, "-o", str(tmp_path), "--video"]) == 0
     assert youtube["downloads"]
 
 
 def test_video_without_ffmpeg(tmp_path, youtube, monkeypatch, capsys):
-    monkeypatch.setattr(yt2html.shutil, "which", lambda name: None)
-    monkeypatch.setattr(yt2html.sys, "platform", "win32")
-    assert yt2html.main([URL, "-o", str(tmp_path), "--video"]) == 0   # the page is made
+    monkeypatch.setattr(cli.shutil, "which", lambda name: None)
+    monkeypatch.setattr(cli.sys, "platform", "win32")
+    assert cli.main([URL, "-o", str(tmp_path), "--video"]) == 0   # the page is made
     out = capsys.readouterr().out
     assert ("Video skipped: ffmpeg not found (it joins image and sound). Install it: "
             "winget install --id Gyan.FFmpeg -e, then open a new terminal.") in out
     assert page(tmp_path) and youtube["fetches"] == 0 and not youtube["downloads"]
-    monkeypatch.setattr(yt2html.sys, "platform", "darwin")
-    assert yt2html.install_hint("ffmpeg") == "brew install ffmpeg"
-    monkeypatch.setattr(yt2html.sys, "platform", "freebsd")      # other systems: Linux's
-    assert yt2html.install_hint("deno").startswith("curl -fsSL https://deno.land")
+    monkeypatch.setattr(cli.sys, "platform", "darwin")
+    assert cli.install_hint("ffmpeg") == "brew install ffmpeg"
+    monkeypatch.setattr(cli.sys, "platform", "freebsd")      # other systems: Linux's
+    assert cli.install_hint("deno").startswith("curl -fsSL https://deno.land")
 
 
 def test_video_nothing_to_take(tmp_path, youtube, capsys):
     youtube["fresh"] = [vfmt("244", 480, "vp9", 50 * MB), afmt("140", "mp4a.40.2", 9 * MB)]
-    assert yt2html.main([URL, "-o", str(tmp_path), "--video", "480p"]) == 0
+    assert cli.main([URL, "-o", str(tmp_path), "--video", "480p"]) == 0
     assert ("Video skipped: no AV1 or H.264 image up to 480p (see Video formats on the page)."
             in capsys.readouterr().out)
     youtube["fresh"] = [{"format_id": "sb0", "ext": "mhtml", "vcodec": "none", "acodec": "none"}]
-    assert yt2html.main([URL, "-o", str(tmp_path), "--video", "ovr"]) == 0
+    assert cli.main([URL, "-o", str(tmp_path), "--video", "ovr"]) == 0
     assert ("Video skipped, YouTube sent no video or audio formats without a message. This "
             "usually passes, so try again later.\n" in capsys.readouterr().out)
     youtube["fresh"] = [vfmt("399", 1080, "av01.0.08M.08", 300 * MB)]
-    yt2html.main([URL, "-o", str(tmp_path), "--video", "ovr"])
+    cli.main([URL, "-o", str(tmp_path), "--video", "ovr"])
     assert "Video skipped: no audio track in the list." in capsys.readouterr().out
     assert not youtube["downloads"]
 
 
 def test_video_download_fails(tmp_path, youtube, capsys):
     youtube["error"] = True
-    assert yt2html.main([URL, "-o", str(tmp_path), "--video"]) == 1
+    assert cli.main([URL, "-o", str(tmp_path), "--video"]) == 1
     out = capsys.readouterr().out
     assert ("Video FAILED: HTTP Error 403: Forbidden. The page is saved; run the same command "
             "again to retry.") in out
@@ -303,14 +303,14 @@ def test_video_download_fails(tmp_path, youtube, capsys):
 
 
 def test_video_notes_once(tmp_path, youtube, monkeypatch, capsys):
-    monkeypatch.setattr(yt2html.shutil, "which", lambda name: None if name == "deno" else name)
-    monkeypatch.setattr(yt2html.yt_dlp.version, "__version__", "2020.01.01")
+    monkeypatch.setattr(cli.shutil, "which", lambda name: None if name == "deno" else name)
+    monkeypatch.setattr(cli.yt_dlp.version, "__version__", "2020.01.01")
     playlist = "https://www.youtube.com/playlist?list=PLtest1234567890"
     entries = [{"_type": "url", "id": f"TESTVIDEO0{n}", "title": f"Episode {n}",
                 "url": f"https://www.youtube.com/watch?v=TESTVIDEO0{n}"} for n in (1, 2)]
-    monkeypatch.setattr(yt2html, "fetch_playlist", lambda source, args: {"title": "Test playlist",
+    monkeypatch.setattr(cli, "fetch_playlist", lambda source, args: {"title": "Test playlist",
                                                                   "entries": entries})
-    assert yt2html.main([playlist, "-o", str(tmp_path), "--video"]) == 0
+    assert cli.main([playlist, "-o", str(tmp_path), "--video"]) == 0
     out = capsys.readouterr().out
     assert out.count("Note: no JavaScript runtime (Deno) found, so YouTube may offer fewer "
                      "formats. Install it: ") == 1
@@ -322,30 +322,30 @@ def test_video_notes_once(tmp_path, youtube, monkeypatch, capsys):
             "0 skipped, 0 failed.") in out
     # again: nothing asked of YouTube, so no pause; the files there count as skipped
     youtube["sleeps"].clear()
-    yt2html.main([playlist, "-o", str(tmp_path), "--video"])
+    cli.main([playlist, "-o", str(tmp_path), "--video"])
     assert youtube["sleeps"] == []
     assert "Videos: 0 downloaded, 2 skipped, 0 failed." in capsys.readouterr().out
 
 
 def test_video_title_with_percent_and_unknown_language(tmp_path, youtube, monkeypatch):
-    fetch = yt2html.fetch_info
-    monkeypatch.setattr(yt2html, "fetch_info", lambda source, args: {**fetch(source, args),
+    fetch = cli.fetch_info
+    monkeypatch.setattr(cli, "fetch_info", lambda source, args: {**fetch(source, args),
                                                                     "title": "100% real"})
     youtube["fresh"] = [vfmt("399", 1080, "av01.0.08M.08", 300 * MB),
                         afmt("140", "mp4a.40.2", 9 * MB, language=None, preference=None)]
-    assert yt2html.main([URL, "-o", str(tmp_path), "--video", "--json", "add"]) == 0
+    assert cli.main([URL, "-o", str(tmp_path), "--video", "--json", "add"]) == 0
     html_path = page(tmp_path)
     assert html_path.name.startswith("100% real") and html_path.with_suffix(".mp4").exists()
     saved = json.loads(html_path.with_suffix(".info.json").read_text("utf-8"))
-    assert saved[yt2html.VIDEO_KEY]["video"]["audio"] is None   # no language in the data
+    assert saved[common.VIDEO_KEY]["video"]["audio"] is None   # no language in the data
     assert " av1 + aac, mp4, " in row(html_path.read_text("utf-8"), "Video file")
 
 
 def test_yt_dlp_age():
     today = dt.date(2026, 11, 12)
-    assert yt2html.yt_dlp_age("2026.10.26", today) == 17
-    assert yt2html.yt_dlp_age("2026.09.01.1", today) == 72    # a fourth part
-    assert yt2html.yt_dlp_age("unknown", today) is None
+    assert cli.yt_dlp_age("2026.10.26", today) == 17
+    assert cli.yt_dlp_age("2026.09.01.1", today) == 72    # a fourth part
+    assert cli.yt_dlp_age("unknown", today) is None
 
 
 # Extra audio tracks (audio:) ------------------------------------------------------
@@ -366,7 +366,7 @@ DUBS = [vfmt("399", 1080, "av01.0.08M.08", 300 * MB),
 
 
 def test_audio_parameters():
-    spec = yt2html.video_spec("720p,Audio:PL,audio:de-de.Auto-Dubbed")
+    spec = cli.video_spec("720p,Audio:PL,audio:de-de.Auto-Dubbed")
     assert spec["audio"] == [("pl", None, "Audio:PL"), ("de-DE", "auto-dubbed",
                                                         "audio:de-de.Auto-Dubbed")]
     assert spec["height"] == 720
@@ -392,8 +392,8 @@ def test_audio_parameters():
 ])
 def test_audio_resolution(info, text, expected):
     info["formats"] = json.loads(json.dumps(DUBS))
-    choice = yt2html.video_choice(info)
-    found, messages, _, _ = yt2html.resolve_audio(choice, yt2html.video_spec(text)["audio"])
+    choice = cli.video_choice(info)
+    found, messages, _, _ = cli.resolve_audio(choice, cli.video_spec(text)["audio"])
     assert (found, messages) == (([tuple(expected)], []) if isinstance(expected, list)
                                  else ([], [expected]))
 
@@ -401,12 +401,12 @@ def test_audio_resolution(info, text, expected):
 def test_audio_one_track_twice(info):
     # two codes for one track (the language finds its region): taken once, with a message
     info["formats"] = json.loads(json.dumps(DUBS))
-    choice = yt2html.video_choice(info)
-    found, messages, _, _ = yt2html.resolve_audio(choice, yt2html.video_spec("audio:de,audio:de-DE")["audio"])
+    choice = cli.video_choice(info)
+    found, messages, _, _ = cli.resolve_audio(choice, cli.video_spec("audio:de,audio:de-DE")["audio"])
     assert found == [("de-DE", "auto-dubbed")]
     assert messages == ['"audio:de-DE" gives the same track as "audio:de"; taken once']
     # two roles of one language: two tracks
-    found, *_ = yt2html.resolve_audio(choice, yt2html.video_spec("audio:pl.dubbed,audio:pl.auto-dubbed")["audio"])
+    found, *_ = cli.resolve_audio(choice, cli.video_spec("audio:pl.dubbed,audio:pl.auto-dubbed")["audio"])
     assert found == [("pl", "dubbed"), ("pl", "auto-dubbed")]
 
 
@@ -419,12 +419,12 @@ def test_audio_one_track_twice(info):
 def test_audio_items_checked_at_once(value, message):
     # a mistyped language or an unclear repetition: before anything is fetched
     with pytest.raises(argparse.ArgumentTypeError, match=re.escape(message)):
-        yt2html.video_spec(value)
+        cli.video_spec(value)
 
 
 def test_audio_with_the_video(tmp_path, youtube, capsys):
     youtube["fresh"] = DUBS
-    assert yt2html.main([URL, "-o", str(tmp_path), "--video", "audio:pl,audio:en",
+    assert cli.main([URL, "-o", str(tmp_path), "--video", "audio:pl,audio:en",
                          "--json", "add"]) == 0
     html_path = page(tmp_path)
     track = html_path.with_name(html_path.stem + ".pl.dubbed.m4a")
@@ -442,36 +442,36 @@ def test_audio_with_the_video(tmp_path, youtube, capsys):
                                        "Deno at download: yes")
     assert marked(html, "chosen") == ["~309 MB", "~9 MB", "~9 MB"]   # image, en, pl
     saved = json.loads(html_path.with_suffix(".info.json").read_text("utf-8"))
-    assert saved[yt2html.VIDEO_KEY]["extra_audio"] == [
+    assert saved[common.VIDEO_KEY]["extra_audio"] == [
         {"audio": "pl", "role": "dubbed", "file": track.name, "size": 1234,
          "date": dt.date.today().isoformat(), "audio_format": "140-1"}]
 
 
 def test_audio_files_on_their_own(tmp_path, youtube, capsys):
     youtube["fresh"] = DUBS
-    yt2html.main([URL, "-o", str(tmp_path)])           # the page only
+    cli.main([URL, "-o", str(tmp_path)])           # the page only
     (tmp_path / (page(tmp_path).stem + ".mp4")).write_bytes(b"v")   # a video already there
     capsys.readouterr()
     # the video is skipped, the track is added (YouTube asked for the list)
-    assert yt2html.main([URL, "-o", str(tmp_path), "--video", "audio:de"]) == 0
+    assert cli.main([URL, "-o", str(tmp_path), "--video", "audio:de"]) == 0
     out = capsys.readouterr().out
     assert "Video skipped (file exists)" in out and "Saved audio:" in out
     assert [o["format"] for o in youtube["downloads"]] == ["140-3"]
     assert "Updated page" not in out                   # the page existed: left as it is
     # again: both there, nothing downloaded; "ovr" takes both again
-    assert yt2html.main([URL, "-o", str(tmp_path), "--video", "audio:de"]) == 0
+    assert cli.main([URL, "-o", str(tmp_path), "--video", "audio:de"]) == 0
     out = capsys.readouterr().out
     assert "Audio skipped (file exists): " in out and 'Add "ovr" to --video' in out
     assert len(youtube["downloads"]) == 1
-    args = yt2html.parse_args([URL, "-o", str(tmp_path), "--video", "audio:de"])
-    result, _, new = yt2html.download_video(URL, args, page(tmp_path), set())
+    args = cli.parse_args([URL, "-o", str(tmp_path), "--video", "audio:de"])
+    result, _, new = cli.download_video(URL, args, page(tmp_path), set())
     assert not new and result["extra_audio"] == [            # nothing new, both described
         {"audio": "de-DE", "role": "auto-dubbed", "file": page(tmp_path).stem
          + ".de-DE.auto-dubbed.m4a", "size": 1234}]
     assert result["video"] == {"file": page(tmp_path).stem + ".mp4", "size": 1}
     (tmp_path / (page(tmp_path).stem + ".de-DE.auto-dubbed.m4a")).unlink()
-    assert yt2html.download_video(URL, args, page(tmp_path), set())[2]   # the track: new
-    yt2html.main([URL, "-o", str(tmp_path), "--video", "audio:de,ovr"])
+    assert cli.download_video(URL, args, page(tmp_path), set())[2]   # the track: new
+    cli.main([URL, "-o", str(tmp_path), "--video", "audio:de,ovr"])
     assert [o["format"] for o in youtube["downloads"][-2:]] == ["399+140", "140-3"]
     assert all(o["overwrites"] for o in youtube["downloads"][-2:])
 
@@ -479,10 +479,10 @@ def test_audio_files_on_their_own(tmp_path, youtube, capsys):
 def test_audio_only_with_a_new_page(tmp_path, youtube, monkeypatch):
     # the page is made now, the video was there before: the row names both
     youtube["fresh"] = DUBS
-    monkeypatch.setattr(yt2html, "existing_page", lambda folder, ident: None)
-    name = yt2html.output_path({**yt2html.fetch_info(URL, None)}, tmp_path)
+    monkeypatch.setattr(cli, "existing_page", lambda folder, ident: None)
+    name = cli.output_path({**cli.fetch_info(URL, None)}, tmp_path)
     Path(name).with_suffix(".mp4").write_bytes(b"v")
-    assert yt2html.main([URL, "-o", str(tmp_path), "--video", "audio:pl.auto-dubbed"]) == 0
+    assert cli.main([URL, "-o", str(tmp_path), "--video", "audio:pl.auto-dubbed"]) == 0
     html = Path(name).read_text("utf-8")
     assert row(html, "Video file").startswith(
         f"downloaded {TODAY}: extra audio m4a: pl (auto-dubbed), &lt;1 MB; "
@@ -493,9 +493,9 @@ def test_audio_only_with_a_new_page(tmp_path, youtube, monkeypatch):
 def test_audio_needs_no_image_within_the_limit(tmp_path, youtube):
     # the video is there; the list has no AV1 or H.264 within 480p: the track still comes
     youtube["fresh"] = [vfmt("244", 480, "vp9", 50 * MB)] + DUBS[1:]
-    yt2html.main([URL, "-o", str(tmp_path)])
+    cli.main([URL, "-o", str(tmp_path)])
     (tmp_path / (page(tmp_path).stem + ".mp4")).write_bytes(b"v")
-    assert yt2html.main([URL, "-o", str(tmp_path), "--video", "480p,audio:pl"]) == 0
+    assert cli.main([URL, "-o", str(tmp_path), "--video", "480p,audio:pl"]) == 0
     assert [o["format"] for o in youtube["downloads"]] == ["140-1"]
 
 
@@ -530,7 +530,7 @@ def test_player_audio_switches(info):
     # the page: the tracks --video downloaded with it, not files found next to it
     info["formats"] = json.loads(json.dumps(DUBS))
     assert 'class="buttons audio"' not in render_page(info)
-    info[yt2html.VIDEO_KEY] = {"date": "2026-11-12", "parameters": "audio:pl", "extra_audio": [
+    info[common.VIDEO_KEY] = {"date": "2026-11-12", "parameters": "audio:pl", "extra_audio": [
         {"audio": "pl", "role": "dubbed", "file": "T.pl.dubbed.m4a", "size": 1, "audio_format": "140-1"}]}
     page_html = render_page(info)
     assert ('<button type="button" class="original" data-audio="" data-lang="en" aria-pressed="true" '
@@ -549,9 +549,9 @@ def test_player_audio_switches(info):
     assert 'aria-label="English, original">en</button>' in page_html
     # its own colour in both themes; the original as wide as the others, first
     # (the user, 29.12.2026)
-    assert ".player .buttons.audio button[aria-pressed=true]{background:var(--audio);" in yt2html.CSS
-    assert "button.original{width" not in yt2html.CSS
-    assert "--audio:#5b47c4" in yt2html.LIGHT_VARIABLES
+    assert ".player .buttons.audio button[aria-pressed=true]{background:var(--audio);" in cli.CSS
+    assert "button.original{width" not in cli.CSS
+    assert "--audio:#5b47c4" in cli.LIGHT_VARIABLES
     # the script (the tracks found, greyed, played: test_players.py): a file
     # that fails only when its track is turned on gives way to the next name,
     # the last one to the original
@@ -568,7 +568,7 @@ def test_player_audio_switches(info):
 
 
 def render_page(info):
-    return yt2html.render_page(info, None, {}, dt.date(2026, 11, 12))
+    return cli.render_page(info, None, {}, dt.date(2026, 11, 12))
 
 
 # Subtitles in the list of formats ----------------------------------------------------------
@@ -584,8 +584,8 @@ SUBTITLES = {
                            "de-orig": [{"ext": "json3", "url": TT + "de&kind=asr&fmt=json3"}],
                            "pl": [{"ext": "json3", "url": TT + "en&kind=asr&tlang=pl"}]},  # yt-dlp's
 }
-PAGE_DATA = {yt2html.CAPTION_KEY: {"language": "en", "kind": "asr"},
-             yt2html.TRANSLATIONS_KEY: {"en": "English", "pl": "Polish", "de": "German",
+PAGE_DATA = {common.CAPTION_KEY: {"language": "en", "kind": "asr"},
+             common.TRANSLATIONS_KEY: {"en": "English", "pl": "Polish", "de": "German",
                                         "fr": "French"}}
 
 
@@ -602,10 +602,10 @@ def json3(text: str) -> bytes:
 
 def test_video_formats_lists_subtitles(info):
     info.update(sub_data())
-    lines = yt2html.format_list(info)
+    lines = cli.format_list(info)
     assert lines[-3:] == ["subtitles (srt):", "  by the author: en, pt-BR", "  auto-generated: de, en"]
     info["subtitles"], info["automatic_captions"] = {}, {}
-    assert yt2html.format_list(info)[-1] == "subtitles: none"
+    assert cli.format_list(info)[-1] == "subtitles: none"
 
 
 def test_player_spoken_names_and_speeds():
@@ -627,8 +627,8 @@ def test_language_names_and_the_guessed_original(info):
                          "zh-CN": [{"ext": "json3", "url": TT + "zh-CN", "name": "Chinese (China)"}],
                          "pt-BR": [{"ext": "json3", "url": TT + "pt-BR", "name": "Portuguese (Brazil)"}]}
     info["automatic_captions"] = {}
-    info[yt2html.CAPTION_KEY] = {"language": "en", "kind": "manual"}
-    info[yt2html.TRANSLATIONS_KEY] = {"en": "English", "pt": "Portuguese"}
+    info[common.CAPTION_KEY] = {"language": "en", "kind": "manual"}
+    info[common.TRANSLATIONS_KEY] = {"en": "English", "pt": "Portuguese"}
     html = render_page(info)
     table = re.search(r"<caption>languages</caption>(.*?)</table>", html).group(1)
     names = re.findall(r"<tr><td>([^<]*)</td><td>([^<]*)</td>", table)
@@ -642,7 +642,7 @@ def test_language_names_and_the_guessed_original(info):
     assert ("<td>en-US</td><td>English (US)</td>" in render_page(info))
     # nothing to go by: unknown, as before
     info["formats"][1].update(language=None, format_note=None)
-    info[yt2html.CAPTION_KEY] = None
+    info[common.CAPTION_KEY] = None
     assert "<td>–</td><td>unknown</td>" in render_page(info)
 
 
@@ -650,12 +650,12 @@ def test_video_guesses_the_language_with_the_page(tmp_path, youtube, monkeypatch
     # the fresh list has no language; the page's data (made now) gives the guess
     youtube["fresh"] = [vfmt("399", 1080, "av01.0.08M.08", 300 * MB),
                         afmt("140", "mp4a.40.2", 9 * MB, language=None, preference=None)]
-    fetch = yt2html.fetch_info
-    monkeypatch.setattr(yt2html, "fetch_info", lambda s, a: {
+    fetch = cli.fetch_info
+    monkeypatch.setattr(cli, "fetch_info", lambda s, a: {
         **fetch(s, a), "formats": json.loads(json.dumps(youtube["fresh"])),
-        yt2html.CAPTION_KEY: {"language": "en", "kind": "manual"},
+        common.CAPTION_KEY: {"language": "en", "kind": "manual"},
         "subtitles": {"en": [{"ext": "json3", "url": TT + "en"}]}})
-    assert yt2html.main([URL, "-o", str(tmp_path), "--video"]) == 0
+    assert cli.main([URL, "-o", str(tmp_path), "--video"]) == 0
     assert "[yt2html] Video: 1080p, 25 fps av1 + en aac, mp4, ~309 MB" in capsys.readouterr().out
     assert " av1 + en aac, mp4, " in row(page(tmp_path).read_text("utf-8"), "Video file")
 
@@ -669,14 +669,14 @@ def rename_all(folder, prefix):
 def test_ovr_starts_from_scratch_with_the_files_found(tmp_path, youtube, capsys):
     # day 1: page, video and a track, with the data; day 2: everything again from YouTube
     youtube["fresh"] = DUBS
-    yt2html.main([URL, "-o", str(tmp_path), "--video", "audio:pl", "--json", "add"])
+    cli.main([URL, "-o", str(tmp_path), "--video", "audio:pl", "--json", "add"])
     data_path = page(tmp_path).with_suffix(".info.json")
-    day = yt2html.format_date(json.loads(data_path.read_text("utf-8"))[yt2html.ARCHIVED_KEY])
+    day = cli.format_date(json.loads(data_path.read_text("utf-8"))[common.ARCHIVED_KEY])
     data = json.loads(data_path.read_text("utf-8"))   # a note --video makes anew now
-    data[yt2html.NOT_SAVED_KEY] = {"audio de": {"reason": "r", "again": True}}
+    data[common.NOT_SAVED_KEY] = {"audio de": {"reason": "r", "again": True}}
     data_path.write_text(json.dumps(data), encoding="utf-8")
     capsys.readouterr()
-    assert yt2html.main([URL, "-o", str(tmp_path), "--page", "ovr", "--video", "audio:pl",
+    assert cli.main([URL, "-o", str(tmp_path), "--page", "ovr", "--video", "audio:pl",
                          "--json", "add"]) == 0
     out = capsys.readouterr().out
     assert len(youtube["downloads"]) == 2                     # nothing downloaded again
@@ -688,17 +688,17 @@ def test_ovr_starts_from_scratch_with_the_files_found(tmp_path, youtube, capsys)
     assert row(html, "Video file").startswith("next to the page: video ")
     assert 'data-audio="' + page(tmp_path).stem + '.pl.dubbed.m4a"' in html   # the switch
     saved = json.loads(data_path.read_text("utf-8"))
-    assert "date" not in saved[yt2html.VIDEO_KEY]["video"]
+    assert "date" not in saved[common.VIDEO_KEY]["video"]
     assert list(tmp_path.glob("*.info.json")) == [data_path]     # replaced in its file
 
 
 def test_without_json_the_saved_data_are_not_read(tmp_path, youtube, capsys):
     # data saved earlier describe the files; a page made without --json does not read them
     youtube["fresh"] = DUBS
-    yt2html.main([URL, "-o", str(tmp_path), "--video", "audio:pl", "--json", "add"])
+    cli.main([URL, "-o", str(tmp_path), "--video", "audio:pl", "--json", "add"])
     data_path = page(tmp_path).with_suffix(".info.json")
     data = data_path.read_bytes()
-    assert yt2html.main([URL, "-o", str(tmp_path), "--page", "ovr", "--video", "audio:pl"]) == 0
+    assert cli.main([URL, "-o", str(tmp_path), "--page", "ovr", "--video", "audio:pl"]) == 0
     assert row(page(tmp_path).read_text("utf-8"), "Video file").startswith("next to the page: ")
     assert data_path.read_bytes() == data                      # and not written either
 
@@ -706,11 +706,11 @@ def test_without_json_the_saved_data_are_not_read(tmp_path, youtube, capsys):
 def test_json_write_with_nothing_missing_leaves_page_and_files(tmp_path, youtube, capsys):
     # the files and the data are there: nothing is asked, nothing is written
     youtube["fresh"] = DUBS
-    yt2html.main([URL, "-o", str(tmp_path), "--video", "audio:pl", "--json", "add"])
+    cli.main([URL, "-o", str(tmp_path), "--video", "audio:pl", "--json", "add"])
     data_path, html_path = page(tmp_path).with_suffix(".info.json"), page(tmp_path)
     before = data_path.stat().st_mtime_ns, html_path.stat().st_mtime_ns
     capsys.readouterr()
-    assert yt2html.main([URL, "-o", str(tmp_path), "--video", "audio:pl", "--json", "add"]) == 0
+    assert cli.main([URL, "-o", str(tmp_path), "--video", "audio:pl", "--json", "add"]) == 0
     out = capsys.readouterr().out
     assert "the page stays as it is unless --video adds files" in out
     assert "Updated page" not in out and "Saved page" not in out
@@ -720,25 +720,25 @@ def test_json_write_with_nothing_missing_leaves_page_and_files(tmp_path, youtube
     # the data changed without the page: said, both left as they are
     edited = data_path.read_text("utf-8").replace('"title": "', '"title": "Edited ', 1)
     data_path.write_text(edited, encoding="utf-8")
-    assert yt2html.main([URL, "-o", str(tmp_path), "--video", "audio:pl", "--json", "add"]) == 0
+    assert cli.main([URL, "-o", str(tmp_path), "--video", "audio:pl", "--json", "add"]) == 0
     assert "The page was not made from these saved data" in capsys.readouterr().out
     # a track that is not there yet: downloaded, then the data and the page follow
     (tmp_path / (html_path.stem + ".pl.dubbed.m4a")).unlink()
-    assert yt2html.main([URL, "-o", str(tmp_path), "--video", "audio:pl", "--json", "add"]) == 0
+    assert cli.main([URL, "-o", str(tmp_path), "--video", "audio:pl", "--json", "add"]) == 0
     out = capsys.readouterr().out
     assert len(youtube["downloads"]) == 3 and "Updated page" in out
-    assert (yt2html.read_page_metadata(html_path)["yt2html:data"]
-            == yt2html.data_mark(data_path.read_bytes()))          # made again from them
+    assert (cli.read_page_metadata(html_path)["yt2html:data"]
+            == cli.data_mark(data_path.read_bytes()))          # made again from them
     saved = json.loads(data_path.read_text("utf-8"))
-    assert saved[yt2html.VIDEO_KEY]["video"]["date"] == dt.date.today().isoformat()  # kept
+    assert saved[common.VIDEO_KEY]["video"]["date"] == dt.date.today().isoformat()  # kept
 
 
 def test_renamed_files_are_found_and_described(tmp_path, youtube, capsys):
     youtube["fresh"] = DUBS
-    yt2html.main([URL, "-o", str(tmp_path), "--video", "audio:pl", "--json", "add"])
+    cli.main([URL, "-o", str(tmp_path), "--video", "audio:pl", "--json", "add"])
     rename_all(tmp_path, "01 ")
     capsys.readouterr()
-    assert yt2html.main([URL, "-o", str(tmp_path), "--page", "ovr", "--video", "audio:pl",
+    assert cli.main([URL, "-o", str(tmp_path), "--page", "ovr", "--video", "audio:pl",
                          "--json", "add"]) == 0
     assert len(youtube["downloads"]) == 2                     # recognised under the new names
     html_path = page(tmp_path)
@@ -752,24 +752,24 @@ def test_renamed_files_are_found_and_described(tmp_path, youtube, capsys):
 
 def test_a_rebuild_finds_renamed_tracks(tmp_path, youtube):
     youtube["fresh"] = DUBS
-    yt2html.main([URL, "-o", str(tmp_path), "--video", "audio:pl", "--json", "add"])
+    cli.main([URL, "-o", str(tmp_path), "--video", "audio:pl", "--json", "add"])
     old = page(tmp_path).stem
     rename_all(tmp_path, "02 ")
-    assert yt2html.main(["--json", "use", "TESTVIDEO01", "-o", str(tmp_path)]) == 0
+    assert cli.main(["--json", "use", "TESTVIDEO01", "-o", str(tmp_path)]) == 0
     html = page(tmp_path).read_text("utf-8")
     # the saved name stays as the last try; the file found by id and ending comes first
     assert f'data-audio="{old}.pl.dubbed.m4a" data-lang="pl" data-found="02 {old}.pl.dubbed.m4a"' in html
     # gone: nothing found, the page's own name and the saved one are still tried
     (tmp_path / f"02 {old}.pl.dubbed.m4a").unlink()
-    yt2html.main(["--json", "use", "TESTVIDEO01", "-o", str(tmp_path)])
+    cli.main(["--json", "use", "TESTVIDEO01", "-o", str(tmp_path)])
     assert f'data-audio="{old}.pl.dubbed.m4a" data-lang="pl" data-found="" ' in page(tmp_path).read_text("utf-8")
 
 
 def test_files_found_without_saved_data(tmp_path, youtube):
     # downloaded without --json add: made again, the files are only found
     youtube["fresh"] = DUBS + [dub("251-9", "pl", "dubbed", "opus")]
-    yt2html.main([URL, "-o", str(tmp_path), "--video", "audio:pl"])
-    assert yt2html.main([URL, "-o", str(tmp_path), "--page", "ovr", "--video", "audio:pl"]) == 0
+    cli.main([URL, "-o", str(tmp_path), "--video", "audio:pl"])
+    assert cli.main([URL, "-o", str(tmp_path), "--page", "ovr", "--video", "audio:pl"]) == 0
     html = page(tmp_path).read_text("utf-8")
     assert row(html, "Video file").startswith(
         f"next to the page: video {page(tmp_path).stem}.mp4, &lt;1 MB; "
@@ -782,8 +782,8 @@ def test_files_found_without_saved_data(tmp_path, youtube):
 
 
 def test_the_video_only_found_keeps_the_list_of_formats(tmp_path, youtube):
-    yt2html.main([URL, "-o", str(tmp_path), "--video"])
-    assert yt2html.main([URL, "-o", str(tmp_path), "--page", "ovr", "--video"]) == 0
+    cli.main([URL, "-o", str(tmp_path), "--video"])
+    assert cli.main([URL, "-o", str(tmp_path), "--page", "ovr", "--video"]) == 0
     assert youtube["fetches"] == 1                            # no list needed for a file there
     html = page(tmp_path).read_text("utf-8")
     assert row(html, "Video file").endswith("; Deno at download: yes")
@@ -794,10 +794,10 @@ def test_described_only_the_same_file():
     old = [{"audio": "pl", "role": "dubbed", "file": "a.m4a", "size": 5, "date": "2026-11-12",
             "audio_format": "140-1"}]
     entry = {"audio": "pl", "role": "dubbed", "file": "01 a.m4a", "size": 5}
-    assert yt2html.described(entry, old, "audio", "role") == {**old[0], "file": "01 a.m4a"}
-    assert yt2html.described({**entry, "size": 6}, old, "audio", "role") == {**entry, "size": 6}
-    assert yt2html.described({**entry, "role": None}, old, "audio", "role") == {**entry, "role": None}
-    assert yt2html.described(entry, [{**old[0], "date": None}], "audio", "role") == entry
+    assert cli.described(entry, old, "audio", "role") == {**old[0], "file": "01 a.m4a"}
+    assert cli.described({**entry, "size": 6}, old, "audio", "role") == {**entry, "size": 6}
+    assert cli.described({**entry, "role": None}, old, "audio", "role") == {**entry, "role": None}
+    assert cli.described(entry, [{**old[0], "date": None}], "audio", "role") == entry
 
 
 ID = "TESTVIDEO01"
@@ -809,41 +809,41 @@ def test_replaced_data_note(tmp_path):
     carried into the fresh data), nor the record of a file deleted."""
     path = tmp_path / f"Title [{ID}].info.json"
     path.write_text("not json", encoding="utf-8")
-    assert yt2html.replaced_data_note(path, {}) == f"Replacing saved data that could not be read: {path}"
+    assert cli.replaced_data_note(path, {}) == f"Replacing saved data that could not be read: {path}"
     own = {"language": "pl", "cues": [], "own": {"file": "x.pl.own.srt", "date": "2026-11-01"}}
     youtube = {"language": "de", "cues": []}
-    old = {"id": ID, yt2html.ARCHIVED_KEY: "2026-10-12",
-           yt2html.TRANSCRIPT_KEY: {"language": "en", "translations": {"de": youtube,
+    old = {"id": ID, common.ARCHIVED_KEY: "2026-10-12",
+           common.TRANSCRIPT_KEY: {"language": "en", "translations": {"de": youtube,
                                                                        "fr": youtube},
                                     "own": {"pl": own, "it": own},
                                     "fixed": {"cues": [{"start": 0, "text": "x"}]},
                                     "tracks": {"pl.author": {}, "es.auto-generated": {}}},
-           "comments": [{"id": "a"}, {"id": "b", yt2html.MISSING_SINCE_KEY: "2026-11-02",
-                                      yt2html.EDITS_KEY: [{"text": "y", "until": "2026-11-01"}]},
-                        {"id": "c", yt2html.EDITS_KEY: [{"text": "x", "until": "2026-11-03"}]},
-                        {"id": "d", yt2html.TIME_KEY: {     # added by a refresh
+           "comments": [{"id": "a"}, {"id": "b", common.MISSING_SINCE_KEY: "2026-11-02",
+                                      common.EDITS_KEY: [{"text": "y", "until": "2026-11-01"}]},
+                        {"id": "c", common.EDITS_KEY: [{"text": "x", "until": "2026-11-03"}]},
+                        {"id": "d", common.TIME_KEY: {     # added by a refresh
                             "first": {"text": "", "date": "2026-11-04"}, "seen": "2026-11-04"}},
-                        {"id": "e", "_time_text": "1 month ago", yt2html.TIME_KEY: {
+                        {"id": "e", "_time_text": "1 month ago", common.TIME_KEY: {
                             "first": {"text": "3 days ago", "date": "2026-10-12"},
                             "seen": "2026-11-04"}}],   # an earlier, more exact time
            "comment_count": 5,
-           yt2html.COMMENTS_CLOSED_KEY: [{"from": "2026-11-05", "until": "2026-11-06"}],
-           yt2html.CARDS_KEY: [{"type": "video"}, {"type": "link"}],
-           yt2html.VIDEO_KEY: {"video": {"file": f"Title [{ID}].mp4", "quality": "1080p",
+           common.COMMENTS_CLOSED_KEY: [{"from": "2026-11-05", "until": "2026-11-06"}],
+           common.CARDS_KEY: [{"type": "video"}, {"type": "link"}],
+           common.VIDEO_KEY: {"video": {"file": f"Title [{ID}].mp4", "quality": "1080p",
                                          "codec": "av1"},
                                "extra_audio": [{"audio": "pl", "role": "dubbed"},
                                                {"audio": "de", "role": None}]},
-           yt2html.NOT_SAVED_KEY: {"transcript fr": {"reason": "r", "again": True},
+           common.NOT_SAVED_KEY: {"transcript fr": {"reason": "r", "again": True},
                                    "audio es": {"reason": "r", "again": True}},
-           yt2html.UPDATES_KEY: [{"date": "2026-11-20", "added": ["translation pl"]}],
-           yt2html.PREVIOUS_KEY: [{"until": "2026-11-21", "title": "Old"}]}
+           common.UPDATES_KEY: [{"date": "2026-11-20", "added": ["translation pl"]}],
+           common.PREVIOUS_KEY: [{"until": "2026-11-21", "title": "Old"}]}
     path.write_text(json.dumps(old), encoding="utf-8")
     (tmp_path / f"Title [{ID}].mp4").write_bytes(b"x")
     (tmp_path / f"Title [{ID}].pl.dubbed.m4a").write_bytes(b"x")   # de: deleted by hand
-    fresh = {yt2html.TRANSCRIPT_KEY: {"translations": {"fr": youtube},
+    fresh = {common.TRANSCRIPT_KEY: {"translations": {"fr": youtube},
                                       "tracks": {"es.auto-generated": {}}},
-             "comments": [{"id": "a"}], yt2html.CARDS_KEY: []}
-    assert yt2html.replaced_data_note(path, fresh) == (
+             "comments": [{"id": "a"}], common.CARDS_KEY: []}
+    assert cli.replaced_data_note(path, fresh) == (
         f"Replacing the saved data from 12.10.2026: {path} (lost: own translations it, pl; "
         "own corrections of the transcript; YouTube's translation into de; subtitles pl.author; "
         "1 comment no longer on YouTube; the history of 3 comments; when the comments were "
@@ -851,7 +851,7 @@ def test_replaced_data_note(tmp_path):
         "the notes of what did not come: audio es, transcript fr)")
     # what this run does not ask for at all: the transcript, the comments, the cards;
     # --video given: its notes are made anew, not lost
-    assert yt2html.replaced_data_note(path, {}, video=True) == (
+    assert cli.replaced_data_note(path, {}, video=True) == (
         f"Replacing the saved data from 12.10.2026: {path} (lost: the transcript in 'en'; "
         "YouTube's translations into de, fr; own translation it (x.pl.own.srt); own translation "
         "pl (x.pl.own.srt); own corrections; subtitles es.auto-generated, pl.author; 5 comments; "
@@ -860,24 +860,24 @@ def test_replaced_data_note(tmp_path):
         "transcript fr)")
     # the video file deleted by hand: its record is not named either
     (tmp_path / f"Title [{ID}].mp4").unlink()
-    assert "the record of extra audio pl (dubbed);" in yt2html.replaced_data_note(path, fresh)
+    assert "the record of extra audio pl (dubbed);" in cli.replaced_data_note(path, fresh)
     path.write_text(json.dumps({"comments": [], "comment_count": 0}), encoding="utf-8")
-    assert yt2html.replaced_data_note(path, {}) == f"Replacing the saved data: {path}"
+    assert cli.replaced_data_note(path, {}) == f"Replacing the saved data: {path}"
 
 
 def test_again_downloads_into_the_renamed_files(tmp_path, youtube):
     youtube["fresh"] = DUBS
-    yt2html.main([URL, "-o", str(tmp_path), "--video", "audio:pl"])
+    cli.main([URL, "-o", str(tmp_path), "--video", "audio:pl"])
     stem = page(tmp_path).stem
     for ext in (".mp4", ".pl.dubbed.m4a"):   # only the video and the track renamed
         (tmp_path / (stem + ext)).rename(tmp_path / ("03 " + stem + ext))
-    yt2html.main([URL, "-o", str(tmp_path), "--video", "audio:pl,ovr"])
+    cli.main([URL, "-o", str(tmp_path), "--video", "audio:pl,ovr"])
     names = [o["outtmpl"]["default"] for o in youtube["downloads"][2:]]
     assert names == [str(tmp_path / f"03 {stem}.%(ext)s"), str(tmp_path / f"03 {stem}.pl.dubbed.%(ext)s")]
 
 
 def test_audio_files_for(tmp_path):
-    info = {"id": "TESTVIDEO01", yt2html.VIDEO_KEY: {"extra_audio": [
+    info = {"id": "TESTVIDEO01", common.VIDEO_KEY: {"extra_audio": [
         {"audio": "pt-BR", "role": "dubbed", "file": "x", "size": 1},
         {"audio": "pl", "role": None, "file": "y", "size": 1},
         {"audio": "de", "role": "auto-dubbed", "file": "z", "size": 1}]}}
@@ -885,13 +885,13 @@ def test_audio_files_for(tmp_path):
     (tmp_path / "1 T [TESTVIDEO01].pl.m4a").write_bytes(b"a")
     (tmp_path / "1 T [TESTVIDEO01].pl.dubbed.m4a").write_bytes(b"a")    # another version
     (tmp_path / "T [OTHERVIDEO].de.auto-dubbed.m4a").write_bytes(b"a")  # another video
-    assert yt2html.audio_files_for(info, tmp_path) == {
+    assert cli.audio_files_for(info, tmp_path) == {
         ("pt-BR", "dubbed"): "1 T [TESTVIDEO01].PT-BR.DUBBED.M4A",
         ("pl", None): "1 T [TESTVIDEO01].pl.m4a"}
 
 
 def test_video_file_row_by_day():
-    info = {"id": "TESTVIDEO01", yt2html.VIDEO_KEY: {
+    info = {"id": "TESTVIDEO01", common.VIDEO_KEY: {
         "date": "2026-11-13", "parameters": "audio:de",
         "video": {"file": "v.mp4", "size": 293 * MB, "date": "2026-11-12", "quality": "1080p, 30 fps",
                   "codec": "av1", "video_format": "399", "audio": "en", "audio_codec": "aac",
@@ -899,16 +899,16 @@ def test_video_file_row_by_day():
         "extra_audio": [{"audio": "de", "role": "auto-dubbed", "file": "d.m4a", "size": 70 * MB,
                          "date": "2026-11-13", "audio_format": "140-3"},
                         {"audio": "pl", "role": "dubbed", "file": "p.m4a", "size": 69 * MB}]}}
-    assert yt2html.about_video_file(info, ["01 v.mp4"], 293 * MB) == (
+    assert cli.about_video_file(info, ["01 v.mp4"], 293 * MB) == (
         "downloaded 12.11.2026: 1080p, 30 fps av1 + en aac, mp4, 293 MB; "
         "downloaded 13.11.2026: extra audio m4a: de (auto-dubbed), 70 MB; "
         "next to the page: extra audio m4a: pl (dubbed), 69 MB; YouTube sent no video or audio "
         "formats without a message. This usually passes, so make the page again later.")
     # the video only found: from the data when nothing was found when building
-    info[yt2html.VIDEO_KEY]["video"] = {"file": "v.mp4", "size": 2 * MB}
-    assert yt2html.about_video_file(info).startswith("downloaded 13.11.2026: extra audio m4a: de (auto-dubbed)"
+    info[common.VIDEO_KEY]["video"] = {"file": "v.mp4", "size": 2 * MB}
+    assert cli.about_video_file(info).startswith("downloaded 13.11.2026: extra audio m4a: de (auto-dubbed)"
                                                      ", 70 MB; next to the page: video v.mp4, 2 MB; extra")
-    assert yt2html.about_video_file({"id": "x"}) == (
+    assert cli.about_video_file({"id": "x"}) == (
         "not downloaded; YouTube sent no video or audio formats without a message. This usually "
         "passes, so make the page again later.")
 
@@ -916,43 +916,43 @@ def test_video_file_row_by_day():
 def test_update_json_records_the_files(tmp_path, youtube, capsys):
     # the page and its data first; then --json add --video adds the files to the data
     youtube["fresh"] = DUBS
-    assert yt2html.main([URL, "-o", str(tmp_path), "--json", "add"]) == 0
+    assert cli.main([URL, "-o", str(tmp_path), "--json", "add"]) == 0
     data_path = page(tmp_path).with_suffix(".info.json")
     data = json.loads(data_path.read_text("utf-8"))
-    data[yt2html.LIMIT_KEY] = 7                 # downloaded with a limit (YouTube counts 9)
+    data[common.LIMIT_KEY] = 7                 # downloaded with a limit (YouTube counts 9)
     data_path.write_text(json.dumps(data), encoding="utf-8")
     capsys.readouterr()
-    assert yt2html.main([URL, "-o", str(tmp_path), "--json", "add", "--video", "audio:pl",
+    assert cli.main([URL, "-o", str(tmp_path), "--json", "add", "--video", "audio:pl",
                          "--page", "comments:100"]) == 0
     out = capsys.readouterr().out
     assert f"Updated metadata: {data_path}" in out
     assert out.count("The saved data has only 7 comments") == 1       # told once
     data = json.loads(data_path.read_text("utf-8"))
     assert len(data["comments"]) == 7
-    assert [a["audio"] for a in data[yt2html.VIDEO_KEY]["extra_audio"]] == ["pl"]
-    assert data[yt2html.UPDATES_KEY][-1]["added"] == ["video", "extra audio pl (dubbed)"]
+    assert [a["audio"] for a in data[common.VIDEO_KEY]["extra_audio"]] == ["pl"]
+    assert data[common.UPDATES_KEY][-1]["added"] == ["video", "extra audio pl (dubbed)"]
     html = page(tmp_path).read_text("utf-8")
     assert row(html, "Video file").startswith(f"downloaded {TODAY}: 1080p")
-    assert f"; updated {TODAY} {data[yt2html.UPDATES_KEY][-1]['time']}</dd>" in html
+    assert f"; updated {TODAY} {data[common.UPDATES_KEY][-1]['time']}</dd>" in html
     # again, all files there: nothing new to record
-    assert yt2html.main([URL, "-o", str(tmp_path), "--json", "add", "--video", "audio:pl",
+    assert cli.main([URL, "-o", str(tmp_path), "--json", "add", "--video", "audio:pl",
                          "--page", "comments:2"]) == 0
     data = json.loads(data_path.read_text("utf-8"))
-    assert len(data[yt2html.UPDATES_KEY]) == 1                 # no new entry
+    assert len(data[common.UPDATES_KEY]) == 1                 # no new entry
     assert len(data["comments"]) == 7          # the page shows fewer, the data keep all
 
 
 def test_update_json_narrows_only_the_page(tmp_path, youtube):
     # cards:no with --video: the data are saved again after the files, still with the cards
-    assert yt2html.main([URL, "-o", str(tmp_path), "--json", "add"]) == 0
+    assert cli.main([URL, "-o", str(tmp_path), "--json", "add"]) == 0
     data_path = page(tmp_path).with_suffix(".info.json")
     data = json.loads(data_path.read_text("utf-8"))
     card = {"type": "video", "title": "Card", "url": "https://www.youtube.com/watch?v=abcdefghijk"}
-    data[yt2html.CARDS_KEY] = [card]
+    data[common.CARDS_KEY] = [card]
     data_path.write_text(json.dumps(data), encoding="utf-8")
-    assert yt2html.main([URL, "-o", str(tmp_path), "--json", "add", "--video",
+    assert cli.main([URL, "-o", str(tmp_path), "--json", "add", "--video",
                          "--page", "cards:no"]) == 0
-    assert json.loads(data_path.read_text("utf-8"))[yt2html.CARDS_KEY] == [card]
+    assert json.loads(data_path.read_text("utf-8"))[common.CARDS_KEY] == [card]
     assert row(page(tmp_path).read_text("utf-8"), "Info cards") == "left out"
 
 
@@ -960,16 +960,16 @@ def test_json_write_with_renamed_data_keeps_what_the_files_were(tmp_path, youtub
     # the data read now describe the files, under whatever name they have in -o
     youtube["fresh"] = DUBS
     out = tmp_path / "out"
-    assert yt2html.main([URL, "-o", str(out), "--json", "add", "--video"]) == 0
+    assert cli.main([URL, "-o", str(out), "--json", "add", "--video"]) == 0
     data_path = page(out).with_suffix(".info.json")
     renamed = data_path.with_name("Old name [TESTVIDEO01].info.json")
     data_path.rename(renamed)
-    assert yt2html.main([str(renamed), "-o", str(out), "--json", "add", "--video",
+    assert cli.main([str(renamed), "-o", str(out), "--json", "add", "--video",
                          "audio:pl"]) == 0
-    files = json.loads(renamed.read_text("utf-8"))[yt2html.VIDEO_KEY]
+    files = json.loads(renamed.read_text("utf-8"))[common.VIDEO_KEY]
     assert all(entry.get("date") == dt.date.today().isoformat()
                for entry in [files["video"], *files["extra_audio"]])
-    assert json.loads(renamed.read_text("utf-8"))[yt2html.UPDATES_KEY][-1]["added"] == [
+    assert json.loads(renamed.read_text("utf-8"))[common.UPDATES_KEY][-1]["added"] == [
         "extra audio pl (dubbed)"]
 
 
@@ -978,10 +978,10 @@ def test_interrupted_writes_leave_no_cut_files(tmp_path, youtube, monkeypatch):
     # writes it again
     def interrupted(source, target):
         raise KeyboardInterrupt
-    assert yt2html.main([URL, "-o", str(tmp_path), "--json", "add"]) == 0
-    monkeypatch.setattr(yt2html.os, "replace", interrupted)
+    assert cli.main([URL, "-o", str(tmp_path), "--json", "add"]) == 0
+    monkeypatch.setattr(cli.os, "replace", interrupted)
     with pytest.raises(KeyboardInterrupt):
-        yt2html.write_srt_files(json.loads(page(tmp_path).with_suffix(".info.json").read_text("utf-8")),
+        cli.write_srt_files(json.loads(page(tmp_path).with_suffix(".info.json").read_text("utf-8")),
                                 [("plain", None), ("srt", None)], page(tmp_path))
     assert not list(tmp_path.glob("*.srt"))
     assert not list(tmp_path.glob("*.part"))
@@ -996,14 +996,14 @@ def test_files_all_there_ask_youtube_nothing(tmp_path, youtube, monkeypatch, cap
     playlist = "https://www.youtube.com/playlist?list=PLtest1234567890"
     entries = [{"_type": "url", "id": f"TESTVIDEO0{n}", "title": f"Episode {n}",
                 "url": f"https://www.youtube.com/watch?v=TESTVIDEO0{n}"} for n in (1, 2)]
-    monkeypatch.setattr(yt2html, "fetch_playlist", lambda source, args: {"title": "Test playlist",
+    monkeypatch.setattr(cli, "fetch_playlist", lambda source, args: {"title": "Test playlist",
                                                                   "entries": entries})
     command = [playlist, "-o", str(tmp_path), "--video", "audio:de"]
-    assert yt2html.main(command) == 0
+    assert cli.main(command) == 0
     fetches, downloads = subtitles["fetches"], len(subtitles["downloads"])
     subtitles["sleeps"].clear()
     capsys.readouterr()
-    assert yt2html.main(command) == 0
+    assert cli.main(command) == 0
     out = capsys.readouterr().out
     assert subtitles["fetches"] == fetches and subtitles["sleeps"] == []
     assert "fetching the current list of formats" not in out
@@ -1012,19 +1012,19 @@ def test_files_all_there_ask_youtube_nothing(tmp_path, youtube, monkeypatch, cap
     assert len(subtitles["downloads"]) == downloads
     # one file missing: that video asks for the list and takes only that file
     next(tmp_path.glob("*TESTVIDEO02*.de-DE.auto-dubbed.m4a")).unlink()
-    assert yt2html.main(command) == 0
+    assert cli.main(command) == 0
     assert subtitles["fetches"] == fetches + 1
     assert len(subtitles["downloads"]) == downloads + 1
     # a page made again takes the fresh list (it tells which formats the files came from)
-    assert yt2html.main(command + ["--page", "ovr"]) == 0
+    assert cli.main(command + ["--page", "ovr"]) == 0
     assert subtitles["fetches"] == fetches + 3
     # --json add with nothing missing in the data leaves the page as it is: nothing
     # to ask either (until 0.16.8 each video's formats were asked for)
-    assert yt2html.main(command + ["--page", "ovr", "--json", "add"]) == 0   # with the data
+    assert cli.main(command + ["--page", "ovr", "--json", "add"]) == 0   # with the data
     fetches = subtitles["fetches"]
     subtitles["sleeps"].clear()
     capsys.readouterr()
-    assert yt2html.main(command + ["--json", "add"]) == 0
+    assert cli.main(command + ["--json", "add"]) == 0
     out = capsys.readouterr().out
     assert out.count("Nothing missing in the saved data") == 2
     assert subtitles["fetches"] == fetches and subtitles["sleeps"] == []
@@ -1034,7 +1034,7 @@ def test_files_all_there_ask_youtube_nothing(tmp_path, youtube, monkeypatch, cap
 
 def test_files_at_hand_rules(tmp_path):
     def found(value):
-        at_hand = yt2html.files_at_hand(tmp_path, "TESTVIDEO01", yt2html.video_spec(value))
+        at_hand = cli.files_at_hand(tmp_path, "TESTVIDEO01", cli.video_spec(value))
         return None if at_hand is None else [(key, path.name) for key, path in at_hand]
 
     def make(*names):
@@ -1074,14 +1074,14 @@ def test_files_at_hand_rules(tmp_path):
 def test_files_added_to_a_page_left_as_it_is_are_named(tmp_path, youtube, capsys):
     # without --json the page is not made again: the console says what that means
     youtube["fresh"] = DUBS
-    yt2html.main([URL, "-o", str(tmp_path)])
+    cli.main([URL, "-o", str(tmp_path)])
     capsys.readouterr()
-    assert yt2html.main([URL, "-o", str(tmp_path), "--video", "audio:pl"]) == 0
+    assert cli.main([URL, "-o", str(tmp_path), "--video", "audio:pl"]) == 0
     assert ("  Warning: the page was not made again, so its Video file row does not list the "
             "new files and the player has no switch for the new audio tracks. To add them: "
             "--page ovr (everything again from YouTube).") in capsys.readouterr().out
     # nothing new: nothing to say
-    assert yt2html.main([URL, "-o", str(tmp_path), "--video", "audio:pl"]) == 0
+    assert cli.main([URL, "-o", str(tmp_path), "--video", "audio:pl"]) == 0
     assert "Warning: the page was not made again" not in capsys.readouterr().out
 
 
@@ -1090,10 +1090,10 @@ def test_files_added_to_a_page_with_saved_data_left_as_it_is(tmp_path, youtube, 
     from is lost, as --json add later finds them next to the page (the user,
     07.12.2026)."""
     youtube["fresh"] = DUBS
-    yt2html.main([URL, "-o", str(tmp_path)])
+    cli.main([URL, "-o", str(tmp_path)])
     page(tmp_path).with_name("Title [TESTVIDEO01].info.json").write_text("{}", "utf-8")
     capsys.readouterr()
-    assert yt2html.main([URL, "-o", str(tmp_path), "--video"]) == 0
+    assert cli.main([URL, "-o", str(tmp_path), "--video"]) == 0
     assert ("  Warning: the page was not made again, so its Video file row does not list the new "
             "files; the saved data are left as they are, so which YouTube formats the files came "
             "from is not kept. To add the files as found next to the page: --json add; to keep "
@@ -1106,14 +1106,14 @@ def test_files_added_to_a_page_with_saved_data_left_as_it_is(tmp_path, youtube, 
 # asked for and did not get is noted in the data (NOT_SAVED_KEY)
 # --------------------------------------------------------------------------
 
-FORBIDDEN = yt2html.yt_dlp.utils.DownloadError("ERROR: HTTP Error 403: Forbidden")
-OFFLINE = yt2html.yt_dlp.utils.DownloadError(
+FORBIDDEN = cli.yt_dlp.utils.DownloadError("ERROR: HTTP Error 403: Forbidden")
+OFFLINE = cli.yt_dlp.utils.DownloadError(
     "ERROR: Unable to download: [Errno 11001] getaddrinfo failed")
 TRACKS = ["--video", "audio:pl,audio:de", "--json", "add"]
 # a file server YouTube named that does not exist (the user's run of 19.12.2026),
 # as yt-dlp words it on a console with colours: the reason after a "\r"
 SERVER = "rr4---sn-2oh0j5-53.googlevideo.com"
-DEAD = yt2html.yt_dlp.utils.DownloadError(
+DEAD = cli.yt_dlp.utils.DownloadError(
     f"\x1b[0;31mERROR:\x1b[0m \r[download] Got error: HTTPSConnection(host='{SERVER}', "
     f"port=443): Failed to resolve '{SERVER}' ([Errno 11001] getaddrinfo failed)")
 NOT_FOUND = (f"YouTube's file server {SERVER} was not found (the name does not resolve; "
@@ -1130,32 +1130,32 @@ def test_a_track_that_fails_does_not_lose_the_others(tmp_path, youtube, capsys):
     found the mp4 but could not tell its formats."""
     youtube["fresh"] = DUBS
     youtube["fail"] = {"140-3": FORBIDDEN}                 # de-DE, auto-dubbed
-    code = yt2html.main([URL, "-o", str(tmp_path), *TRACKS])
+    code = cli.main([URL, "-o", str(tmp_path), *TRACKS])
     out = capsys.readouterr().out
     assert code == 1
     assert ("Audio FAILED: de-DE (auto-dubbed): HTTP Error 403: Forbidden. The other files go "
             "on; run the same command again to retry.") in out
     data = saved_data(tmp_path)
-    record = data[yt2html.VIDEO_KEY]
+    record = data[common.VIDEO_KEY]
     assert record["video"]["quality"].startswith("1080p")  # described, with its formats
     assert [e["audio"] for e in record["extra_audio"]] == ["pl"]
-    assert data[yt2html.NOT_SAVED_KEY]["audio de"] == {
+    assert data[common.NOT_SAVED_KEY]["audio de"] == {
         "reason": "HTTP Error 403: Forbidden", "date": dt.date.today().isoformat(), "again": True}
     assert 'data-audio="' + page(tmp_path).stem + '.pl.dubbed.m4a"' in page(tmp_path).read_text(
         "utf-8")
     # the same command again: only the missing track, and its note goes
     youtube["fail"] = {}
-    assert yt2html.main([URL, "-o", str(tmp_path), *TRACKS]) == 0
+    assert cli.main([URL, "-o", str(tmp_path), *TRACKS]) == 0
     assert [o["format"] for o in youtube["downloads"]][-1] == "140-3"
     data = saved_data(tmp_path)
-    assert yt2html.NOT_SAVED_KEY not in data
-    assert [e["audio"] for e in data[yt2html.VIDEO_KEY]["extra_audio"]] == ["pl", "de-DE"]
+    assert common.NOT_SAVED_KEY not in data
+    assert [e["audio"] for e in data[common.VIDEO_KEY]["extra_audio"]] == ["pl", "de-DE"]
 
 
 def test_a_lost_connection_keeps_what_was_downloaded(tmp_path, youtube, capsys):
     youtube["fresh"] = DUBS
     youtube["fail"] = {"140-3": OFFLINE}
-    code = yt2html.main([URL, "-o", str(tmp_path), *TRACKS])
+    code = cli.main([URL, "-o", str(tmp_path), *TRACKS])
     out = capsys.readouterr().out
     assert code == 1
     assert ("Video: the connection was lost; saved what was downloaded: video, extra audio pl "
@@ -1164,9 +1164,9 @@ def test_a_lost_connection_keeps_what_was_downloaded(tmp_path, youtube, capsys):
             "as they were.") in out
     assert "stopped: no connection" in out
     data = saved_data(tmp_path)
-    assert [e["audio"] for e in data[yt2html.VIDEO_KEY]["extra_audio"]] == ["pl"]
-    assert data[yt2html.NOT_SAVED_KEY]["audio de"]["reason"] == "no connection"
-    assert yt2html.read_page_metadata(page(tmp_path))["yt2html:data"] == yt2html.data_mark(
+    assert [e["audio"] for e in data[common.VIDEO_KEY]["extra_audio"]] == ["pl"]
+    assert data[common.NOT_SAVED_KEY]["audio de"]["reason"] == "no connection"
+    assert cli.read_page_metadata(page(tmp_path))["yt2html:data"] == cli.data_mark(
         page(tmp_path).with_suffix(".info.json").read_bytes())   # the page with its data
 
 
@@ -1174,10 +1174,10 @@ def test_a_lost_connection_before_any_file_leaves_the_video_as_it_was(tmp_path, 
                                                                      capsys):
     youtube["fresh"] = DUBS
     youtube["fail"] = {"399+140": OFFLINE}
-    assert yt2html.main([URL, "-o", str(tmp_path), *TRACKS]) == 1
+    assert cli.main([URL, "-o", str(tmp_path), *TRACKS]) == 1
     out = capsys.readouterr().out
     assert "this video and the ones after it are as they were" in out
-    assert yt2html.VIDEO_KEY not in saved_data(tmp_path)
+    assert common.VIDEO_KEY not in saved_data(tmp_path)
 
 
 def test_a_file_server_that_does_not_resolve_fails_its_file_alone(tmp_path, youtube, capsys):
@@ -1186,8 +1186,8 @@ def test_a_file_server_that_does_not_resolve_fails_its_file_alone(tmp_path, yout
     ("no connection to YouTube (ERROR: )"), the videos after it untouched."""
     youtube["fresh"] = DUBS
     youtube["fail"] = {"399+140": DEAD}
-    second = URL.replace(yt2html.video_id_from_url(URL), "TESTVIDEO02")
-    code = yt2html.main([URL, second, "-o", str(tmp_path), "--video", "audio:pl",
+    second = URL.replace(cli.video_id_from_url(URL), "TESTVIDEO02")
+    code = cli.main([URL, second, "-o", str(tmp_path), "--video", "audio:pl",
                          "--json", "add"])
     out = capsys.readouterr().out
     assert code == 1
@@ -1195,8 +1195,8 @@ def test_a_file_server_that_does_not_resolve_fails_its_file_alone(tmp_path, yout
                      "command again to retry.") == 2   # the run goes on to the next video
     assert "no connection" not in out and "Videos: 0 downloaded, 0 skipped, 2 failed" in out
     data = saved_data(tmp_path)
-    assert [e["audio"] for e in data[yt2html.VIDEO_KEY]["extra_audio"]] == ["pl"]
-    assert data[yt2html.NOT_SAVED_KEY]["video"] == {
+    assert [e["audio"] for e in data[common.VIDEO_KEY]["extra_audio"]] == ["pl"]
+    assert data[common.NOT_SAVED_KEY]["video"] == {
         "reason": NOT_FOUND, "date": dt.date.today().isoformat(), "again": True}
 
 
@@ -1204,20 +1204,20 @@ def test_an_audio_server_that_does_not_resolve_fails_its_track_alone(tmp_path, y
                                                                     capsys):
     youtube["fresh"] = DUBS
     youtube["fail"] = {"140-3": DEAD}                      # de-DE, auto-dubbed
-    assert yt2html.main([URL, "-o", str(tmp_path), *TRACKS]) == 1
+    assert cli.main([URL, "-o", str(tmp_path), *TRACKS]) == 1
     out = capsys.readouterr().out
     assert (f"Audio FAILED: de-DE (auto-dubbed): {NOT_FOUND}. The other files go on; run the "
             "same command again to retry.") in out
     assert "no connection" not in out
-    assert saved_data(tmp_path)[yt2html.NOT_SAVED_KEY]["audio de"]["reason"] == NOT_FOUND
+    assert saved_data(tmp_path)[common.NOT_SAVED_KEY]["audio de"]["reason"] == NOT_FOUND
 
 
 def test_a_server_name_that_does_not_resolve_while_offline_stops_the_run(tmp_path, youtube,
                                                                         monkeypatch, capsys):
     youtube["fresh"] = DUBS
     youtube["fail"] = {"399+140": DEAD}
-    monkeypatch.setattr(yt2html, "connected", lambda: False)   # www.youtube.com gone too
-    assert yt2html.main([URL, "-o", str(tmp_path), *TRACKS]) == 1
+    monkeypatch.setattr(cli, "connected", lambda: False)   # www.youtube.com gone too
+    assert cli.main([URL, "-o", str(tmp_path), *TRACKS]) == 1
     out = capsys.readouterr().out
     assert "this video and the ones after it are as they were" in out
     assert f"no connection to YouTube (HTTPSConnection(host='{SERVER}'" in out   # with a reason
@@ -1225,79 +1225,79 @@ def test_a_server_name_that_does_not_resolve_while_offline_stops_the_run(tmp_pat
 
 def test_a_track_not_offered_is_noted_once(tmp_path, youtube, capsys):
     youtube["fresh"] = DUBS
-    assert yt2html.main([URL, "-o", str(tmp_path), "--video", "audio:pl", "--json", "add"]) == 0
+    assert cli.main([URL, "-o", str(tmp_path), "--video", "audio:pl", "--json", "add"]) == 0
     html = page(tmp_path).stat().st_mtime_ns
     # files there, a track YouTube does not offer: the note is saved (page and data)
     args = [URL, "-o", str(tmp_path), "--video", "audio:pl,audio:fr", "--json", "add"]
-    assert yt2html.main(args) == 0
+    assert cli.main(args) == 0
     data = saved_data(tmp_path)
-    assert data[yt2html.NOT_SAVED_KEY] == {"audio fr": {
+    assert data[common.NOT_SAVED_KEY] == {"audio fr": {
         "reason": "YouTube offers no such audio track", "date": dt.date.today().isoformat(),
         "again": False}}
     assert page(tmp_path).stat().st_mtime_ns != html
     # the same again: nothing new, nothing written
     before = page(tmp_path).with_suffix(".info.json").stat().st_mtime_ns
     capsys.readouterr()
-    assert yt2html.main(args) == 0
+    assert cli.main(args) == 0
     assert "the page stays as it is unless --video adds files" in capsys.readouterr().out
     assert page(tmp_path).with_suffix(".info.json").stat().st_mtime_ns == before
 
 
 def test_ovr_drops_the_old_notes_of_video_only(tmp_path, youtube, capsys):
     youtube["fresh"] = DUBS
-    assert yt2html.main([URL, "-o", str(tmp_path), "--video", "audio:pl", "--json", "add"]) == 0
+    assert cli.main([URL, "-o", str(tmp_path), "--video", "audio:pl", "--json", "add"]) == 0
     path = page(tmp_path).with_suffix(".info.json")
     data = json.loads(path.read_text("utf-8"))
-    data[yt2html.NOT_SAVED_KEY] = {"audio it": {"reason": "old", "again": True},
+    data[common.NOT_SAVED_KEY] = {"audio it": {"reason": "old", "again": True},
                                    "transcript pl": {"reason": "refused", "again": True}}
     path.write_text(json.dumps(data), encoding="utf-8")
-    assert yt2html.main([URL, "-o", str(tmp_path), "--video", "ovr,audio:pl",
+    assert cli.main([URL, "-o", str(tmp_path), "--video", "ovr,audio:pl",
                          "--json", "add"]) == 0
-    assert list(saved_data(tmp_path)[yt2html.NOT_SAVED_KEY]) == ["transcript pl"]
+    assert list(saved_data(tmp_path)[common.NOT_SAVED_KEY]) == ["transcript pl"]
     # without ovr a track there takes its own note away, the others stay
     data = saved_data(tmp_path)
-    data[yt2html.NOT_SAVED_KEY]["audio pl"] = {"reason": "old", "again": True}
-    data[yt2html.NOT_SAVED_KEY]["audio it"] = {"reason": "old", "again": True}
+    data[common.NOT_SAVED_KEY]["audio pl"] = {"reason": "old", "again": True}
+    data[common.NOT_SAVED_KEY]["audio it"] = {"reason": "old", "again": True}
     path.write_text(json.dumps(data), encoding="utf-8")
-    assert yt2html.main([URL, "-o", str(tmp_path), "--video", "audio:pl", "--json", "add"]) == 0
-    assert list(saved_data(tmp_path)[yt2html.NOT_SAVED_KEY]) == ["transcript pl", "audio it"]
+    assert cli.main([URL, "-o", str(tmp_path), "--video", "audio:pl", "--json", "add"]) == 0
+    assert list(saved_data(tmp_path)[common.NOT_SAVED_KEY]) == ["transcript pl", "audio it"]
 
 
 def test_the_same_reason_keeps_its_first_day():
     old = {"audio de": {"reason": "r", "date": "2026-11-01", "again": True}}
     new = {"audio de": {"reason": "r", "date": "2026-11-26", "again": True}}
-    assert yt2html.video_gaps(old, new, ovr=False) == old
+    assert cli.video_gaps(old, new, ovr=False) == old
     other = {"audio de": {"reason": "s", "date": "2026-11-26", "again": True}}
-    assert yt2html.video_gaps(old, other, ovr=False) == other
-    assert yt2html.video_gaps(old, {"audio de": None}, ovr=False) == {}
+    assert cli.video_gaps(old, other, ovr=False) == other
+    assert cli.video_gaps(old, {"audio de": None}, ovr=False) == {}
 
 
 def test_the_key_of_an_audio_note():
-    assert yt2html.audio_gap_key("pl", None) == "audio pl"
-    assert yt2html.audio_gap_key("pl", "dubbed") == "audio pl.dubbed"
+    assert cli.audio_gap_key("pl", None) == "audio pl"
+    assert cli.audio_gap_key("pl", "dubbed") == "audio pl.dubbed"
 
 
 def test_offline_names_only_what_this_run_downloaded(tmp_path, youtube, capsys):
     youtube["fresh"] = DUBS
-    assert yt2html.main([URL, "-o", str(tmp_path), "--video", "audio:pl", "--json", "add"]) == 0
+    assert cli.main([URL, "-o", str(tmp_path), "--video", "audio:pl", "--json", "add"]) == 0
     youtube["fail"] = {"140-4": OFFLINE}                   # es-US, after de-DE
     capsys.readouterr()
-    assert yt2html.main([URL, "-o", str(tmp_path), "--video", "audio:pl,audio:de,audio:es-US",
+    assert cli.main([URL, "-o", str(tmp_path), "--video", "audio:pl,audio:de,audio:es-US",
                          "--json", "add"]) == 1
     out = capsys.readouterr().out
     assert ("saved what was downloaded: extra audio de-DE (auto-dubbed); not downloaded: "
             "audio es-US.") in out
-    assert [e["audio"] for e in saved_data(tmp_path)[yt2html.VIDEO_KEY]["extra_audio"]] == [
+    assert [e["audio"] for e in saved_data(tmp_path)[common.VIDEO_KEY]["extra_audio"]] == [
         "pl", "de-DE"]
 
 
 def test_offline_before_anything_new_leaves_the_video_as_it_was(tmp_path, youtube, capsys):
     youtube["fresh"] = DUBS
-    assert yt2html.main([URL, "-o", str(tmp_path), "--video", "audio:pl", "--json", "add"]) == 0
+    assert cli.main([URL, "-o", str(tmp_path), "--video", "audio:pl", "--json", "add"]) == 0
     data = page(tmp_path).with_suffix(".info.json").read_bytes()
     youtube["fail"] = {"140-3": OFFLINE}
     capsys.readouterr()
-    assert yt2html.main([URL, "-o", str(tmp_path), "--video", "audio:de", "--json", "add"]) == 1
+    assert cli.main([URL, "-o", str(tmp_path), "--video", "audio:de", "--json", "add"]) == 1
     out = capsys.readouterr().out
     assert "this video and the ones after it are as they were" in out
     assert "saved what was downloaded" not in out
@@ -1308,10 +1308,10 @@ def test_offline_with_a_page_left_as_it_is(tmp_path, youtube, capsys):
     """Without --json the page that was there is not made again: the files
     are there, the page and the data as they were."""
     youtube["fresh"] = DUBS
-    assert yt2html.main([URL, "-o", str(tmp_path)]) == 0
+    assert cli.main([URL, "-o", str(tmp_path)]) == 0
     youtube["fail"] = {"140-3": OFFLINE}
     capsys.readouterr()
-    assert yt2html.main([URL, "-o", str(tmp_path), "--video", "audio:pl,audio:de"]) == 1
+    assert cli.main([URL, "-o", str(tmp_path), "--video", "audio:pl,audio:de"]) == 1
     out = capsys.readouterr().out
     assert "saved what was downloaded: video, extra audio pl (dubbed)" in out
     assert "this video and the ones after it are as they were" in out
@@ -1319,14 +1319,14 @@ def test_offline_with_a_page_left_as_it_is(tmp_path, youtube, capsys):
 
 def test_a_track_in_the_video_takes_its_note_away(tmp_path, youtube, capsys):
     youtube["fresh"] = DUBS
-    assert yt2html.main([URL, "-o", str(tmp_path), "--video", "audio:pl", "--json", "add"]) == 0
+    assert cli.main([URL, "-o", str(tmp_path), "--video", "audio:pl", "--json", "add"]) == 0
     path = page(tmp_path).with_suffix(".info.json")
     data = json.loads(path.read_text("utf-8"))
-    data[yt2html.NOT_SAVED_KEY] = {"audio en": {"reason": "old", "again": True}}
+    data[common.NOT_SAVED_KEY] = {"audio en": {"reason": "old", "again": True}}
     path.write_text(json.dumps(data), encoding="utf-8")
-    assert yt2html.main([URL, "-o", str(tmp_path), "--video", "audio:pl,audio:en,audio:de",
+    assert cli.main([URL, "-o", str(tmp_path), "--video", "audio:pl,audio:en,audio:de",
                          "--json", "add"]) == 0
-    assert yt2html.NOT_SAVED_KEY not in saved_data(tmp_path)   # en is the video's own
+    assert common.NOT_SAVED_KEY not in saved_data(tmp_path)   # en is the video's own
 
 
 # --------------------------------------------------------------------------
@@ -1335,34 +1335,34 @@ def test_a_track_in_the_video_takes_its_note_away(tmp_path, youtube, capsys):
 
 def tracks_of(folder):
     return [(e["audio"], e.get("role")) for e in
-            saved_data(folder)[yt2html.VIDEO_KEY].get("extra_audio") or []]
+            saved_data(folder)[common.VIDEO_KEY].get("extra_audio") or []]
 
 
 def test_another_track_keeps_the_ones_recorded_before(tmp_path, youtube, capsys):
     """Review A3: the record of --video was replaced by the run's, so
     audio:de after audio:pl lost pl from the data, and the page its switch."""
     youtube["fresh"] = DUBS
-    assert yt2html.main([URL, "-o", str(tmp_path), "--video", "1080p,audio:pl",
+    assert cli.main([URL, "-o", str(tmp_path), "--video", "1080p,audio:pl",
                          "--json", "add"]) == 0
-    assert yt2html.main([URL, "-o", str(tmp_path), "--video", "audio:de", "--json", "add"]) == 0
+    assert cli.main([URL, "-o", str(tmp_path), "--video", "audio:de", "--json", "add"]) == 0
     assert tracks_of(tmp_path) == [("pl", "dubbed"), ("de-DE", "auto-dubbed")]
     html = page(tmp_path).read_text("utf-8")
     for ending in (".pl.dubbed.m4a", ".de-DE.auto-dubbed.m4a"):
         assert 'data-audio="' + page(tmp_path).stem + ending + '"' in html
-    record = saved_data(tmp_path)[yt2html.VIDEO_KEY]
+    record = saved_data(tmp_path)[common.VIDEO_KEY]
     assert record["parameters"] == "1080p,audio:pl,audio:de"   # the image's, both tracks'
     assert record["video"]["date"] == dt.date.today().isoformat()
     # the image downloaded again: its parameters are this run's
-    assert yt2html.main([URL, "-o", str(tmp_path), "--video", "ovr,audio:es-us",
+    assert cli.main([URL, "-o", str(tmp_path), "--video", "ovr,audio:es-us",
                          "--json", "add"]) == 0
-    assert saved_data(tmp_path)[yt2html.VIDEO_KEY]["parameters"] == (
+    assert saved_data(tmp_path)[common.VIDEO_KEY]["parameters"] == (
         "ovr,audio:pl,audio:de,audio:es-us")
 
 
 def test_a_refresh_with_video_keeps_the_tracks(tmp_path, youtube, capsys):
     youtube["fresh"] = DUBS
-    assert yt2html.main([URL, "-o", str(tmp_path), "--video", "audio:pl", "--json", "add"]) == 0
-    assert yt2html.main(["TESTVIDEO01", "-o", str(tmp_path), "--json", "refresh",
+    assert cli.main([URL, "-o", str(tmp_path), "--video", "audio:pl", "--json", "add"]) == 0
+    assert cli.main(["TESTVIDEO01", "-o", str(tmp_path), "--json", "refresh",
                          "--video"]) == 0
     assert tracks_of(tmp_path) == [("pl", "dubbed")]
     assert 'data-audio="' in page(tmp_path).read_text("utf-8")
@@ -1370,10 +1370,10 @@ def test_a_refresh_with_video_keeps_the_tracks(tmp_path, youtube, capsys):
 
 def test_the_record_of_a_file_gone_stays(tmp_path, youtube, capsys):
     youtube["fresh"] = DUBS
-    assert yt2html.main([URL, "-o", str(tmp_path), "--video", "audio:pl,audio:de",
+    assert cli.main([URL, "-o", str(tmp_path), "--video", "audio:pl,audio:de",
                          "--json", "add"]) == 0
     (tmp_path / (page(tmp_path).stem + ".pl.dubbed.m4a")).unlink()
-    assert yt2html.main([URL, "-o", str(tmp_path), "--video", "audio:de,audio:es-US",
+    assert cli.main([URL, "-o", str(tmp_path), "--video", "audio:de,audio:es-US",
                          "--json", "add"]) == 0
     assert tracks_of(tmp_path) == [("pl", "dubbed"), ("de-DE", "auto-dubbed"),
                                    ("es-US", "dubbed")]
@@ -1393,19 +1393,19 @@ def test_merging_the_record():
            "video": {"file": "a.mp4", "quality": "1080p"},
            "extra_audio": [{"audio": "pl", "role": "dubbed", "file": "a.pl.m4a", "size": 2},
                            {"audio": "de", "role": None, "file": "a.de.m4a"}]}
-    merged = yt2html.merge_video_record(old, new, image_new=True)
+    merged = cli.merge_video_record(old, new, image_new=True)
     assert merged["date"] == "2026-11-26" and merged["video"]["quality"] == "1080p"
     assert [(e["audio"], e.get("size")) for e in merged["extra_audio"]] == [
         ("pl", 2), ("en", None), ("de", None)]               # the run's over the saved, in order
     assert merged["parameters"] == "ovr,1080p,audio:pl,audio:de"
     # the image not downloaded now: its parameters stay
-    assert yt2html.merge_video_record(old, {**new, "parameters": "audio:pl,audio:de"},
+    assert cli.merge_video_record(old, {**new, "parameters": "audio:pl,audio:de"},
                                       image_new=False)["parameters"] == "720p,audio:pl,audio:de"
     # without a video file in the run: the saved one
     without = {k: v for k, v in new.items() if k != "video"}
-    assert yt2html.merge_video_record(old, without, image_new=False)["video"] == old["video"]
-    assert yt2html.merge_video_record({}, new, image_new=True) is new
-    assert "extra_audio" not in yt2html.merge_video_record({"date": "x"}, {"date": "y"}, False)
+    assert cli.merge_video_record(old, without, image_new=False)["video"] == old["video"]
+    assert cli.merge_video_record({}, new, image_new=True) is new
+    assert "extra_audio" not in cli.merge_video_record({"date": "x"}, {"date": "y"}, False)
 
 
 # The video file noted when it does not come (notes 5.4, commit 5 of the series)
@@ -1413,17 +1413,17 @@ def test_merging_the_record():
 def test_a_video_file_that_fails_is_noted_and_the_tracks_go_on(tmp_path, youtube, capsys):
     youtube["fresh"] = DUBS
     youtube["fail"] = {"399+140": FORBIDDEN}
-    assert yt2html.main([URL, "-o", str(tmp_path), *TRACKS]) == 1
+    assert cli.main([URL, "-o", str(tmp_path), *TRACKS]) == 1
     out = capsys.readouterr().out
     assert ("Video FAILED: HTTP Error 403: Forbidden. The extra audio tracks go on; run the same "
             "command again to retry.") in out
     assert [o["format"] for o in youtube["downloads"]] == ["399+140", "140-1", "140-3"]
     data = saved_data(tmp_path)
-    assert data[yt2html.NOT_SAVED_KEY] == {"video": {
+    assert data[common.NOT_SAVED_KEY] == {"video": {
         "reason": "HTTP Error 403: Forbidden", "date": dt.date.today().isoformat(), "again": True}}
-    assert "video" not in data[yt2html.VIDEO_KEY]
-    assert [e["audio"] for e in data[yt2html.VIDEO_KEY]["extra_audio"]] == ["pl", "de-DE"]
-    lines, _ = yt2html.show_block(data, page(tmp_path).with_suffix(
+    assert "video" not in data[common.VIDEO_KEY]
+    assert [e["audio"] for e in data[common.VIDEO_KEY]["extra_audio"]] == ["pl", "de-DE"]
+    lines, _ = cli.show_block(data, page(tmp_path).with_suffix(
         ".info.json"))
     assert ("              video file          not saved: HTTP Error 403: Forbidden, "
             f"{dt.date.today().strftime('%d.%m.%Y')}") in lines
@@ -1431,150 +1431,150 @@ def test_a_video_file_that_fails_is_noted_and_the_tracks_go_on(tmp_path, youtube
             f'audio:pl,audio:de)' in lines)
     # the same command again: the video comes, its note goes, the tracks are not asked again
     youtube["fail"], youtube["downloads"] = {}, []
-    assert yt2html.main([URL, "-o", str(tmp_path), *TRACKS]) == 0
+    assert cli.main([URL, "-o", str(tmp_path), *TRACKS]) == 0
     assert [o["format"] for o in youtube["downloads"]] == ["399+140"]
     data = saved_data(tmp_path)
-    assert yt2html.NOT_SAVED_KEY not in data and data[yt2html.VIDEO_KEY]["video"]["quality"]
+    assert common.NOT_SAVED_KEY not in data and data[common.VIDEO_KEY]["video"]["quality"]
 
 
 def test_a_video_file_that_fails_alone_and_a_connection_lost_in_it(tmp_path, youtube, capsys):
     youtube["error"] = True
-    assert yt2html.main([URL, "-o", str(tmp_path), "--video", "--json", "add"]) == 1
+    assert cli.main([URL, "-o", str(tmp_path), "--video", "--json", "add"]) == 1
     assert ("Video FAILED: HTTP Error 403: Forbidden. The page is saved; run the same command "
             "again to retry.") in capsys.readouterr().out
-    assert saved_data(tmp_path)[yt2html.NOT_SAVED_KEY]["video"]["again"] is True
+    assert saved_data(tmp_path)[common.NOT_SAVED_KEY]["video"]["again"] is True
     # an error that is no Download error: its first line
     youtube["error"] = False
     youtube["fail"] = {"399+140": OSError("disk full\nmore")}
     youtube["fresh"] = DUBS
-    yt2html.main([URL, "-o", str(tmp_path), "--video", "--json", "add"])
-    assert saved_data(tmp_path)[yt2html.NOT_SAVED_KEY]["video"]["reason"] == "disk full"
+    cli.main([URL, "-o", str(tmp_path), "--video", "--json", "add"])
+    assert saved_data(tmp_path)[common.NOT_SAVED_KEY]["video"]["reason"] == "disk full"
     # the connection lost in the video file: nothing new, as before (no note of it)
     youtube["fail"] = {"399+140": OFFLINE}
     before = page(tmp_path).with_suffix(".info.json").read_bytes()
-    assert yt2html.main([URL, "-o", str(tmp_path), "--video", "--json", "add"]) == 1
+    assert cli.main([URL, "-o", str(tmp_path), "--video", "--json", "add"]) == 1
     assert page(tmp_path).with_suffix(".info.json").read_bytes() == before
 
 
 def test_video_skipped_notes_what_it_asked_for(tmp_path, youtube, monkeypatch, capsys):
-    assert yt2html.main([URL, "-o", str(tmp_path), "--json", "add"]) == 0
+    assert cli.main([URL, "-o", str(tmp_path), "--json", "add"]) == 0
     before = page(tmp_path).with_suffix(".info.json").read_bytes()
-    monkeypatch.setattr(yt2html.shutil, "which", lambda name: None)
-    assert yt2html.main([URL, "-o", str(tmp_path), *TRACKS]) == 0
+    monkeypatch.setattr(cli.shutil, "which", lambda name: None)
+    assert cli.main([URL, "-o", str(tmp_path), *TRACKS]) == 0
     assert "Video skipped: ffmpeg not found" in capsys.readouterr().out
     reason = "ffmpeg not found (it joins image and sound)"
     today = dt.date.today().isoformat()
-    assert saved_data(tmp_path)[yt2html.NOT_SAVED_KEY] == {
+    assert saved_data(tmp_path)[common.NOT_SAVED_KEY] == {
         key: {"reason": reason, "date": today, "again": True}
         for key in ("video", "audio pl", "audio de")}
     assert page(tmp_path).with_suffix(".info.json").read_bytes() != before
     # the same again: the notes do not change, so neither do the page and the data
     data_time = page(tmp_path).with_suffix(".info.json").stat().st_mtime_ns
     page_time = page(tmp_path).stat().st_mtime_ns
-    assert yt2html.main([URL, "-o", str(tmp_path), *TRACKS]) == 0
+    assert cli.main([URL, "-o", str(tmp_path), *TRACKS]) == 0
     assert (page(tmp_path).with_suffix(".info.json").stat().st_mtime_ns,
             page(tmp_path).stat().st_mtime_ns) == (data_time, page_time)
     # nothing within the limit: YouTube does not have it
-    monkeypatch.setattr(yt2html.shutil, "which", lambda name: f"/usr/bin/{name}")
+    monkeypatch.setattr(cli.shutil, "which", lambda name: f"/usr/bin/{name}")
     youtube["fresh"] = [vfmt("244", 480, "vp9", 50 * MB), afmt("140", "mp4a.40.2", 9 * MB)]
-    yt2html.main([URL, "-o", str(tmp_path), "--video", "480p,ovr", "--json", "add"])
-    assert saved_data(tmp_path)[yt2html.NOT_SAVED_KEY] == {"video": {
+    cli.main([URL, "-o", str(tmp_path), "--video", "480p,ovr", "--json", "add"])
+    assert saved_data(tmp_path)[common.NOT_SAVED_KEY] == {"video": {
         "reason": "no AV1 or H.264 image up to 480p (see Video formats on the page)",
         "date": today, "again": False}}
-    lines, _ = yt2html.show_block(saved_data(tmp_path), page(tmp_path).with_suffix(".info.json"))
+    lines, _ = cli.show_block(saved_data(tmp_path), page(tmp_path).with_suffix(".info.json"))
     assert not [line for line in lines if "to try again" in line]   # YouTube does not have it
     # no formats at all: noted too, to try again
     youtube["fresh"] = [{"format_id": "sb0", "ext": "mhtml", "vcodec": "none", "acodec": "none"}]
-    yt2html.main([URL, "-o", str(tmp_path), "--video", "ovr", "--json", "add"])
-    assert saved_data(tmp_path)[yt2html.NOT_SAVED_KEY]["video"] == {
+    cli.main([URL, "-o", str(tmp_path), "--video", "ovr", "--json", "add"])
+    assert saved_data(tmp_path)[common.NOT_SAVED_KEY]["video"] == {
         "reason": "YouTube sent no video or audio formats without a message", "date": today,
         "again": True}
 
 
 def test_video_skipped_without_saved_data_notes_nothing(tmp_path, youtube, monkeypatch, capsys):
-    monkeypatch.setattr(yt2html.shutil, "which", lambda name: None)
+    monkeypatch.setattr(cli.shutil, "which", lambda name: None)
     written = []
-    real = yt2html.write_atomically
-    monkeypatch.setattr(yt2html, "write_atomically",
+    real = cli.write_atomically
+    monkeypatch.setattr(cli, "write_atomically",
                         lambda path, content: (written.append(Path(path).suffix),
                                                real(path, content)))
-    assert yt2html.main([URL, "-o", str(tmp_path), "--video"]) == 0
+    assert cli.main([URL, "-o", str(tmp_path), "--video"]) == 0
     assert not list(tmp_path.glob("*.info.json"))
     assert written == [".html"]   # the page once: nothing to note, so not made again
 
 
 def test_a_video_file_found_there_clears_its_note(tmp_path, youtube, capsys):
     youtube["error"] = True
-    yt2html.main([URL, "-o", str(tmp_path), "--video", "--json", "add"])
-    assert "video" in saved_data(tmp_path)[yt2html.NOT_SAVED_KEY]
+    cli.main([URL, "-o", str(tmp_path), "--video", "--json", "add"])
+    assert "video" in saved_data(tmp_path)[common.NOT_SAVED_KEY]
     page(tmp_path).with_suffix(".mp4").write_bytes(b"x" * 10)   # put there by hand
     youtube["error"] = False
-    assert yt2html.main([URL, "-o", str(tmp_path), "--video", "--json", "add"]) == 0
-    assert yt2html.NOT_SAVED_KEY not in saved_data(tmp_path)
+    assert cli.main([URL, "-o", str(tmp_path), "--video", "--json", "add"]) == 0
+    assert common.NOT_SAVED_KEY not in saved_data(tmp_path)
     # with tracks, all there: the same
     data = saved_data(tmp_path)
-    data[yt2html.NOT_SAVED_KEY] = {"video": {"reason": "r", "again": True}}
+    data[common.NOT_SAVED_KEY] = {"video": {"reason": "r", "again": True}}
     page(tmp_path).with_suffix(".info.json").write_text(json.dumps(data), encoding="utf-8")
     for code in ("pl.dubbed", "de-DE.auto-dubbed"):
         (tmp_path / f"{page(tmp_path).stem}.{code}.m4a").write_bytes(b"x")
-    assert yt2html.main([URL, "-o", str(tmp_path), *TRACKS]) == 0
-    assert "video" not in (saved_data(tmp_path).get(yt2html.NOT_SAVED_KEY) or {})
+    assert cli.main([URL, "-o", str(tmp_path), *TRACKS]) == 0
+    assert "video" not in (saved_data(tmp_path).get(common.NOT_SAVED_KEY) or {})
 
 
 def test_the_history_goes_into_the_copy_made_again(tmp_path, youtube, capsys):
     """--page ovr --json add (the user, 27.11.2026): the runs and the earlier
     titles and descriptions go into the fresh data, this run as the copy made
     again; the page and --json show list the runs before it apart."""
-    assert yt2html.main([URL, "-o", str(tmp_path), "--json", "add"]) == 0
+    assert cli.main([URL, "-o", str(tmp_path), "--json", "add"]) == 0
     data_path = page(tmp_path).with_suffix(".info.json")
     data = json.loads(data_path.read_text("utf-8"))
-    first = data[yt2html.ARCHIVED_KEY]
+    first = data[common.ARCHIVED_KEY]
     data["title"] = "The old title"
-    data[yt2html.UPDATES_KEY] = [
+    data[common.UPDATES_KEY] = [
         {"date": "2026-11-20", "time": "18:02", "added": ["translation pl"]},
         {"date": "2026-11-22", "time": "21:15", "added": [], "refreshed": True,
          "comments": {"new": 2}}]
-    data[yt2html.PREVIOUS_KEY] = [{"until": "2026-11-21", "description": "Older text"}]
+    data[common.PREVIOUS_KEY] = [{"until": "2026-11-21", "description": "Older text"}]
     data_path.write_text(json.dumps(data), encoding="utf-8")
-    assert yt2html.main([URL, "-o", str(tmp_path), "--page", "ovr", "--json", "add"]) == 0
+    assert cli.main([URL, "-o", str(tmp_path), "--page", "ovr", "--json", "add"]) == 0
     data = json.loads(data_path.read_text("utf-8"))
     today = dt.date.today().isoformat()
-    assert data[yt2html.PREVIOUS_KEY] == [{"until": "2026-11-21", "description": "Older text"},
+    assert data[common.PREVIOUS_KEY] == [{"until": "2026-11-21", "description": "Older text"},
                                           {"until": today, "title": "The old title"}]
-    runs = data[yt2html.UPDATES_KEY]
+    runs = data[common.UPDATES_KEY]
     assert [r["date"] for r in runs[:2]] == ["2026-11-20", "2026-11-22"]
     assert runs[2]["replaced"] == first and runs[2]["date"] == today and len(runs) == 3
-    assert (f";<br>before it: downloaded {yt2html.format_date(first)}; updated or refreshed 2× "
+    assert (f";<br>before it: downloaded {cli.format_date(first)}; updated or refreshed 2× "
             "(20.11–22.11.2026), last 22.11.2026 21:15</dd>") in page(tmp_path).read_text("utf-8")
-    lines = yt2html.show_data(data, "full")
+    lines = cli.show_data(data, "full")
     assert lines[0].endswith(", again (--page ovr)")
-    assert lines[1:] == [f"before it: downloaded {yt2html.format_date(first)}",
+    assert lines[1:] == [f"before it: downloaded {cli.format_date(first)}",
                          "before it: updated 20.11.2026 18:02 (translation pl)",
                          "before it: refreshed 22.11.2026 21:15 (2 new comments)"]
     # show:standard folds them, as the page does (the user, 13.12.2026)
-    assert yt2html.show_data(data)[1:] == [
-        f"before it: downloaded {yt2html.format_date(first)}",
+    assert cli.show_data(data)[1:] == [
+        f"before it: downloaded {cli.format_date(first)}",
         "before it: updated or refreshed 2× (20.11–22.11.2026), last 22.11.2026 21:15"]
     # a later run of this copy comes before "before it"; made again twice: the first copy
-    data[yt2html.UPDATES_KEY] += [{"date": "2026-11-28", "time": "09:00", "added": ["x"]}]
-    assert yt2html.show_data(data, "full")[1] == "updated 28.11.2026 09:00 (x)"
-    data[yt2html.UPDATES_KEY] += [{"date": "2026-11-29", "replaced": today}]
-    lines = yt2html.show_data(data, "full")
-    assert lines[1:3] == [f"before it: downloaded {yt2html.format_date(first)}",
+    data[common.UPDATES_KEY] += [{"date": "2026-11-28", "time": "09:00", "added": ["x"]}]
+    assert cli.show_data(data, "full")[1] == "updated 28.11.2026 09:00 (x)"
+    data[common.UPDATES_KEY] += [{"date": "2026-11-29", "replaced": today}]
+    lines = cli.show_data(data, "full")
+    assert lines[1:3] == [f"before it: downloaded {cli.format_date(first)}",
                           "before it: updated 20.11.2026 18:02 (translation pl)"]
-    assert re.fullmatch(rf"before it: downloaded again {yt2html.format_date(today)} \d\d:\d\d",
+    assert re.fullmatch(rf"before it: downloaded again {cli.format_date(today)} \d\d:\d\d",
                         lines[-2])
     assert lines[-1] == "before it: updated 28.11.2026 09:00 (x)"
 
 
 def test_carry_history_without_any():
     fresh = {"title": "T"}
-    yt2html.carry_history({"title": "T"}, fresh)
-    assert yt2html.PREVIOUS_KEY not in fresh
-    run = fresh[yt2html.UPDATES_KEY][0]
+    cli.carry_history({"title": "T"}, fresh)
+    assert common.PREVIOUS_KEY not in fresh
+    run = fresh[common.UPDATES_KEY][0]
     assert run["replaced"] == dt.date.today().isoformat() and run["added"] == []
     assert run["yt2html"] == yt2html.__version__
-    assert yt2html.copy_runs({}) == ([], [], None)
+    assert cli.copy_runs({}) == ([], [], None)
 
 
 def test_the_saved_original_language_chooses_the_sound_with_nothing_missing(tmp_path, youtube,
@@ -1582,12 +1582,12 @@ def test_the_saved_original_language_chooses_the_sound_with_nothing_missing(tmp_
     # review B7: --json add --video with nothing missing in the data put the
     # saved data aside and chose the sound without them: YouTube's original
     youtube["fresh"] = DUBS
-    assert yt2html.main([URL, "-o", str(tmp_path), "--json", "add"]) == 0
+    assert cli.main([URL, "-o", str(tmp_path), "--json", "add"]) == 0
     data_path = page(tmp_path).with_suffix(".info.json")   # as --olang pl saves it
     data_path.write_text(json.dumps({**json.loads(data_path.read_text("utf-8")),
-                                     yt2html.OLANG_KEY: "pl"}), encoding="utf-8")
+                                     common.OLANG_KEY: "pl"}), encoding="utf-8")
     capsys.readouterr()
-    assert yt2html.main([URL, "-o", str(tmp_path), "--json", "add", "--video"]) == 0
+    assert cli.main([URL, "-o", str(tmp_path), "--json", "add", "--video"]) == 0
     assert "Nothing missing in the saved data" in capsys.readouterr().out
     assert [d["format"] for d in youtube["downloads"]] == ["399+140-1"]   # the Polish track
 
@@ -1596,19 +1596,19 @@ def test_ovr_replaces_a_file_whose_ending_is_in_capitals(tmp_path, youtube):
     # review F1: yt-dlp writes ".mp4" and ".m4a"; where case counts, the new
     # file takes the name that was there (on Windows they are one file)
     youtube["fresh"] = DUBS
-    yt2html.main([URL, "-o", str(tmp_path), "--video", "audio:pl", "--json", "add"])
+    cli.main([URL, "-o", str(tmp_path), "--video", "audio:pl", "--json", "add"])
     stem = page(tmp_path).stem
     for ending in (".mp4", ".pl.dubbed.m4a"):
         (tmp_path / (stem + ending)).rename(tmp_path / (stem + ending.upper()))
     youtube["downloads"].clear()
-    assert yt2html.main([URL, "-o", str(tmp_path), "--video", "ovr,audio:pl",
+    assert cli.main([URL, "-o", str(tmp_path), "--video", "ovr,audio:pl",
                          "--json", "add"]) == 0
     assert len(youtube["downloads"]) == 2
     names = sorted(p.name for p in tmp_path.iterdir() if not p.name.endswith((".html", ".json")))
     assert names == sorted([stem + ".MP4", stem + ".PL.DUBBED.M4A"]) or os.name == "nt"
     data = json.loads(page(tmp_path).with_suffix(".info.json").read_text("utf-8"))
-    assert data[yt2html.VIDEO_KEY]["video"]["file"] == stem + ".MP4"
-    assert data[yt2html.VIDEO_KEY]["video"]["size"] == 1234
+    assert data[common.VIDEO_KEY]["video"]["file"] == stem + ".MP4"
+    assert data[common.VIDEO_KEY]["video"]["size"] == 1234
 
 
 def test_into_name_leaves_one_file_alone(tmp_path, monkeypatch):
@@ -1617,29 +1617,29 @@ def test_into_name_leaves_one_file_alone(tmp_path, monkeypatch):
     (tmp_path / "Film [TESTVIDEO01].mp4").write_bytes(b"new")
     target.write_bytes(b"old")
     moved = []
-    monkeypatch.setattr(yt2html.os.path, "samefile", lambda a, b: True)
-    monkeypatch.setattr(yt2html.os, "replace", lambda a, b: moved.append((a, b)))
-    yt2html.into_name(target)
-    yt2html.into_name(tmp_path / "Film [TESTVIDEO01].mp4")   # its own name
+    monkeypatch.setattr(cli.os.path, "samefile", lambda a, b: True)
+    monkeypatch.setattr(cli.os, "replace", lambda a, b: moved.append((a, b)))
+    cli.into_name(target)
+    cli.into_name(tmp_path / "Film [TESTVIDEO01].mp4")   # its own name
     assert moved == []
 
 
 def test_a_video_skipped_does_not_make_the_page_again(tmp_path, youtube, capsys):
     # the page made in this run stays when --video only finds the files the
     # saved data describe: no second page, the run's day kept (the user, 11.12.2026)
-    yt2html.main([URL, "-o", str(tmp_path), "--video", "--json", "add"])
+    cli.main([URL, "-o", str(tmp_path), "--video", "--json", "add"])
     data_path = page(tmp_path).with_suffix(".info.json")
     data = json.loads(data_path.read_text("utf-8"))
-    data[yt2html.VIDEO_KEY]["date"] = "2026-11-20"   # the run that downloaded it
+    data[common.VIDEO_KEY]["date"] = "2026-11-20"   # the run that downloaded it
     data_path.write_text(json.dumps(data), encoding="utf-8")
     capsys.readouterr()
-    assert yt2html.main([URL, "-o", str(tmp_path), "--json", "refresh", "--video"]) == 0
+    assert cli.main([URL, "-o", str(tmp_path), "--json", "refresh", "--video"]) == 0
     out = capsys.readouterr().out
     assert "Video skipped (file exists)" in out
     assert out.count("Replaced page: ") == 1 and "Updated page: " not in out
     saved = json.loads(data_path.read_text("utf-8"))
-    assert saved[yt2html.VIDEO_KEY]["date"] == "2026-11-20"
-    assert saved[yt2html.VIDEO_KEY]["video"] == data[yt2html.VIDEO_KEY]["video"]
+    assert saved[common.VIDEO_KEY]["date"] == "2026-11-20"
+    assert saved[common.VIDEO_KEY]["video"] == data[common.VIDEO_KEY]["video"]
 
 
 # YouTube's reason for sending no formats (the user, 20.12.2026) --------------------------
@@ -1650,29 +1650,29 @@ STORYBOARD = [{"format_id": "sb0", "ext": "mhtml", "vcodec": "none", "acodec": "
 
 def test_youtube_s_reason_for_no_formats_in_the_console_and_the_note(tmp_path, youtube, capsys):
     today = dt.date.today().isoformat()
-    yt2html.main([URL, "-o", str(tmp_path), "--json", "add"])
+    cli.main([URL, "-o", str(tmp_path), "--json", "add"])
     youtube["fresh"], youtube["said"] = STORYBOARD, SME
     capsys.readouterr()
-    yt2html.main([URL, "-o", str(tmp_path), "--video", "--json", "add"])
+    cli.main([URL, "-o", str(tmp_path), "--video", "--json", "add"])
     out = capsys.readouterr().out
     assert (f"Video skipped, YouTube sent no video or audio formats with the message: {SME}\n"
             in out)
     data = saved_data(tmp_path)
-    assert data[yt2html.NOT_SAVED_KEY]["video"] == {   # the whole message, as YouTube's
+    assert data[common.NOT_SAVED_KEY]["video"] == {   # the whole message, as YouTube's
         "reason": f"YouTube sent no video or audio formats with the message: {SME}",
         "date": today, "again": True}
-    assert yt2html.NO_FORMATS_KEY not in data   # the saved data keep their formats
+    assert cli.NO_FORMATS_KEY not in data   # the saved data keep their formats
 
 
 def test_a_video_run_with_formats_ends_the_reason(tmp_path, youtube):
-    yt2html.main([URL, "-o", str(tmp_path), "--json", "add"])
+    cli.main([URL, "-o", str(tmp_path), "--json", "add"])
     saved = page(tmp_path).with_suffix(".info.json")
     data = json.loads(saved.read_text("utf-8"))
     del data["formats"]
-    data[yt2html.NO_FORMATS_KEY] = {"date": "2026-12-14", "message": SME}
+    data[cli.NO_FORMATS_KEY] = {"date": "2026-12-14", "message": SME}
     saved.write_text(json.dumps(data), encoding="utf-8")
-    yt2html.main([URL, "-o", str(tmp_path), "--video", "--json", "add"])
+    cli.main([URL, "-o", str(tmp_path), "--video", "--json", "add"])
     data = saved_data(tmp_path)
-    assert data["formats"] and yt2html.NO_FORMATS_KEY not in data
+    assert data["formats"] and cli.NO_FORMATS_KEY not in data
     assert "YouTube sent no" not in page(tmp_path).read_text("utf-8")
 

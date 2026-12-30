@@ -1,21 +1,21 @@
 """The players of yt2html: the panel that plays a video file lying next to
 the page, on a video's page and on an index.
 
-A player is three things, put into the page by yt2html.py and into the index
-by yt2html_index.py: the panel (render_page_player(), render_index_player()),
+A player is three things, put into the page by cli.py and into the index
+by index.py: the panel (render_page_player(), render_index_player()),
 its CSS (PLAYER_CSS in every page and index, INDEX_PLAYER_CSS in an index
 after it) and its script (PAGE_PLAYER_JS, INDEX_PLAYER_JS). The panel is
 hidden by the CSS and shown by the script, so a page without JavaScript, or
 without a video file, is as without the player.
 
-This module imports nothing from the program, so both yt2html.py and
-yt2html_index.py import it at the top.
+Of the program's modules it imports only common.
 """
 
 from __future__ import annotations
 
-import html
 import json
+
+from yt2html import common
 
 
 # --------------------------------------------------------------------------
@@ -24,14 +24,6 @@ import json
 
 # 0.25×: for language learning; 1.75× and 2×: lectures and podcasts
 PLAYER_SPEEDS = ("0.25", "0.5", "0.75", "1", "1.25", "1.5", "1.75", "2")
-# The files a player plays: the page's player tries each of these endings,
-# and a file with one of them is a video file to the whole program.
-VIDEO_EXTENSIONS = ("mp4", "webm", "m4v", "mkv")
-
-
-def esc(value) -> str:
-    """Text for HTML, also inside an attribute (as esc() of yt2html.py)."""
-    return html.escape(str(value), quote=True)
 
 
 # The parts of the panel both players have. The slider with the time now and
@@ -61,8 +53,8 @@ def control_buttons(*buttons: str | tuple[str, str, str, str]) -> str:
     for button in buttons:
         do, title, label, text = (button, *CORE_BUTTONS[button]) if isinstance(button, str) else button
         main = ' class="main"' if do == "toggle" else ""
-        out.append(f'<button type="button" data-do="{do}"{main} title="{esc(title)}" '
-                   f'aria-label="{esc(label)}">{esc(text)}</button>')
+        out.append(f'<button type="button" data-do="{do}"{main} title="{common.esc(title)}" '
+                   f'aria-label="{common.esc(label)}">{common.esc(text)}</button>')
     return "".join(out)
 
 
@@ -260,10 +252,10 @@ def render_page_player(video_names: list[str], video_files: list[str] | None = N
     time."""
     return (
         f'<aside class="player" aria-label="Local video player" '
-        f'data-files="{esc(json.dumps(video_files or [], ensure_ascii=False))}" '
-        f'data-names="{esc(json.dumps(video_names, ensure_ascii=False))}" '
-        f'data-qualities="{esc(json.dumps(qualities or {}))}" data-language="{esc(language or "")}" '
-        f'data-extensions="{" ".join(VIDEO_EXTENSIONS)}">'
+        f'data-files="{common.esc(json.dumps(video_files or [], ensure_ascii=False))}" '
+        f'data-names="{common.esc(json.dumps(video_names, ensure_ascii=False))}" '
+        f'data-qualities="{common.esc(json.dumps(qualities or {}))}" data-language="{common.esc(language or "")}" '
+        f'data-extensions="{" ".join(common.VIDEO_EXTENSIONS)}">'
         '<div class="screen"><video preload="metadata"></video></div>'
         + SEEK_ROW
         + '<div class="buttons">'
@@ -288,13 +280,13 @@ def render_page_player(video_names: list[str], video_files: list[str] | None = N
         # the buttons' rows stay put (the user, 29.11.2026): the extra audio
         # tracks' row comes before the sentences, which show under the last row
         + (('<div class="buttons audio">'
-            f'<button type="button" class="original" data-audio="" data-lang="{esc(language or "")}" '
+            f'<button type="button" class="original" data-audio="" data-lang="{common.esc(language or "")}" '
             'aria-pressed="true" '
-            f'aria-label="{esc(original_label or "Original audio")}">{esc(language or "orig")}</button>'
-            + "".join(f'<button type="button" data-audio="{esc(file)}" data-lang="{esc(code)}" '
-                      f'data-found="{esc(found)}" '
-                      f'data-suffix="{esc(suffix)}" aria-pressed="false" '
-                      f'aria-label="{esc(label)}">{esc(code)}</button>'
+            f'aria-label="{common.esc(original_label or "Original audio")}">{common.esc(language or "orig")}</button>'
+            + "".join(f'<button type="button" data-audio="{common.esc(file)}" data-lang="{common.esc(code)}" '
+                      f'data-found="{common.esc(found)}" '
+                      f'data-suffix="{common.esc(suffix)}" aria-pressed="false" '
+                      f'aria-label="{common.esc(label)}">{common.esc(code)}</button>'
                       for code, file, label, found, suffix in audio_tracks)
             + '</div>') if audio_tracks else '')
         + '<div class="now-playing" title="Show in the transcript"><div class="chapter"></div>'
@@ -305,7 +297,7 @@ def render_page_player(video_names: list[str], video_files: list[str] | None = N
 
 
 # The look of the panel, of both players: the index has the page's CSS and
-# adds INDEX_PLAYER_CSS. Its place in the page's CSS: yt2html.py, CSS.
+# adds INDEX_PLAYER_CSS. Its place in the page's CSS: cli.py, CSS.
 PLAYER_CSS = """/* Local video player (shown by the script only when a video file is next to
    the page): turquoise Player tile, player pinned on the left, page on the right */
 .fact.play{display:none;border:0;cursor:pointer;text-align:left;font:inherit;
@@ -405,7 +397,7 @@ PLAYER_CSS = """/* Local video player (shown by the script only when a video fil
 
 
 # The script of a page (the avatar's follows it in the same <script>,
-# AVATAR_JS of yt2html.py): it adds the player when a video file with the
+# AVATAR_JS of cli.py): it adds the player when a video file with the
 # page's name (or the original yt-dlp name) lies next to it, makes timestamps
 # play the local copy, shows the current chapter and sentences under the video
 # and marks them on the page (Follow). Without the script, or without a video
@@ -982,7 +974,7 @@ def render_index_player() -> str:
         '</aside>')
 
 
-# Added to PLAYER_CSS in an index (the end of INDEX_CSS, yt2html_index.py).
+# Added to PLAYER_CSS in an index (the end of INDEX_CSS, index.py).
 INDEX_PLAYER_CSS = """/* The player on the left (the page player's look, shown by the script):
    one row of eight equal buttons that wraps in a narrow panel, the speeds
    lower but as wide, each under a button (the user, 24.12.2026), the title

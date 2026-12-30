@@ -7,8 +7,7 @@ import datetime as dt
 
 import pytest
 
-import yt2html
-import yt2html_index as index
+from yt2html import cli, common, index
 
 TODAY = dt.datetime.now(dt.timezone.utc).date()
 CHANNEL = "https://www.youtube.com/@somebody/videos"
@@ -59,7 +58,7 @@ def channel(monkeypatch):
 
 
 def run(capsys, *argv):
-    code = yt2html.main(["--channel", *argv])
+    code = cli.main(["--channel", *argv])
     return code, capsys.readouterr().out
 
 
@@ -123,18 +122,18 @@ def test_not_periods(given, message):
                                           (["--json", "add"], "--json")])
 def test_it_takes_nothing_else_but_cookies(capsys, tmp_path, extra, named):
     with pytest.raises(SystemExit):
-        yt2html.main(["--channel", "@x", str(tmp_path / "x.txt"), "2019", *extra])
+        cli.main(["--channel", "@x", str(tmp_path / "x.txt"), "2019", *extra])
     assert (f"--channel only writes a list of a channel's videos, so it cannot be used "
             f"with {named}") in capsys.readouterr().err
-    args = yt2html.parse_args(["--channel", "@x", str(tmp_path / "x.txt"), "2019",
+    args = cli.parse_args(["--channel", "@x", str(tmp_path / "x.txt"), "2019",
                                "--cookies", "firefox", "--take", "300"])
     assert args.channel_job[0] == "https://www.youtube.com/@x/videos"
     assert args.take_limit == 300
     with pytest.raises(SystemExit):
-        yt2html.main(["--help"])
+        cli.main(["--help"])
     assert "--channel" not in capsys.readouterr().out
     with pytest.raises(SystemExit):
-        yt2html.main(["--channel-list", "@x", str(tmp_path / "x.txt"), "2019"])
+        cli.main(["--channel-list", "@x", str(tmp_path / "x.txt"), "2019"])
     assert "unrecognized arguments: --channel-list" in capsys.readouterr().err
 
 
@@ -142,10 +141,10 @@ def test_wrong_values_stop_before_any_request(capsys, tmp_path, channel):
     for argv, message in ((["watch?v", "a.txt", "2019"], "not a YouTube channel"),
                           (["@x", "a.txt", "sometime"], "not a period")):
         with pytest.raises(SystemExit):
-            yt2html.main(["--channel", *argv])
+            cli.main(["--channel", *argv])
         assert message in capsys.readouterr().err
     with pytest.raises(SystemExit):
-        yt2html.main(["--channel", "@x"])          # three values, always
+        cli.main(["--channel", "@x"])          # three values, always
     assert "url" not in channel
 
 
@@ -157,14 +156,14 @@ def test_wrong_values_stop_before_any_request(capsys, tmp_path, channel):
 ])
 def test_a_missing_channel_is_named(capsys, channel, argv):
     with pytest.raises(SystemExit):
-        yt2html.main(["--channel", *argv])
+        cli.main(["--channel", *argv])
     err = capsys.readouterr().err
     assert (f"--channel takes three values: the channel, the list file and the period "
             f"(here: {' '.join(argv[:3])}); in PowerShell put @name in quotes ('@name'), or "
             "give the channel's address") in err
     assert "cannot be used with" not in err and "url" not in channel
     # a channel first: a list's name that looks like a period is a name
-    assert yt2html.parse_args(["--channel", "@x", "2026", "last:1"]).channel_job[2].name == "2026"
+    assert cli.parse_args(["--channel", "@x", "2026", "last:1"]).channel_job[2].name == "2026"
 
 
 def test_no_connection_while_checking_stops(tmp_path, capsys, channel):
@@ -189,7 +188,7 @@ def test_a_list_that_cannot_be_written(tmp_path, capsys, channel, monkeypatch):
     def refused(src, dst):
         raise PermissionError(13, "Access is denied")
 
-    monkeypatch.setattr(yt2html.os, "replace", refused)
+    monkeypatch.setattr(cli.os, "replace", refused)
     code, out = run(capsys, "@somebody", str(tmp_path / "list.txt"), "last:1")
     assert code == 1 and "FAILED: cannot write the list" in out and not list(tmp_path.iterdir())
 
@@ -297,8 +296,8 @@ def test_check_video_gives_the_day_and_the_title(monkeypatch):
         seen.append(url)
         return {"title": "Jak to robili", "upload_date": "20190503"}
 
-    monkeypatch.setattr(yt2html, "fetch_formats", fetch_formats)
-    monkeypatch.setattr(yt2html, "published_day", lambda info: dt.date(2019, 5, 3))
+    monkeypatch.setattr(cli, "fetch_formats", fetch_formats)
+    monkeypatch.setattr(common, "published_day", lambda info: dt.date(2019, 5, 3))
     assert index.check_video("CHANNELVI01", None) == (dt.date(2019, 5, 3), "Jak to robili")
     assert seen == ["https://www.youtube.com/watch?v=CHANNELVI01"]
 
@@ -335,7 +334,7 @@ def test_the_default_take_for_a_period(tmp_path, capsys, channel):
 ])
 def test_the_newest_n_up_to_take(capsys, tmp_path, channel, extra, message):
     with pytest.raises(SystemExit):
-        yt2html.main(["--channel", "@x", str(tmp_path / "x.txt"), "last:101", *extra])
+        cli.main(["--channel", "@x", str(tmp_path / "x.txt"), "last:101", *extra])
     assert message in capsys.readouterr().err and "url" not in channel
     channel["entries"] = [entry(n, n) for n in range(1, 103)]
     code, out = run(capsys, "@x", str(tmp_path / "x.txt"), "last:101", "--take", "all")
@@ -381,7 +380,7 @@ def test_ctrl_c_and_failures_write_nothing(tmp_path, capsys, channel, monkeypatc
 
     def broken(url, args):
         yield {"channel": "x"}
-        raise yt2html.yt_dlp.utils.DownloadError("no such channel")
+        raise cli.yt_dlp.utils.DownloadError("no such channel")
 
     monkeypatch.setattr(index, "fetch_channel", broken)
     code, out = run(capsys, "@somebody", str(tmp_path / "a.txt"), "last:3")
@@ -390,7 +389,7 @@ def test_ctrl_c_and_failures_write_nothing(tmp_path, capsys, channel, monkeypatc
     def sent_in_part(url, args):           # yt-dlp's error from a later page
         yield {"channel": "x"}
         yield entry(1, 2)
-        raise yt2html.yt_dlp.utils.ExtractorError("Incomplete data received", expected=True)
+        raise cli.yt_dlp.utils.ExtractorError("Incomplete data received", expected=True)
 
     monkeypatch.setattr(index, "fetch_channel", sent_in_part)
     code, out = run(capsys, "@somebody", str(tmp_path / "a.txt"), "last:3")
@@ -456,7 +455,7 @@ def test_fetch_channel_reads_lazily_with_approximate_dates(monkeypatch):
             return {"_type": "playlist", "channel": "Some Body", "entries": entries()}
 
     monkeypatch.setattr(index.yt_dlp, "YoutubeDL", FakeYDL)
-    args = yt2html.parse_args(["--channel", "@somebody", "x.txt", "last:1",
+    args = cli.parse_args(["--channel", "@somebody", "x.txt", "last:1",
                                "--cookies", "firefox"])
     found = index.fetch_channel(CHANNEL, args)
     assert next(found)["channel"] == "Some Body"
@@ -464,7 +463,7 @@ def test_fetch_channel_reads_lazily_with_approximate_dates(monkeypatch):
     found.close()
     opts = calls[0][1]
     assert opts["extractor_args"] == {"youtubetab": {"approximate_date": [""]},
-                                      "youtube": yt2html.WHOLE_LIST}
+                                      "youtube": cli.WHOLE_LIST}
     assert opts["extract_flat"] == "in_playlist" and opts["cookiesfrombrowser"][0] == "firefox"
     assert calls[1:] == [("extract", CHANNEL, False, None),
                          ("extract", "https://real/videos", False, "YoutubeTab"),

@@ -11,14 +11,14 @@ import urllib3
 import yt_dlp
 from yt_dlp.networking.exceptions import TransportError
 
-import yt2html
+from yt2html import cli, common
 from conftest import REAL_CONNECTED, caption_formats
 
 DNS = "[Errno 11001] getaddrinfo failed"
 
 
 def run(capsys, *argv):
-    code = yt2html.main(list(argv))
+    code = cli.main(list(argv))
     return code, capsys.readouterr().out
 
 
@@ -36,14 +36,14 @@ def with_page(capsys, saved):
 
 def failing(monkeypatch, error):
     """Translations (tlang) fail with `error`; the rest is YouTube as faked."""
-    real = yt2html.read_url
+    real = cli.read_url
 
     def read_url(ydl, url):
         if "tlang=" in url:
             raise error
         return real(ydl, url)
 
-    monkeypatch.setattr(yt2html, "read_url", read_url)
+    monkeypatch.setattr(cli, "read_url", read_url)
 
 
 def test_a_translation_without_connection_stops_and_writes_nothing(capsys, saved, youtube,
@@ -64,7 +64,7 @@ def test_a_translation_without_connection_stops_and_writes_nothing(capsys, saved
 
 def test_the_connection_lost_before_the_page(capsys, saved, youtube, monkeypatch):
     data, html = with_page(capsys, saved)
-    monkeypatch.setattr(yt2html, "connected", lambda: False)
+    monkeypatch.setattr(cli, "connected", lambda: False)
     code, out = run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "add",
                     "--transcript", "timed,dual:pl")
     assert code == 1 and "Downloading transcript translation (Polish" in out
@@ -73,7 +73,7 @@ def test_the_connection_lost_before_the_page(capsys, saved, youtube, monkeypatch
     assert saved.read_bytes() == data and page(saved.parent).read_bytes() == html
     # without a page to replace, or from the saved data alone, it is not asked
     asked = []
-    monkeypatch.setattr(yt2html, "connected", lambda: asked.append(1) or False)
+    monkeypatch.setattr(cli, "connected", lambda: asked.append(1) or False)
     code, out = run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "use",
                     "--transcript", "timed")
     assert code == 0 and not asked
@@ -108,7 +108,7 @@ def test_a_reset_with_youtube_out_of_reach_stops_at_once(capsys, saved, youtube,
     name no longer resolves; the reason in the system's words, in one pair of brackets."""
     data, html = with_page(capsys, saved)
     failing(monkeypatch, reset_by_network())
-    monkeypatch.setattr(yt2html, "connected", lambda: False)
+    monkeypatch.setattr(cli, "connected", lambda: False)
     code, out = run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "add",
                     "--transcript", "timed,dual:pl")
     assert code == 1
@@ -129,7 +129,7 @@ def test_a_reset_with_youtube_in_reach_is_a_failed_download(capsys, saved, youtu
 
 def test_a_refusal_does_not_ask_whether_youtube_resolves(capsys, saved, youtube, monkeypatch):
     youtube["fail_translations"] = 1
-    monkeypatch.setattr(yt2html, "connected", lambda: False)   # (not asked: 429 is no loss)
+    monkeypatch.setattr(cli, "connected", lambda: False)   # (not asked: 429 is no loss)
     code, out = run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "add",
                     "--transcript", "dual:pl")
     assert "No translation into 'pl': YouTube refused to send it" in out
@@ -140,34 +140,34 @@ def test_the_transcript_and_subtitles_stop_on_a_reset_out_of_reach(monkeypatch):
         def urlopen(self, url):
             raise reset_by_network()
 
-    monkeypatch.setattr(yt2html, "connected", lambda: False)
+    monkeypatch.setattr(cli, "connected", lambda: False)
     info = {"automatic_captions": {"en-orig": caption_formats("English (Original)")},
             "subtitles": {"pl": caption_formats("Polish")}}
-    with pytest.raises(yt2html.NoConnection, match=RESET):
-        yt2html.fetch_transcript(Reset(), info, {})
-    with pytest.raises(yt2html.NoConnection, match=RESET):
-        yt2html.add_tracks(Reset(), info, {"language": "en", "cues": []}, ["pl.author"], {})
-    monkeypatch.setattr(yt2html, "connected", lambda: True)   # in reach: as before
-    with pytest.raises(yt2html.TranscriptError,
+    with pytest.raises(cli.NoConnection, match=RESET):
+        cli.fetch_transcript(Reset(), info, {})
+    with pytest.raises(cli.NoConnection, match=RESET):
+        cli.add_tracks(Reset(), info, {"language": "en", "cues": []}, ["pl.author"], {})
+    monkeypatch.setattr(cli, "connected", lambda: True)   # in reach: as before
+    with pytest.raises(cli.TranscriptError,
                        match=f"could not download the transcript \\({RESET}\\); nothing"):
-        yt2html.fetch_transcript(Reset(), info, {})
+        cli.fetch_transcript(Reset(), info, {})
 
 
 def test_the_system_s_words_wherever_they_are():
     reset = ConnectionResetError(10054, RESET)
-    assert yt2html.system_words(reset_by_network()) == RESET
+    assert cli.system_words(reset_by_network()) == RESET
     held = RuntimeError("('Connection aborted.', …)", reset)        # among its arguments
-    assert yt2html.system_words(held) == RESET
+    assert cli.system_words(held) == RESET
     caused = RuntimeError("(…)")
     caused.__cause__ = reset                                        # raised from it
-    assert yt2html.system_words(caused) == RESET
+    assert cli.system_words(caused) == RESET
     during = RuntimeError("(…)")
     during.__context__ = reset                                      # raised while handling it
-    assert yt2html.system_words(during) == RESET
-    assert yt2html.system_words(RuntimeError("(…)", OSError("no words"))) is None
-    assert yt2html.failure_reason(held) == RESET
-    assert yt2html.failure_reason(RuntimeError("(no system words)")) == "(no system words)"
-    assert yt2html.failure_reason(OSError(5, "Input/output error")) == "[Errno 5] Input/output error"
+    assert cli.system_words(during) == RESET
+    assert cli.system_words(RuntimeError("(…)", OSError("no words"))) is None
+    assert cli.failure_reason(held) == RESET
+    assert cli.failure_reason(RuntimeError("(no system words)")) == "(no system words)"
+    assert cli.failure_reason(OSError(5, "Input/output error")) == "[Errno 5] Input/output error"
 
 
 def test_another_failure_is_a_refusal_with_its_own_hint(capsys, saved, youtube, monkeypatch):
@@ -184,7 +184,7 @@ def test_429_keeps_its_hint(capsys, saved, youtube):
     youtube["fail_translations"] = 1
     code, out = run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "add",
                     "--transcript", "dual:pl")
-    assert code == 0 and yt2html.TRANSLATION_HINT in out
+    assert code == 0 and common.TRANSLATION_HINT in out
 
 
 @pytest.fixture
@@ -198,7 +198,7 @@ def two(monkeypatch):
         def wrapper(source, args, playlist, outcome):
             calls.append(source)
             return archive(source, args, outcome)
-        monkeypatch.setattr(yt2html, "archive", wrapper)
+        monkeypatch.setattr(cli, "archive", wrapper)
         return calls
     return use
 
@@ -219,7 +219,7 @@ def test_the_videos_after_it_are_not_tried(capsys, tmp_path, two):
     assert calls == ["AAAAAAAAAAA", "BBBBBBBBBBB"] and "stopped" not in out, (calls, out)
     # an error of the program's own with the sign in it
     def archive(source, args, outcome):
-        raise yt2html.TranscriptError(f"could not download the transcript ({DNS})")
+        raise cli.TranscriptError(f"could not download the transcript ({DNS})")
     calls = two(archive)
     code, out = run(capsys, "AAAAAAAAAAA", "BBBBBBBBBBB", "-o", str(tmp_path))
     assert calls == ["AAAAAAAAAAA"] and "stopped: no connection" in out
@@ -230,9 +230,9 @@ def test_a_video_file_without_connection(capsys, tmp_path, two, monkeypatch):
         outcome["target"] = tmp_path / f"Title [{source}].html"
         return "saved"
     calls = two(archive)
-    monkeypatch.setattr(yt2html, "download_video", lambda *a, **k: (_ for _ in ()).throw(
+    monkeypatch.setattr(cli, "download_video", lambda *a, **k: (_ for _ in ()).throw(
         yt_dlp.utils.DownloadError(f"ERROR: unable to download video data: {DNS}")))
-    monkeypatch.setattr(yt2html, "ffmpeg_available", lambda: True, raising=False)
+    monkeypatch.setattr(cli, "ffmpeg_available", lambda: True, raising=False)
     code, out = run(capsys, "AAAAAAAAAAA", "BBBBBBBBBBB", "-o", str(tmp_path), "--video")
     assert code == 1 and calls == ["AAAAAAAAAAA"] and "stopped: no connection" in out
     assert "Videos: 0 downloaded, 0 skipped, 1 failed." in out
@@ -244,26 +244,26 @@ def test_what_counts_as_a_lost_connection():
             OSError("[Errno 101] Network is unreachable"),
             OSError("[WinError 10065] A socket operation was attempted to an unreachable host")]
     for error in lost:
-        assert yt2html.no_connection(error), error
+        assert cli.no_connection(error), error
     try:   # the sign in an error it came from
         try:
             raise OSError("Failed to resolve 'www.youtube.com'")
         except OSError as inner:
             raise RuntimeError("download failed") from inner
     except RuntimeError as outer:
-        assert yt2html.no_connection(outer)
+        assert cli.no_connection(outer)
     try:   # raised while handling it, without "from"
         try:
             raise OSError("Failed to resolve 'www.youtube.com'")
         except OSError:
             raise RuntimeError("download failed")
     except RuntimeError as outer:
-        assert yt2html.no_connection(outer)
+        assert cli.no_connection(outer)
     wrapped = yt_dlp.utils.DownloadError("ERROR: failed", exc_info=(OSError, OSError(DNS), None))
-    assert yt2html.no_connection(wrapped)
+    assert cli.no_connection(wrapped)
     for error in (urllib.error.HTTPError("u", 429, "Too Many Requests", {}, None),
                   TimeoutError("timed out"), ConnectionResetError("reset by peer"), None):
-        assert not yt2html.no_connection(error)
+        assert not cli.no_connection(error)
 
 
 def test_subtitles_of_their_own_without_connection():
@@ -274,8 +274,8 @@ def test_subtitles_of_their_own_without_connection():
     info = {"subtitles": {"pl": caption_formats("Polish")}}
     transcript = {"language": "en", "cues": []}
     gaps = {}
-    with pytest.raises(yt2html.NoConnection):
-        yt2html.add_tracks(Offline(), info, transcript, ["pl.author"], gaps)
+    with pytest.raises(cli.NoConnection):
+        cli.add_tracks(Offline(), info, transcript, ["pl.author"], gaps)
     assert gaps == {} and "tracks" not in transcript
 
 
@@ -301,37 +301,37 @@ COLOURED = yt_dlp.utils.DownloadError(
 def test_the_reason_of_a_coloured_error_after_a_carriage_return():
     # the user's console 19.12.2026 showed "(ERROR: )": the colours kept
     # "ERROR:" from being cut, and the "\r" ended the first line
-    assert yt2html.failure_reason(COLOURED) == (
+    assert cli.failure_reason(COLOURED) == (
         f"HTTPSConnection(host='{SERVER}', port=443): Failed to resolve '{SERVER}' "
         "([Errno 11001] getaddrinfo failed)")
 
 
 def test_a_server_not_found_only_while_youtube_resolves(monkeypatch):
     calls = []
-    monkeypatch.setattr(yt2html, "connected", lambda: calls.append(1) or True)
-    assert yt2html.server_not_found(COLOURED) == (
+    monkeypatch.setattr(cli, "connected", lambda: calls.append(1) or True)
+    assert cli.server_not_found(COLOURED) == (
         f"YouTube's file server {SERVER} was not found (the name does not resolve; "
         "www.youtube.com does)")
     # a name that does not resolve, without the server's name in the words
-    assert yt2html.server_not_found(yt_dlp.utils.DownloadError(
+    assert cli.server_not_found(yt_dlp.utils.DownloadError(
         f"ERROR: Unable to download: {DNS}")) == (
         "YouTube's file server was not found (the name does not resolve; www.youtube.com does)")
     # one it came from
     wrapped = RuntimeError("download failed")
     wrapped.__cause__ = TransportError(f"Failed to resolve '{SERVER}' ({DNS})")
-    assert SERVER in yt2html.server_not_found(wrapped)
+    assert SERVER in cli.server_not_found(wrapped)
     # the name in the error, not in the one it came from: kept
     named = TransportError(f"Failed to resolve '{SERVER}' ({DNS})")
     named.__cause__ = OSError(11001, "getaddrinfo failed")
-    assert SERVER in yt2html.server_not_found(named)
+    assert SERVER in cli.server_not_found(named)
     # another failure: not asked whether YouTube resolves
     calls.clear()
-    assert yt2html.server_not_found(yt_dlp.utils.DownloadError("ERROR: HTTP Error 403")) is None
-    assert yt2html.server_not_found(OSError(101, "Network is unreachable")) is None
+    assert cli.server_not_found(yt_dlp.utils.DownloadError("ERROR: HTTP Error 403")) is None
+    assert cli.server_not_found(OSError(101, "Network is unreachable")) is None
     assert calls == []
     # YouTube's own name gone too: a lost connection
-    monkeypatch.setattr(yt2html, "connected", lambda: False)
-    assert yt2html.server_not_found(COLOURED) is None
+    monkeypatch.setattr(cli, "connected", lambda: False)
+    assert cli.server_not_found(COLOURED) is None
 
 
 
@@ -349,11 +349,11 @@ def outcomes(*results):
     def archive(source, args, outcome):
         result = queue.pop(0)
         if result == "bot":
-            raise yt2html.VideoUnavailable("LOGIN_REQUIRED", BOT)
+            raise cli.VideoUnavailable("LOGIN_REQUIRED", BOT)
         if result == "other":
-            raise yt2html.VideoUnavailable("ERROR", "Video unavailable")
+            raise cli.VideoUnavailable("ERROR", "Video unavailable")
         if result == "words":   # the words, but not a refusal of the video's data
-            raise yt2html.TranscriptError(f"could not download the transcript ({BOT})")
+            raise cli.TranscriptError(f"could not download the transcript ({BOT})")
         return result
     return archive
 

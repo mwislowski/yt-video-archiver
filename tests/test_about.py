@@ -8,6 +8,7 @@ import re
 import pytest
 
 import yt2html
+from yt2html import cli, common
 from conftest import caption_formats, watch_page
 
 DAY = dt.date(2026, 11, 5)
@@ -30,7 +31,7 @@ def row(html: str, name: str) -> str:
 
 def render(info, **options) -> str:
     options.setdefault("built", BUILT)
-    return yt2html.render_page(info, options.pop("thumbnail", None), options.pop("avatars", {}),
+    return cli.render_page(info, options.pop("thumbnail", None), options.pop("avatars", {}),
                                DAY, **options)
 
 
@@ -74,14 +75,14 @@ def test_every_row_is_always_there_in_order(info):
 def test_downloaded_when_where_and_with_what(info):
     epoch = int(dt.datetime(2026, 11, 6, 14, 32).timestamp())
     info.update(epoch=epoch, _version={"version": "2026.10.26"})
-    info[yt2html.DOWNLOAD_KEY] = {"yt2html": "0.6.0", "cookies_from_browser": "firefox"}
+    info[common.DOWNLOAD_KEY] = {"yt2html": "0.6.0", "cookies_from_browser": "firefox"}
     html = render(info)       # (older data with cookies: nothing said, the user, 16.12.2026)
     assert ('<dd>06.11.2026 14:32 from <a href="https://www.youtube.com/watch?v=TESTVIDEO01">'
             'youtube.com/watch?v=TESTVIDEO01</a> with yt2html 0.6.0 and yt-dlp 2026.10.26</dd>'
             in html)
     # signed in to YouTube with the browser's cookies: said of the download, after
     # the programs, before the later runs
-    info[yt2html.DOWNLOAD_KEY] = {"yt2html": "0.15.10", "signed_in": True}
+    info[common.DOWNLOAD_KEY] = {"yt2html": "0.15.10", "signed_in": True}
     assert row(render(info), "Downloaded").endswith(
         "with yt2html 0.15.10 and yt-dlp 2026.10.26 (signed in)")
 
@@ -98,7 +99,7 @@ def test_page_built(info):
 
 def test_playlist_row(info):
     assert row(render(info), "Playlist") == "none"
-    info[yt2html.PLAYLIST_KEY] = {"id": "PLx", "title": "Season <2>", "position": 3, "count": 15}
+    info[common.PLAYLIST_KEY] = {"id": "PLx", "title": "Season <2>", "position": 3, "count": 15}
     html = render(info)
     assert ('<dd>video 3 of 15 in <a href="https://www.youtube.com/playlist?list=PLx">Season &lt;2&gt;</a>'
             '</dd>' in html)
@@ -108,25 +109,25 @@ def test_playlist_context_is_the_playlist_used(tmp_path, monkeypatch, info):
     playlist = "https://www.youtube.com/playlist?list=PLtest1234567890"
     entries = [{"_type": "url", "id": f"TESTVIDEO0{n}", "title": f"Episode {n}",
                 "url": f"https://www.youtube.com/watch?v=TESTVIDEO0{n}"} for n in (1, 2, 3)]
-    monkeypatch.setattr(yt2html, "fetch_playlist", lambda source, args: {"title": "Test playlist",
+    monkeypatch.setattr(cli, "fetch_playlist", lambda source, args: {"title": "Test playlist",
                                                                   "entries": entries})
-    monkeypatch.setattr(yt2html, "fetch_info",
-                        lambda source, args: {**info, "id": yt2html.video_id_from_url(source)})
-    assert yt2html.main([playlist, "-o", str(tmp_path), "--json", "add"]) == 0
+    monkeypatch.setattr(cli, "fetch_info",
+                        lambda source, args: {**info, "id": cli.video_id_from_url(source)})
+    assert cli.main([playlist, "-o", str(tmp_path), "--json", "add"]) == 0
     saved = json.loads(next(tmp_path.glob("*TESTVIDEO02*.info.json")).read_text("utf-8"))
-    assert saved[yt2html.PLAYLIST_KEY] == {"id": "PLtest1234567890", "title": "Test playlist",
+    assert saved[common.PLAYLIST_KEY] == {"id": "PLtest1234567890", "title": "Test playlist",
                                            "position": 2, "count": 3}
     html = next(tmp_path.glob("*TESTVIDEO02*.html")).read_text("utf-8")
     assert row(html, "Playlist") == "video 2 of 3 in Test playlist"
     # a single video given separately is not "from a playlist"
-    monkeypatch.setattr(yt2html, "fetch_info", lambda source, args: {**info, "id": "TESTVIDEO09"})
-    yt2html.main(["https://www.youtube.com/watch?v=TESTVIDEO09", "-o", str(tmp_path)])
+    monkeypatch.setattr(cli, "fetch_info", lambda source, args: {**info, "id": "TESTVIDEO09"})
+    cli.main(["https://www.youtube.com/watch?v=TESTVIDEO09", "-o", str(tmp_path)])
     html = next(tmp_path.glob("*TESTVIDEO09*.html")).read_text("utf-8")
     assert row(html, "Playlist") == "none"
 
 
 def test_fetch_info_keeps_the_download_settings(monkeypatch, info, capsys):
-    monkeypatch.setattr(yt2html, "add_watch_page_data", lambda ydl, i, cards=True: None)
+    monkeypatch.setattr(cli, "add_watch_page_data", lambda ydl, i, cards=True: None)
 
     signed = []
 
@@ -142,44 +143,44 @@ def test_fetch_info_keeps_the_download_settings(monkeypatch, info, capsys):
         def sanitize_info(self, i): return i
         def get_info_extractor(self, name): return Youtube()
 
-    monkeypatch.setattr(yt2html.yt_dlp, "YoutubeDL", Fake)
-    monkeypatch.setattr(yt2html.shutil, "which", lambda name: None)  # whatever this computer has
-    args = yt2html.parse_args(["u", "--cookies", "firefox:/home/me/profile"])
-    monkeypatch.setattr(yt2html, "fetch_transcript", lambda *a, **k: pytest.fail("no --transcript"))
-    fetched = yt2html.fetch_info("u", args)                  # no --transcript: not downloaded
+    monkeypatch.setattr(cli.yt_dlp, "YoutubeDL", Fake)
+    monkeypatch.setattr(cli.shutil, "which", lambda name: None)  # whatever this computer has
+    args = cli.parse_args(["u", "--cookies", "firefox:/home/me/profile"])
+    monkeypatch.setattr(cli, "fetch_transcript", lambda *a, **k: pytest.fail("no --transcript"))
+    fetched = cli.fetch_info("u", args)                  # no --transcript: not downloaded
     # --cookies without a YouTube sign-in: a note, nothing saved of it, no browser name
-    assert fetched[yt2html.DOWNLOAD_KEY] == {"yt2html": yt2html.__version__, "deno": False}
+    assert fetched[common.DOWNLOAD_KEY] == {"yt2html": yt2html.__version__, "deno": False}
     assert ("  Note: the browser's cookies have no YouTube sign-in; downloaded as a visitor."
             in capsys.readouterr().out)
     signed.append(True)
-    assert yt2html.fetch_info("u", args)[yt2html.DOWNLOAD_KEY] == {
+    assert cli.fetch_info("u", args)[common.DOWNLOAD_KEY] == {
         "yt2html": yt2html.__version__, "deno": False, "signed_in": True}
-    assert yt2html.fetch_formats("u", args)[yt2html.DOWNLOAD_KEY]["signed_in"] is True
+    assert cli.fetch_formats("u", args)[common.DOWNLOAD_KEY]["signed_in"] is True
     assert "no YouTube sign-in" not in capsys.readouterr().out
     # without --cookies nothing is asked or said (signed in or not)
-    assert yt2html.fetch_info("u", yt2html.parse_args(["u"]))[yt2html.DOWNLOAD_KEY] == {
+    assert cli.fetch_info("u", cli.parse_args(["u"]))[common.DOWNLOAD_KEY] == {
         "yt2html": yt2html.__version__, "deno": False}
     signed.clear()
-    today = yt2html.dt.date.today().isoformat()
+    today = cli.dt.date.today().isoformat()
     c = fetched["comments"][1]                         # each comment: the time it came with
-    assert c[yt2html.TIME_KEY] == {"first": {"text": c["_time_text"], "date": today,
+    assert c[common.TIME_KEY] == {"first": {"text": c["_time_text"], "date": today,
                                              "timestamp": c["timestamp"]}, "seen": today}
-    monkeypatch.setattr(yt2html.shutil, "which", lambda name: name == "deno" and "/bin/deno")
-    assert yt2html.fetch_info("u", args)[yt2html.DOWNLOAD_KEY]["deno"] is True
+    monkeypatch.setattr(cli.shutil, "which", lambda name: name == "deno" and "/bin/deno")
+    assert cli.fetch_info("u", args)[common.DOWNLOAD_KEY]["deno"] is True
     # --transcript dual: translations a random 10-30 s after fetching started
     asked = []
-    monkeypatch.setattr(yt2html, "fetch_transcript",
+    monkeypatch.setattr(cli, "fetch_transcript",
                         lambda ydl, i, gaps, languages, not_before: asked.append((languages, not_before)))
-    monkeypatch.setattr(yt2html.time, "monotonic", lambda: 1000.0)
-    monkeypatch.setattr(yt2html.random, "uniform", lambda a, b: a + b)
-    fetched = yt2html.fetch_info("u", yt2html.parse_args(["u", "--transcript", "dual:pl"]))
-    assert asked == [(["pl"], 1040.0)] and yt2html.NOT_SAVED_KEY not in fetched
+    monkeypatch.setattr(cli.time, "monotonic", lambda: 1000.0)
+    monkeypatch.setattr(cli.random, "uniform", lambda a, b: a + b)
+    fetched = cli.fetch_info("u", cli.parse_args(["u", "--transcript", "dual:pl"]))
+    assert asked == [(["pl"], 1040.0)] and common.NOT_SAVED_KEY not in fetched
     assert asked[0][1].gap == 40.0          # the gap kept for the console
     # what did not come is in the data
-    monkeypatch.setattr(yt2html, "fetch_transcript", lambda ydl, i, gaps, languages, not_before:
-                        yt2html.note_gap(gaps, "transcript pl", "refused", again=True))
-    fetched = yt2html.fetch_info("u", yt2html.parse_args(["u", "--transcript", "dual:pl"]))
-    assert fetched[yt2html.NOT_SAVED_KEY]["transcript pl"]["reason"] == "refused"
+    monkeypatch.setattr(cli, "fetch_transcript", lambda ydl, i, gaps, languages, not_before:
+                        cli.note_gap(gaps, "transcript pl", "refused", again=True))
+    fetched = cli.fetch_info("u", cli.parse_args(["u", "--transcript", "dual:pl"]))
+    assert fetched[common.NOT_SAVED_KEY]["transcript pl"]["reason"] == "refused"
 
 
 # --------------------------------------------------------------------------
@@ -193,20 +194,20 @@ def command(html: str) -> str:
 def test_command_with_defaults_names_comments_and_avatars(info):
     # comments and avatars always given (the user, 27.12.2026): a change of
     # the defaults does not change what the command makes
-    info[yt2html.CARDS_KEY] = []
-    info[yt2html.LIMIT_KEY] = yt2html.DEFAULT_COMMENTS
-    info[yt2html.LIMIT_GIVEN_KEY] = False   # the default
+    info[common.CARDS_KEY] = []
+    info[common.LIMIT_KEY] = cli.DEFAULT_COMMENTS
+    info[common.LIMIT_GIVEN_KEY] = False   # the default
     assert command(render(info)) == ("yt2html TESTVIDEO01 --page comments:500,avatars:yes "
                                      "--transcript")                      # alone: plain
-    del info[yt2html.TRANSCRIPT_KEY]                                      # no option: none
+    del info[common.TRANSCRIPT_KEY]                                      # no option: none
     assert command(render(info)) == "yt2html TESTVIDEO01 --page comments:500,avatars:yes"
 
 
 def test_command_of_the_default_by_the_number_of_comments(info):
-    info[yt2html.CARDS_KEY] = []
-    del info[yt2html.TRANSCRIPT_KEY]
-    info[yt2html.LIMIT_KEY] = yt2html.DEFAULT_COMMENTS
-    info[yt2html.LIMIT_GIVEN_KEY] = False   # the default
+    info[common.CARDS_KEY] = []
+    del info[common.TRANSCRIPT_KEY]
+    info[common.LIMIT_KEY] = cli.DEFAULT_COMMENTS
+    info[common.LIMIT_GIVEN_KEY] = False   # the default
     info["comments"] = [dict(info["comments"][0], id=f"c{i}") for i in range(500)]
     assert command(render(info)) == "yt2html TESTVIDEO01 --page comments:500,avatars:yes"
     info["comments"].append(dict(info["comments"][0], id="c500"))
@@ -216,27 +217,27 @@ def test_command_of_the_default_by_the_number_of_comments(info):
     assert command(render(info)) == "yt2html TESTVIDEO01 --page comments:5000,avatars:yes"
     # a limit given is shown as it was given, whatever the comments
     info["comments"] = info["comments"][:3]
-    info[yt2html.LIMIT_GIVEN_KEY] = True
+    info[common.LIMIT_GIVEN_KEY] = True
     assert command(render(info)) == "yt2html TESTVIDEO01 --page comments:5000,avatars:yes"
     # data from before the mark: the number as it is, also the old default
-    del info[yt2html.LIMIT_GIVEN_KEY]
-    info[yt2html.LIMIT_KEY] = 1000
+    del info[common.LIMIT_GIVEN_KEY]
+    info[common.LIMIT_KEY] = 1000
     assert command(render(info)) == "yt2html TESTVIDEO01 --page comments:1000,avatars:yes"
 
 
 def test_command_names_all_comments_now_that_the_default_is_a_limit(info):
     # all comments (also data saved before the default limit): no longer the default
-    info[yt2html.CARDS_KEY] = []
-    del info[yt2html.TRANSCRIPT_KEY]
-    info[yt2html.LIMIT_KEY] = None
+    info[common.CARDS_KEY] = []
+    del info[common.TRANSCRIPT_KEY]
+    info[common.LIMIT_KEY] = None
     assert command(render(info)) == "yt2html TESTVIDEO01 --page comments:all,avatars:yes"
-    info[yt2html.LIMIT_KEY] = 0   # no avatars where no comments can be
+    info[common.LIMIT_KEY] = 0   # no avatars where no comments can be
     assert command(render(info)) == "yt2html TESTVIDEO01 --page comments:0"
 
 
 def test_command_has_the_settings_that_shaped_the_page(info):
-    info[yt2html.LIMIT_KEY] = 500
-    info[yt2html.DOWNLOAD_KEY] = {"yt2html": "0.6.0", "signed_in": True,
+    info[common.LIMIT_KEY] = 500
+    info[common.DOWNLOAD_KEY] = {"yt2html": "0.6.0", "signed_in": True,
                                   "cookies_from_browser": "firefox"}
     html = render(info, transcript_spec=[("timed", None), ("dual", "pl")],
                   theme="light", show_snapshot=False, no_avatars=True)
@@ -250,59 +251,59 @@ P = "--page comments:500,avatars:yes"   # the defaults, always given
 
 def test_command_with_the_video(info):
     # what --video took belongs to the copy: right after the id, without "ovr" (how, not what)
-    info[yt2html.CARDS_KEY] = []
-    info[yt2html.LIMIT_KEY] = yt2html.DEFAULT_COMMENTS
-    info[yt2html.LIMIT_GIVEN_KEY] = False   # the default
-    info[yt2html.VIDEO_KEY] = {"date": "2026-11-13", "parameters": "720p30,ovr,audio:pl"}
+    info[common.CARDS_KEY] = []
+    info[common.LIMIT_KEY] = cli.DEFAULT_COMMENTS
+    info[common.LIMIT_GIVEN_KEY] = False   # the default
+    info[common.VIDEO_KEY] = {"date": "2026-11-13", "parameters": "720p30,ovr,audio:pl"}
     assert command(render(info)) == "yt2html TESTVIDEO01 --video 720p30,audio:pl " + P + " --transcript"
-    info[yt2html.VIDEO_KEY]["parameters"] = "ovr"
+    info[common.VIDEO_KEY]["parameters"] = "ovr"
     assert command(render(info)) == "yt2html TESTVIDEO01 --video " + P + " --transcript"
     # the default left out, as "--transcript" stands for plain; a frame rate limit is not it
-    info[yt2html.VIDEO_KEY]["parameters"] = "1080p,audio:pl"
+    info[common.VIDEO_KEY]["parameters"] = "1080p,audio:pl"
     assert command(render(info)) == "yt2html TESTVIDEO01 --video audio:pl " + P + " --transcript"
-    info[yt2html.VIDEO_KEY]["parameters"] = "1080p30"
+    info[common.VIDEO_KEY]["parameters"] = "1080p30"
     assert command(render(info)) == "yt2html TESTVIDEO01 --video 1080p30 " + P + " --transcript"
-    info[yt2html.VIDEO_KEY]["parameters"] = ""
-    del info[yt2html.TRANSCRIPT_KEY]
+    info[common.VIDEO_KEY]["parameters"] = ""
+    del info[common.TRANSCRIPT_KEY]
     assert command(render(info)) == "yt2html TESTVIDEO01 --video " + P
 
 
 def test_command_left_out_comments_and_transcript(info):
-    info[yt2html.CARDS_KEY] = []
+    info[common.CARDS_KEY] = []
     del info["comments"]
-    del info[yt2html.TRANSCRIPT_KEY]  # no --transcript at download
+    del info[common.TRANSCRIPT_KEY]  # no --transcript at download
     assert command(render(info)) == "yt2html TESTVIDEO01 --page comments:no"
     # asked for, but none came: only its note says so
-    info[yt2html.NOT_SAVED_KEY] = {"transcript": {"reason": "the video has no captions",
+    info[common.NOT_SAVED_KEY] = {"transcript": {"reason": "the video has no captions",
                                                   "again": False}}
     assert command(render(info)) == "yt2html TESTVIDEO01 --page comments:no --transcript"
     # asked for at download, not shown now
     assert command(render(info, transcript_spec=[])) == "yt2html TESTVIDEO01 --page comments:no"
     # cards asked for, the video page not read: no cards:no
-    del info[yt2html.CARDS_KEY]
+    del info[common.CARDS_KEY]
     assert command(render(info)) == "yt2html TESTVIDEO01 --page comments:no,cards:no --transcript"
-    info[yt2html.NOT_SAVED_KEY]["cards"] = {"reason": "the video page was not read",
+    info[common.NOT_SAVED_KEY]["cards"] = {"reason": "the video page was not read",
                                             "again": False}
     assert command(render(info)) == "yt2html TESTVIDEO01 --page comments:no --transcript"
 
 
 def test_command_with_an_id_starting_with_a_dash_uses_the_address(info):
     info.update(id="-Tk4nW8sYq0")
-    info[yt2html.CARDS_KEY] = []
-    info[yt2html.LIMIT_KEY] = yt2html.DEFAULT_COMMENTS
-    info[yt2html.LIMIT_GIVEN_KEY] = False   # the default
-    del info[yt2html.TRANSCRIPT_KEY]
+    info[common.CARDS_KEY] = []
+    info[common.LIMIT_KEY] = cli.DEFAULT_COMMENTS
+    info[common.LIMIT_GIVEN_KEY] = False   # the default
+    del info[common.TRANSCRIPT_KEY]
     assert command(render(info)) == ("yt2html https://www.youtube.com/watch?v=-Tk4nW8sYq0 "
                                      "--page comments:500,avatars:yes")
 
 
 def test_command_of_a_page_built_from_saved_data(capsys, tmp_path, info):
-    info[yt2html.LIMIT_KEY] = 50
-    info[yt2html.CARDS_KEY] = []
+    info[common.LIMIT_KEY] = 50
+    info[common.CARDS_KEY] = []
     (tmp_path / "p").mkdir()
     saved = tmp_path / "p" / "x.info.json"
     saved.write_text(json.dumps(info), encoding="utf-8")
-    yt2html.main([str(saved), "-o", str(tmp_path / "p"), "--transcript",
+    cli.main([str(saved), "-o", str(tmp_path / "p"), "--transcript",
                   "timed", "--json", "use", "--page", "theme:dark,cards:no"])
     html = next((tmp_path / "p").glob("*.html")).read_text("utf-8")
     assert command(html) == ("yt2html TESTVIDEO01 --page comments:50,cards:no,avatars:yes,theme:dark "
@@ -320,18 +321,18 @@ def test_command_of_a_page_built_from_saved_data(capsys, tmp_path, info):
     ("chrome+gnomekeyring:Profile 2", ("chrome", "Profile 2", "GNOMEKEYRING", None)),
 ])
 def test_cookies_spec_is_split_like_yt_dlp_does(spec, expected):
-    assert yt2html.cookies_spec(spec) == expected
+    assert cli.cookies_spec(spec) == expected
 
 
 def test_cookies_spec_errors_come_before_any_download(capsys):
     for bad in ("netscape", "firefox+wallet", ":x"):
         with pytest.raises(SystemExit):
-            yt2html.parse_args(["u", "--cookies", bad])
+            cli.parse_args(["u", "--cookies", bad])
     assert "unsupported browser 'netscape'" in capsys.readouterr().err
 
 
 def test_fetch_info_gives_yt_dlp_the_split_spec(monkeypatch, info):
-    monkeypatch.setattr(yt2html, "add_watch_page_data", lambda ydl, i, cards=True: None)
+    monkeypatch.setattr(cli, "add_watch_page_data", lambda ydl, i, cards=True: None)
     seen = {}
 
     class Fake:
@@ -341,30 +342,30 @@ def test_fetch_info_gives_yt_dlp_the_split_spec(monkeypatch, info):
         def extract_info(self, url, download): return dict(info)
         def sanitize_info(self, i): return i
 
-    monkeypatch.setattr(yt2html.yt_dlp, "YoutubeDL", Fake)
-    yt2html.fetch_info("u", yt2html.parse_args(["u", "--cookies",
+    monkeypatch.setattr(cli.yt_dlp, "YoutubeDL", Fake)
+    cli.fetch_info("u", cli.parse_args(["u", "--cookies",
                                                  "firefox:fTW1hk7Y.Profile 1"]))
     assert seen["cookiesfrombrowser"] == ("firefox", "fTW1hk7Y.Profile 1", None, None)
     # a single format: yt-dlp does not warn about a missing ffmpeg (a page needs none)
-    assert seen["format"] == yt2html.NO_MERGE_FORMAT == "bv*/b/ba"
+    assert seen["format"] == cli.NO_MERGE_FORMAT == "bv*/b/ba"
 
 
 def test_only_cookies(info, capsys):
     # one name: the old --cookies-from-browser is gone (argparse's prefix matching
     # would have taken --cookies-from as --cookies, it cannot take the old name)
     with pytest.raises(SystemExit):
-        yt2html.parse_args(["--help"])
+        cli.parse_args(["--help"])
     out = capsys.readouterr().out
     assert "--cookies BROWSER" in out and "cookies-from-browser" not in out
-    assert yt2html.parse_args(["u", "--cookies", "firefox:fTW1hk7Y.Profile 1"]).cookies \
+    assert cli.parse_args(["u", "--cookies", "firefox:fTW1hk7Y.Profile 1"]).cookies \
         == "firefox:fTW1hk7Y.Profile 1"
     with pytest.raises(SystemExit):
-        yt2html.parse_args(["u", "--cookies-from-browser", "firefox"])
+        cli.parse_args(["u", "--cookies-from-browser", "firefox"])
     assert "unrecognized arguments: --cookies-from-browser" in capsys.readouterr().err
     with pytest.raises(SystemExit):
-        yt2html.parse_args(["u", "--cookies", "netscape"])
+        cli.parse_args(["u", "--cookies", "netscape"])
     # the Command row never writes --cookies (since 0.15.10), also for older data
-    info[yt2html.DOWNLOAD_KEY] = {"cookies_from_browser": "firefox"}
+    info[common.DOWNLOAD_KEY] = {"cookies_from_browser": "firefox"}
     assert "--cookies" not in command(render(info))
 
 
@@ -373,13 +374,13 @@ def test_only_cookies(info, capsys):
 # --------------------------------------------------------------------------
 
 def test_video_page_status(info, fake_ydl):
-    yt2html.add_watch_page_data(fake_ydl(webpage=watch_page({}, {})), info)
-    assert yt2html.watch_page_status(info) == "read" and info[yt2html.COMMENTS_MESSAGE_KEY] is None
-    assert yt2html.NOT_SAVED_KEY not in info
+    cli.add_watch_page_data(fake_ydl(webpage=watch_page({}, {})), info)
+    assert cli.watch_page_status(info) == "read" and info[common.COMMENTS_MESSAGE_KEY] is None
+    assert common.NOT_SAVED_KEY not in info
     assert row(render(info), "Video page") == "read"
-    yt2html.add_watch_page_data(fake_ydl(webpage=watch_page({})), info)
-    assert yt2html.watch_page_status(info) == "partial"
-    assert info[yt2html.NOT_SAVED_KEY]["watch page"]["reason"].startswith(
+    cli.add_watch_page_data(fake_ydl(webpage=watch_page({})), info)
+    assert cli.watch_page_status(info) == "partial"
+    assert info[common.NOT_SAVED_KEY]["watch page"]["reason"].startswith(
         "read without the player data (")
     assert row(render(info), "Video page") == \
         "read, without the player data (transcript language guessed)"
@@ -388,40 +389,40 @@ def test_video_page_status(info, fake_ydl):
         def urlopen(self, url):
             raise OSError("offline")
 
-    info[yt2html.COMMENTS_MESSAGE_KEY] = "x"
-    yt2html.add_watch_page_data(Broken(), info)
-    assert yt2html.watch_page_status(info) == "failed" and info[yt2html.COMMENTS_MESSAGE_KEY] is None
-    assert info[yt2html.NOT_SAVED_KEY] == {
+    info[common.COMMENTS_MESSAGE_KEY] = "x"
+    cli.add_watch_page_data(Broken(), info)
+    assert cli.watch_page_status(info) == "failed" and info[common.COMMENTS_MESSAGE_KEY] is None
+    assert info[common.NOT_SAVED_KEY] == {
         "watch page": {"reason": "could not be read (offline)", "date": dt.date.today().isoformat(),
                        "again": False},
         "cards": {"reason": "the video page was not read", "date": dt.date.today().isoformat(),
                   "again": False}}
-    assert yt2html.CARDS_KEY not in info
+    assert common.CARDS_KEY not in info
     text = row(render(info), "Video page")
     assert text.startswith("the video page could not be read: this copy may lack the AI summary")
     assert "the channel avatar only from the author's comments" in text
     # read again: its notes go (a reading decides them), others stay
-    info[yt2html.NOT_SAVED_KEY]["audio de"] = {"reason": "r", "again": True}
-    yt2html.add_watch_page_data(fake_ydl(webpage=watch_page({}, {})), info)
-    assert info[yt2html.NOT_SAVED_KEY] == {"audio de": {"reason": "r", "again": True}}
+    info[common.NOT_SAVED_KEY]["audio de"] = {"reason": "r", "again": True}
+    cli.add_watch_page_data(fake_ydl(webpage=watch_page({}, {})), info)
+    assert info[common.NOT_SAVED_KEY] == {"audio de": {"reason": "r", "again": True}}
 
 
 def test_markers_from_the_page(info):
     assert row(render(info), "Markers") == "chapters (3), from the description; walkthroughs (1)"
-    info[yt2html.NOT_SAVED_KEY] = {"watch page": {"reason": "read without the player data",
+    info[common.NOT_SAVED_KEY] = {"watch page": {"reason": "read without the player data",
                                                   "again": False}}  # only the player data missing
     assert row(render(info), "Markers") == "chapters (3), from the description; walkthroughs (1)"
-    info[yt2html.MARKERS_KEY][0]["source"] = "auto"
+    info[common.MARKERS_KEY][0]["source"] = "auto"
     assert row(render(info), "Markers").startswith("chapters (3), auto-generated by YouTube;")
-    info[yt2html.MARKERS_KEY][0]["source"] = "uncertain"
+    info[common.MARKERS_KEY][0]["source"] = "uncertain"
     assert row(render(info), "Markers").startswith("chapters (3), origin unclear;")
 
 
 def test_markers_without_chapters(info):
-    info[yt2html.MARKERS_KEY] = info[yt2html.MARKERS_KEY][1:]          # Walkthroughs only
+    info[common.MARKERS_KEY] = info[common.MARKERS_KEY][1:]          # Walkthroughs only
     info["description"] = "No times here."
     assert row(render(info), "Markers") == "no chapters; walkthroughs (1)"
-    info[yt2html.MARKERS_KEY] = []
+    info[common.MARKERS_KEY] = []
     info["description"] = "Plan:\n1:00 one\n2:00 two\n3:00 three\nFollow me at 12:00"
     assert row(render(info), "Markers") == \
         "no chapters; 4 lines of the description contain times, but YouTube made no chapters from them"
@@ -430,8 +431,8 @@ def test_markers_without_chapters(info):
 
 
 def test_markers_when_the_video_page_could_not_be_read(info):
-    info.update(dict.fromkeys(yt2html.PAGE_KEYS))
-    info[yt2html.NOT_SAVED_KEY] = {"watch page": {"reason": "could not be read", "again": False}}
+    info.update(dict.fromkeys(common.PAGE_KEYS))
+    info[common.NOT_SAVED_KEY] = {"watch page": {"reason": "could not be read", "again": False}}
     info["chapters"] = [{"start_time": 0, "title": "A"}, {"start_time": 60, "title": "B"}]
     assert row(render(info), "Markers") == \
         "chapters (2), origin unknown (the video page could not be read)"
@@ -450,32 +451,32 @@ REDIRECT = "https://www.youtube.com/redirect?event=infocard&redir_token=x"
 
 def test_info_cards_row(info):
     assert row(render(info), "Info cards") == "left out"
-    info[yt2html.NOT_SAVED_KEY] = {"cards": {"reason": "the video page was not read",
+    info[common.NOT_SAVED_KEY] = {"cards": {"reason": "the video page was not read",
                                              "again": False}}
     assert row(render(info), "Info cards") == "unknown (the video page could not be read)"
-    info[yt2html.CARDS_KEY] = []
+    info[common.CARDS_KEY] = []
     assert row(render(info), "Info cards") == "none"
-    info[yt2html.CARDS_KEY] = [card("link", "https://example.org/")] * 3
+    info[common.CARDS_KEY] = [card("link", "https://example.org/")] * 3
     assert row(render(info), "Info cards") == "3 cards: 3 links (all to their websites)"
-    info[yt2html.CARDS_KEY] = [card("channel"), card("video"), card("video"), card("video")]
+    info[common.CARDS_KEY] = [card("channel"), card("video"), card("video"), card("video")]
     assert row(render(info), "Info cards") == "4 cards: 3 videos, 1 channel"  # fixed order
 
 
 def test_info_cards_kinds_in_a_fixed_order_and_redirects(info):
-    info[yt2html.CARDS_KEY] = [card("link", REDIRECT), card("video"), card("playlist"),
+    info[common.CARDS_KEY] = [card("link", REDIRECT), card("video"), card("playlist"),
                                card("link", "https://example.org/"), card("video")]
     assert row(render(info), "Info cards") == \
         "5 cards: 2 videos, 1 playlist, 2 links (1 kept as a YouTube redirect)"
-    info[yt2html.CARDS_KEY] = [card("link", REDIRECT), card("link", REDIRECT)]
+    info[common.CARDS_KEY] = [card("link", REDIRECT), card("link", REDIRECT)]
     assert row(render(info), "Info cards") == "2 cards: 2 links (2 kept as YouTube redirects)"
-    info[yt2html.CARDS_KEY] = [card("video")]
+    info[common.CARDS_KEY] = [card("video")]
     assert row(render(info), "Info cards") == "1 card: 1 video"
 
 
 def test_info_cards_without_times(info):
-    info[yt2html.CARDS_KEY] = [card("channel", start=None), card("video")]
+    info[common.CARDS_KEY] = [card("channel", start=None), card("video")]
     assert row(render(info), "Info cards") == "2 cards: 1 video, 1 channel"  # one has a time
-    info[yt2html.CARDS_KEY] = [card("channel", start=None), card("video", start=None)]
+    info[common.CARDS_KEY] = [card("channel", start=None), card("video", start=None)]
     assert row(render(info), "Info cards") == \
         "2 cards: 1 video, 1 channel; times not shown (YouTube's data did not match)"
 
@@ -486,22 +487,22 @@ def test_info_cards_without_times(info):
 
 def test_transcript_left_out_or_missing(info):
     assert row(render(info, transcript_spec=[]), "Transcript") == "left out"
-    del info[yt2html.TRANSCRIPT_KEY]
+    del info[common.TRANSCRIPT_KEY]
     assert row(render(info), "Transcript") == "left out"
-    info[yt2html.NOT_SAVED_KEY] = {"transcript": {"reason": "could not be downloaded (HTTP Error 429)",
+    info[common.NOT_SAVED_KEY] = {"transcript": {"reason": "could not be downloaded (HTTP Error 429)",
                                                   "date": "2026-11-05", "again": False}}
     assert row(render(info), "Transcript") == "none: HTTP 429"   # (an HTTP error by its code)
-    info[yt2html.NOT_SAVED_KEY]["transcript"]["reason"] = "the video has no captions"
+    info[common.NOT_SAVED_KEY]["transcript"]["reason"] = "the video has no captions"
     assert row(render(info), "Transcript") == "none: the video has no captions"
-    info[yt2html.NOT_SAVED_KEY] = {"transcript": {"again": False}}   # no reason kept
+    info[common.NOT_SAVED_KEY] = {"transcript": {"again": False}}   # no reason kept
     assert row(render(info), "Transcript") == "none"
 
 
 def test_transcript_language_features_and_versions(info):
-    saved = info[yt2html.TRANSCRIPT_KEY].pop("translations")
+    saved = info[common.TRANSCRIPT_KEY].pop("translations")
     assert row(render(info), "Transcript") == "Original: English, auto-generated (×1)"
-    info[yt2html.TRANSCRIPT_KEY]["translations"] = saved
-    info[yt2html.TRANSCRIPT_KEY]["translations"]["de"] = {"language": "de", "name": "German",
+    info[common.TRANSCRIPT_KEY]["translations"] = saved
+    info[common.TRANSCRIPT_KEY]["translations"]["de"] = {"language": "de", "name": "German",
                                                           "cues": []}
     spec = [("timed", None), ("dual", "pl"), ("dual", "de")]
     # each transcript once, the original first, with the number of its sections
@@ -517,24 +518,24 @@ def test_the_row_describes_the_page_not_the_saved_data(info):
 
 
 def test_author_subtitles_of_an_unknown_original_language(info):
-    info[yt2html.TRANSCRIPT_KEY].update(name="German", language="de", kind="manual",
+    info[common.TRANSCRIPT_KEY].update(name="German", language="de", kind="manual",
                                         original=False, translations={})
     assert row(render(info), "Transcript") == "Original (uncertain): German, by the author (×1)"
-    info[yt2html.OLANG_KEY] = "de"
+    info[common.OLANG_KEY] = "de"
     assert row(render(info), "Transcript") == \
         "Original (uncertain, set in the command): German, by the author (×1)"
 
 
 def test_fetch_transcript_keeps_the_reason_and_the_original_language(fake_ydl):
     gaps = {}
-    assert yt2html.fetch_transcript(fake_ydl(), {}, gaps) is None
+    assert cli.fetch_transcript(fake_ydl(), {}, gaps) is None
     assert gaps["transcript"]["reason"] == "the video has no captions"
     english = {"automatic_captions": {"en-orig": caption_formats("English (Original)")}}
-    assert yt2html.fetch_transcript(fake_ydl(), english, {})["original"] is True
+    assert cli.fetch_transcript(fake_ydl(), english, {})["original"] is True
     german = {"subtitles": {"de": caption_formats("German")}}  # original language unknown
-    assert yt2html.fetch_transcript(fake_ydl(), german, {})["original"] is False
+    assert cli.fetch_transcript(fake_ydl(), german, {})["original"] is False
     other = {"subtitles": {"de": caption_formats("German")}, "language": "en"}
-    assert yt2html.fetch_transcript(fake_ydl(), other, {})["original"] is False
+    assert cli.fetch_transcript(fake_ydl(), other, {})["original"] is False
 
 
 # --------------------------------------------------------------------------
@@ -543,28 +544,28 @@ def test_fetch_transcript_keeps_the_reason_and_the_original_language(fake_ydl):
 
 def test_comments_row(info):
     assert row(render(info), "Comments") == "7 of 9; 4 threads, 3 replies; complete"
-    info[yt2html.LIMIT_KEY] = 7
+    info[common.LIMIT_KEY] = 7
     assert row(render(info), "Comments") == "7 of 9; 4 threads, 3 replies; limited to 7"
     info.update(comment_count=None)  # Ctrl+C
-    info[yt2html.YT_COUNT_KEY] = None
+    info[common.YT_COUNT_KEY] = None
     assert row(render(info), "Comments") == \
         "7 downloaded, YouTube's count unknown; 4 threads, 3 replies; interrupted (Ctrl+C)"
     # one of each, and the thousands as everywhere else (before 0.15.9: 1200 threads, 1100 replies)
     info["comments"] = [{"id": "a", "parent": "root"}, {"id": "b", "parent": "a"}]
-    assert yt2html.about_comments(info).startswith("2 downloaded, YouTube's count unknown; "
+    assert cli.about_comments(info).startswith("2 downloaded, YouTube's count unknown; "
                                                    "1 thread, 1 reply; ")
     info["comments"] = ([{"id": f"r{i}", "parent": "root"} for i in range(1200)]
                         + [{"id": f"a{i}", "parent": "r0"} for i in range(1100)])
-    assert "; 1\u00a0200 threads, 1\u00a0100 replies; " in yt2html.about_comments(info)
+    assert "; 1\u00a0200 threads, 1\u00a0100 replies; " in cli.about_comments(info)
 
 
 def test_comments_left_out_turned_off_or_none(info):
     info["comments"] = []
-    info[yt2html.YT_COUNT_KEY] = "0"
+    info[common.YT_COUNT_KEY] = "0"
     assert row(render(info), "Comments") == "no comments"
     info["comments"] = None
     assert row(render(info), "Comments") == "unavailable"
-    info[yt2html.COMMENTS_MESSAGE_KEY] = "Comments are turned off."
+    info[common.COMMENTS_MESSAGE_KEY] = "Comments are turned off."
     assert row(render(info), "Comments") == "turned off"
     del info["comments"]
     assert row(render(info), "Comments") == "left out"
@@ -589,13 +590,13 @@ WEBP = b"RIFF\x00\x00\x00\x00WEBPVP8 " + bytes(10) + (640).to_bytes(2, "little")
 
 
 def test_image_size():
-    assert yt2html.image_size(data_uri(JPEG)) == (1280, 720)
-    assert yt2html.image_size(data_uri(PNG, "image/png")) == (480, 360)
-    assert yt2html.image_size(data_uri(GIF, "image/gif")) == (32, 16)
-    assert yt2html.image_size(data_uri(WEBP_X, "image/webp")) == (1280, 720)
-    assert yt2html.image_size(data_uri(WEBP, "image/webp")) == (640, 480)
-    assert yt2html.image_size(data_uri(b"not an image")) is None
-    assert yt2html.image_size("garbage") is None
+    assert cli.image_size(data_uri(JPEG)) == (1280, 720)
+    assert cli.image_size(data_uri(PNG, "image/png")) == (480, 360)
+    assert cli.image_size(data_uri(GIF, "image/gif")) == (32, 16)
+    assert cli.image_size(data_uri(WEBP_X, "image/webp")) == (1280, 720)
+    assert cli.image_size(data_uri(WEBP, "image/webp")) == (640, 480)
+    assert cli.image_size(data_uri(b"not an image")) is None
+    assert cli.image_size("garbage") is None
 
 
 def test_images_row(info):
@@ -605,7 +606,7 @@ def test_images_row(info):
     assert row(html, "Images") == \
         "thumbnail 1280×720; channel avatar; comment avatars 5 of 5; no other images"
     del avatars["https://yt3.ggpht.test/@newest=s88-c-k-c0x00ffffff-no-rj"]
-    info[yt2html.CARDS_KEY] = [{"type": "video", "image": "https://img.test/a"},
+    info[common.CARDS_KEY] = [{"type": "video", "image": "https://img.test/a"},
                                {"type": "video", "image": "https://img.test/b"}]
     html = render(info, avatars=avatars, extra_images={"https://img.test/a": "data:,x"})
     assert row(html, "Images") == \
@@ -621,7 +622,7 @@ def test_software_and_disclaimer(info):
     html = render(info)
     assert row(html, "Software") == (
         f"yt2html {yt2html.__version__}, © 2026 Mateusz Wisłowski, MIT License · yt-dlp "
-        f"{yt2html.yt_dlp.version.__version__}, Unlicense (public domain); "
+        f"{cli.yt_dlp.version.__version__}, Unlicense (public domain); "
         "these licenses cover the programs, not the content of this copy.")
     assert 'href="https://github.com/mwislowski/yt-video-archiver"' in html
     assert row(html, "Disclaimer").startswith("The video, its texts and images belong")
@@ -630,7 +631,7 @@ def test_software_and_disclaimer(info):
 
 @pytest.mark.parametrize("theme", ["auto", "dark", "light"])
 def test_no_option_names_outside_the_command(info, theme):
-    info[yt2html.LIMIT_KEY] = 5
+    info[common.LIMIT_KEY] = 5
     info["formats"] = video_formats_example()
     html = render(info, theme=theme, no_avatars=True, show_snapshot=False)
     rest = re.sub(r'<code class="command">.*?</code>', "", html)
@@ -650,13 +651,13 @@ def rebuild(capsys, tmp_path, info, *options):
     saved.write_text(json.dumps(info), encoding="utf-8")
     options = list(options)
     options = ["--json", "use"] + options
-    code = yt2html.main([str(saved), "-o", str(out_dir), *options])
+    code = cli.main([str(saved), "-o", str(out_dir), *options])
     out = capsys.readouterr().out
     return code, out, next(out_dir.glob("*.html")).read_text("utf-8")
 
 
 def test_max_comments_keeps_the_first_saved_ones(capsys, tmp_path, info):
-    info[yt2html.CARDS_KEY] = []
+    info[common.CARDS_KEY] = []
     code, out, html = rebuild(capsys, tmp_path, info, "--page", "comments:3")
     assert code == 0
     assert row(html, "Comments") == "3 of 9; 3 threads, 0 replies; limited to 3"
@@ -668,7 +669,7 @@ def test_max_comments_keeps_the_first_saved_ones(capsys, tmp_path, info):
 
 def test_a_cut_after_ctrl_c_counts_as_limited(capsys, tmp_path, info):
     info.update(comment_count=None)  # interrupted download
-    info[yt2html.LIMIT_KEY] = None
+    info[common.LIMIT_KEY] = None
     _, _, html = rebuild(capsys, tmp_path, info, "--page", "comments:5")
     assert row(html, "Comments").endswith("; limited to 5")
     code, out, html = rebuild(capsys, tmp_path, info, "--page", "comments:100")
@@ -679,19 +680,19 @@ def test_a_cut_after_ctrl_c_counts_as_limited(capsys, tmp_path, info):
 
 def test_a_larger_limit_cannot_widen_the_saved_data(capsys, tmp_path, info):
     info["comments"] = info["comments"][:5]
-    info[yt2html.LIMIT_KEY] = 5
+    info[common.LIMIT_KEY] = 5
     _, out, html = rebuild(capsys, tmp_path, info, "--page", "comments:50")
     assert ("The saved data has only 5 comments; --json refresh --page comments:all adds "
             "the rest.") in out
     assert row(html, "Comments").endswith("; limited to 5")
     assert "--page comments:5" in command(html)
     _, out, _ = rebuild(capsys, tmp_path, dict(info, comments=info["comments"], **{
-        yt2html.LIMIT_KEY: None}), "--page", "comments:50")  # complete: nothing to say
+        common.LIMIT_KEY: None}), "--page", "comments:50")  # complete: nothing to say
     assert "saved data has only" not in out
 
 
 def test_no_comments_leaves_out_the_saved_ones(capsys, tmp_path, info):
-    info[yt2html.CARDS_KEY] = []
+    info[common.CARDS_KEY] = []
     _, _, html = rebuild(capsys, tmp_path, info, "--page", "comments:no")
     assert "<h2>Comments</h2>" not in html
     assert row(html, "Comments") == "left out"
@@ -770,12 +771,12 @@ def planned(info):
     """The planned default as --video formats (its "(default)" line) and the
     image caption (the audio the sizes include) tell it: "1080p, 30 fps
     (1080p30) av1 + en aac, mp4, ~293 MB"; None when there is none."""
-    lines = [line for line in yt2html.format_list(info) if line.endswith("(default)")]
+    lines = [line for line in cli.format_list(info) if line.endswith("(default)")]
     if not lines:
         return None
     quality, codec, size = re.fullmatch(r"\s*(.*?\))\s+(\S+)\s+(.+?)\s+\(default\)", lines[0]).groups()
     quality = re.sub(r"\s+", " ", quality)   # the columns are aligned with spaces
-    return f"{quality} {codec} + {yt2html.video_overview(info)['image']['audio']}, mp4, {size}"
+    return f"{quality} {codec} + {cli.video_overview(info)['image']['audio']}, mp4, {size}"
 
 
 def translation(info):
@@ -856,11 +857,11 @@ def test_video_formats_describe_image_audio_subtitles_and_the_default(info):
 
 
 def test_video_formats_without_an_original_language_or_runtime(info):
-    del info[yt2html.TRANSCRIPT_KEY]
+    del info[common.TRANSCRIPT_KEY]
     info["formats"] = [vfmt("137", 1080, "avc1.640028", None, tbr=1000),   # size from bitrate
                        afmt("140", "mp4a.40.2", 5 * MB, language=None, preference=None)]
     info["duration"] = 600   # 1000 kbit/s * 600 s = 75 MB
-    info[yt2html.DOWNLOAD_KEY] = {"deno": False}
+    info[common.DOWNLOAD_KEY] = {"deno": False}
     tables, rest = video_tables(info)
     assert tables["image"] == ("image (sizes include the audio: aac)",   # no language
                                [["quality", "resolution", "h264"], ["1080p, 25 fps (1080p25)", "–", "~80 MB"]])
@@ -871,17 +872,17 @@ def test_video_formats_without_an_original_language_or_runtime(info):
     assert planned(info) == "1080p, 25 fps (1080p25) h264 + aac, mp4, ~80 MB"
     assert rest == ("not downloaded; Deno at download: "
                     "no, so YouTube may have offered more formats than listed")
-    info[yt2html.DOWNLOAD_KEY] = {"deno": True}
+    info[common.DOWNLOAD_KEY] = {"deno": True}
     assert video_tables(info)[1].endswith("Deno at download: yes")
-    info[yt2html.DOWNLOAD_KEY] = {"deno": True, "signed_in": True}
+    info[common.DOWNLOAD_KEY] = {"deno": True, "signed_in": True}
     assert video_tables(info)[1].endswith(
         "Deno at download: yes; signed in, so YouTube offered no HLS formats")
-    info[yt2html.DOWNLOAD_KEY] = {"deno": True, "cookies_from_browser": "firefox"}   # older data
+    info[common.DOWNLOAD_KEY] = {"deno": True, "cookies_from_browser": "firefox"}   # older data
     assert video_tables(info)[1].endswith("Deno at download: yes")
-    info[yt2html.DOWNLOAD_KEY] = {"yt2html": "0.6.0"}   # saved before the field existed
+    info[common.DOWNLOAD_KEY] = {"yt2html": "0.6.0"}   # saved before the field existed
     assert video_tables(info)[1].endswith(
         "Deno at download: unknown (data saved by an older version)")
-    del info[yt2html.DOWNLOAD_KEY]
+    del info[common.DOWNLOAD_KEY]
     assert video_tables(info)[1].endswith(
         "Deno at download: unknown (data saved by an older version)")
     info["automatic_captions"] = {"en-orig": [{}], "en": [{}]}   # en = en-orig, no translation
@@ -958,15 +959,15 @@ def test_video_formats_main_audio_avoids_audio_descriptions(info):
 
 
 def test_audio_kind_from_the_format_address():
-    assert yt2html.audio_kind(kind("dubbed-auto", "pl")) == "dubbed-auto"
-    assert yt2html.audio_kind(   # HLS: a path part of the playlist address
+    assert cli.audio_kind(kind("dubbed-auto", "pl")) == "dubbed-auto"
+    assert cli.audio_kind(   # HLS: a path part of the playlist address
         {"url": "https://manifest.googlevideo.com/api/manifest/hls_playlist/itag/234/"
                 "xtags/acont%3Doriginal%3Alang%3Den-US/index.m3u8"}) == "original"
-    assert yt2html.audio_kind(
+    assert cli.audio_kind(
         {"manifest_url": "https://x/hls_variant/xtags/acont%3Ddescriptive/file/index.m3u8"}
     ) == "descriptive"
-    assert yt2html.audio_kind({"url": "https://x/videoplayback?xtags=drc%3D1&itag=251"}) is None
-    assert yt2html.audio_kind({"url": None}) is None and yt2html.audio_kind({}) is None
+    assert cli.audio_kind({"url": "https://x/videoplayback?xtags=drc%3D1&itag=251"}) is None
+    assert cli.audio_kind({"url": None}) is None and cli.audio_kind({}) is None
 
 
 def test_video_formats_edge_cases(info):
@@ -1003,8 +1004,8 @@ def test_video_formats_edge_cases(info):
 
 
 def test_sizes_and_codec_names():
-    assert yt2html.human_size(None) == "size unknown"
-    assert yt2html.human_size(999_999) == "<1 MB" and yt2html.human_size(1_000_000) == "~1 MB"
+    assert cli.human_size(None) == "size unknown"
+    assert cli.human_size(999_999) == "<1 MB" and cli.human_size(1_000_000) == "~1 MB"
 
 
 def test_small_sizes_are_escaped_on_the_page(info):
@@ -1015,15 +1016,15 @@ def test_small_sizes_are_escaped_on_the_page(info):
     section = formats_section(html)[1]
     assert section.count("&lt;1 MB") == 2 and "<1 MB" not in section   # image and audio cells
     assert "x [TESTVIDEO01].mp4, &lt;1 MB;" in html
-    assert yt2html.format_list(info)[2].endswith("h264  <1 MB  (default)")
-    assert yt2html.human_size(999_999_999) == "~1000 MB"
-    assert yt2html.human_size(1_000_000_000) == "~1.0 GB"
-    assert yt2html.codec_name("hvc1.2.4", yt2html.VIDEO_CODECS) == "h265"
-    assert yt2html.codec_name("none", yt2html.VIDEO_CODECS) is None
-    assert yt2html.codec_name(None, yt2html.AUDIO_CODECS) is None
-    assert yt2html.format_size({}, {"filesize_approx": 7}) == 7
-    assert yt2html.format_size({"duration": 8}, {"filesize": 5, "tbr": 1}) == 5
-    assert yt2html.format_size({"duration": 8}, {"tbr": 1}) == 1000
+    assert cli.format_list(info)[2].endswith("h264  <1 MB  (default)")
+    assert cli.human_size(999_999_999) == "~1000 MB"
+    assert cli.human_size(1_000_000_000) == "~1.0 GB"
+    assert cli.codec_name("hvc1.2.4", cli.VIDEO_CODECS) == "h265"
+    assert cli.codec_name("none", cli.VIDEO_CODECS) is None
+    assert cli.codec_name(None, cli.AUDIO_CODECS) is None
+    assert cli.format_size({}, {"filesize_approx": 7}) == 7
+    assert cli.format_size({"duration": 8}, {"filesize": 5, "tbr": 1}) == 5
+    assert cli.format_size({"duration": 8}, {"tbr": 1}) == 1000
 
 
 def test_video_formats_with_saved_data(capsys, tmp_path, info):
@@ -1117,7 +1118,7 @@ def test_video_formats_name_hls_formats_without_sizes(info):
     info["formats"] = [vfmt("137", 1080, "avc1.640028", 147 * MB),
                        afmt("234-24", "mp4a.40.2", 9 * MB, **hls)]
     assert video_tables(info)[0]["languages"][1][1] == ["en", "en", "original", "~9 MB", "–", "–"]
-    assert yt2html.is_hls({"protocol": "m3u8"}) and not yt2html.is_hls({})
+    assert cli.is_hls({"protocol": "m3u8"}) and not cli.is_hls({})
 
 
 def test_video_formats_take_the_larger_of_two_alike_formats(info):
@@ -1188,7 +1189,7 @@ def test_video_formats_name_the_audio_languages(info):
     """The language column: yt-dlp's English note of a single-file format,
     else YouTube's list of translation languages, else the code."""
     hls = {"protocol": "m3u8_native"}
-    info[yt2html.TRANSLATIONS_KEY] = {"pt-BR": "Portuguese (Brazil)", "de": "German",
+    info[common.TRANSLATIONS_KEY] = {"pt-BR": "Portuguese (Brazil)", "de": "German",
                                       "iw": "Hebrew", "fr": "French"}
     info["formats"] = [
         vfmt("137", 1080, "avc1.640028", 100 * MB),
@@ -1209,9 +1210,9 @@ def test_video_formats_name_the_audio_languages(info):
         ["ko", "K&lt;o&gt;rean", "dubbed"], ["pt-BR", "Portuguese (Brazil)", "dubbed"],
         ["xx", "xx", "dubbed"]]
     # HLS notes are in the track's own language: not used
-    assert yt2html.language_name(info, [afmt("234", "mp4a.40.2", None, "fr", format_note=
+    assert cli.language_name(info, [afmt("234", "mp4a.40.2", None, "fr", format_note=
                                              "Français - dubbed-auto", **hls)], "fr") == "French"
-    assert yt2html.language_name({}, [], "pl") == "pl"
+    assert cli.language_name({}, [], "pl") == "pl"
 
 
 def test_video_file_row_with_a_video_next_to_the_page(capsys, tmp_path, info):
@@ -1230,7 +1231,7 @@ def test_video_file_row_with_a_video_next_to_the_page(capsys, tmp_path, info):
     saved = tmp_path / "x.info.json"
     saved.write_text(json.dumps(info), encoding="utf-8")
     (tmp_path / "Renamed [TESTVIDEO01].mp4").write_bytes(b"x" * 2_500_000)
-    assert yt2html.main(["--json", "use", str(saved), "-o", str(tmp_path)]) == 0
+    assert cli.main(["--json", "use", str(saved), "-o", str(tmp_path)]) == 0
     html = next(tmp_path.glob("*.html")).read_text("utf-8")
     assert row(html, "Video file").startswith(
         "next to the page: video Renamed [TESTVIDEO01].mp4, 2 MB; Deno at download:")
@@ -1242,9 +1243,9 @@ def test_video_file_row_with_a_video_next_to_the_page(capsys, tmp_path, info):
 
 def test_format_choice_is_what_a_download_takes(info):
     # the choice without any presentation: what --video will take from
-    assert yt2html.video_choice(info) is None   # no formats
+    assert cli.video_choice(info) is None   # no formats
     info["formats"] = video_formats_example()
-    choice = yt2html.video_choice(info)
+    choice = cli.video_choice(info)
     assert [(v["height"], v["fps"], v["format"]["format_id"], v["codec"], v["parameter"])
             for v in choice.variants] == [(1080, 50, "299", "h264", "1080p50"),   # best first
                                           (1080, 25, "399", "av1", "1080p25"),
@@ -1255,7 +1256,7 @@ def test_format_choice_is_what_a_download_takes(info):
 
 def test_format_list_of_a_video(info):
     info["formats"] = video_formats_example()
-    assert yt2html.format_list(info) == [
+    assert cli.format_list(info) == [
         'Test: "video" | part 1 / <2>? [TESTVIDEO01]',
         "image (mp4, AV1 else H.264; sizes include the audio: en aac):",
         "  1080p, 50 fps  (1080p50)  h264  ~609 MB  (default)",
@@ -1264,7 +1265,7 @@ def test_format_list_of_a_video(info):
         "audio (mp4, aac; extra tracks m4a, aac, ~9 MB each):",
         "  in the video: en (original)",
         "  dubbed: pl", "subtitles: none"]
-    assert yt2html.format_list(info, saved=True) == yt2html.format_list(info)   # (the day: show:full)
+    assert cli.format_list(info, saved=True) == cli.format_list(info)   # (the day: show:full)
 
 
 def test_format_list_audio_lines(info):
@@ -1276,49 +1277,49 @@ def test_format_list_audio_lines(info):
         afmt("251-3", "opus", 8 * MB, "fr", -1, **kind("dubbed", "fr")),     # no aac: not offered
         afmt("140-4", "mp4a.40.2", 65 * MB, "en", -1, **kind("descriptive")),
         afmt("140-5", "mp4a.40.2", None, "ja", -1, **kind("dubbed", "ja"))]
-    assert yt2html.format_list(info)[3:-1] == [
+    assert cli.format_list(info)[3:-1] == [
         "audio (mp4, aac; extra tracks m4a, aac, ~60–70 MB each):",
         "  in the video: en (original)",
         "  dubbed: de, ja", "  auto-dubbed: pl", "  descriptive: en"]
     info.pop("duration", None)
     info["formats"] = base + [afmt("140", "mp4a.40.2", 9 * MB),
                               afmt("140-1", "mp4a.40.2", None, "pl", -1)]
-    assert yt2html.format_list(info)[3] == "audio (mp4, aac; extra tracks m4a, aac):"   # sizes unknown
+    assert cli.format_list(info)[3] == "audio (mp4, aac; extra tracks m4a, aac):"   # sizes unknown
     info["formats"] = base + [afmt("140", "mp4a.40.2", 9 * MB),
                               afmt("140-1", "mp4a.40.2", 900 * MB, "pl", -1),
                               afmt("140-2", "mp4a.40.2", 1_100 * MB, "de", -1)]
-    assert yt2html.format_list(info)[3] == "audio (mp4, aac; extra tracks m4a, aac, ~900 MB–1.1 GB each):"
+    assert cli.format_list(info)[3] == "audio (mp4, aac; extra tracks m4a, aac, ~900 MB–1.1 GB each):"
     info["formats"] = base + [afmt("140", "mp4a.40.2", 9 * MB)]
-    assert yt2html.format_list(info)[3:-1] == ["audio (mp4, aac):", "  in the video: en (original)"]
+    assert cli.format_list(info)[3:-1] == ["audio (mp4, aac):", "  in the video: en (original)"]
     # the original without aac: its own codec in the video, the extra tracks still aac
     info["formats"] = base + [afmt("251", "opus", 8 * MB), afmt("140-1", "mp4a.40.2", 9 * MB, "pl", -1)]
-    assert yt2html.format_list(info)[3] == "audio (mp4, opus; extra tracks m4a, aac, ~9 MB each):"
+    assert cli.format_list(info)[3] == "audio (mp4, opus; extra tracks m4a, aac, ~9 MB each):"
     info["formats"] = base + [afmt("140", "mp4a.40.2", 5 * MB, "pl", -1),
                               afmt("140-1", "mp4a.40.2", 5 * MB, "de", -1)]   # no original known
-    assert yt2html.format_list(info)[3:-1] == ["audio (mp4, aac; extra tracks m4a, aac, ~5 MB each):",
+    assert cli.format_list(info)[3:-1] == ["audio (mp4, aac; extra tracks m4a, aac, ~5 MB each):",
                                              "  in the video: pl",   # the first: the main audio
                                              "  tracks: de"]
     info["formats"] = base + [afmt("140", "mp4a.40.2", 5 * MB, None, -1),
                               afmt("140-1", "mp4a.40.2", 5 * MB, "de", -1, **kind("dubbed", "de"))]
-    assert yt2html.format_list(info)[4] == "  in the video: unknown language"   # no role: none marked
+    assert cli.format_list(info)[4] == "  in the video: unknown language"   # no role: none marked
     info["formats"] = base + [afmt("140", "mp4a.40.2", 5 * MB),
                               afmt("140-1", "mp4a.40.2", 5 * MB, None, -1)]
-    assert yt2html.format_list(info)[5] == "  dubbed: unknown language"
+    assert cli.format_list(info)[5] == "  dubbed: unknown language"
     # a single track has nothing to mark it by: the original
     info["formats"] = base + [afmt("140", "mp4a.40.2", 5 * MB, "pl", -1)]
-    assert yt2html.format_list(info)[3:-1] == ["audio (mp4, aac):", "  in the video: pl (original)"]
+    assert cli.format_list(info)[3:-1] == ["audio (mp4, aac):", "  in the video: pl (original)"]
     info["formats"] = base
-    assert yt2html.format_list(info)[1:] == [
+    assert cli.format_list(info)[1:] == [
         "image (mp4, AV1 else H.264):",   # no audio: no sizes with it
         "  1080p, 25 fps  (1080p25)  av1  ~300 MB", "audio: none", "subtitles: none"]   # no audio: no default
     info["formats"] = [vfmt("244", 480, "vp9", 50 * MB)]
-    assert yt2html.format_list(info)[1] == ("image: nothing a download can take "
+    assert cli.format_list(info)[1] == ("image: nothing a download can take "
                                             "(no av1 or h264 up to 1080p)")
     del info["formats"]
-    assert yt2html.format_list(info)[1:] == [   # --video formats: now, without the day
+    assert cli.format_list(info)[1:] == [   # --video formats: now, without the day
         "YouTube sent no video or audio formats without a message. This usually passes, so "
         "try again later."]
-    assert yt2html.format_list(info, saved=True)[1:] == [   # --json show:full: the saved data
+    assert cli.format_list(info, saved=True)[1:] == [   # --json show:full: the saved data
         "YouTube sent no video or audio formats on 05.11.2026 without a message. This usually "
         "passes, so make the page again later."]
 
@@ -1328,22 +1329,22 @@ def test_video_formats_is_for_youtube_only(capsys):
     0.15.2) they are not listed any more (the user, 01.12.2026: an idea for
     --json show)."""
     with pytest.raises(SystemExit):
-        yt2html.parse_args(["x.info.json", "--video", "formats", "--json", "use"])
+        cli.parse_args(["x.info.json", "--video", "formats", "--json", "use"])
     assert ("--video formats makes no page, so it cannot be used with --json use"
             in capsys.readouterr().err)
 
 
 def test_video_formats_option_excludes_page_options(capsys):
     with pytest.raises(SystemExit):
-        yt2html.main(["u", "--video", "formats", "--page", "theme:dark,cards:no", "--json", "add"])
+        cli.main(["u", "--video", "formats", "--page", "theme:dark,cards:no", "--json", "add"])
     assert ("--video formats makes no page, so it cannot be used with --page, --json add"
             in capsys.readouterr().err)
     for option in (["--page", "ovr"], ["--index", "a.txt"], ["--index-only", "a.txt"], ["--json", "add"],
                    ["--page"], ["--page", "comments:5"], ["--transcript", "timed"]):
         with pytest.raises(SystemExit):
-            yt2html.parse_args(["u", "--video", "formats", *option])
+            cli.parse_args(["u", "--video", "formats", *option])
         assert f"cannot be used with {option[0]}" in capsys.readouterr().err
-    assert yt2html.parse_args(["u", "--video", "formats", "--cookies", "firefox", "-o", "x"])
+    assert cli.parse_args(["u", "--video", "formats", "--cookies", "firefox", "-o", "x"])
 
 
 def test_video_formats_option_fetches_only_the_video_data(capsys, monkeypatch, info):
@@ -1356,13 +1357,13 @@ def test_video_formats_option_fetches_only_the_video_data(capsys, monkeypatch, i
         def __exit__(self, *a): return False
         def extract_info(self, url, download):
             if url == "TESTVIDEO02":
-                raise yt2html.yt_dlp.utils.DownloadError("Video unavailable")
+                raise cli.yt_dlp.utils.DownloadError("Video unavailable")
             return dict(info)
         def sanitize_info(self, i): return i
 
-    monkeypatch.setattr(yt2html.yt_dlp, "YoutubeDL", Fake)
-    monkeypatch.setattr(yt2html.shutil, "which", lambda name: None)
-    code = yt2html.main(["--video", "formats", "TESTVIDEO02", "TESTVIDEO01",
+    monkeypatch.setattr(cli.yt_dlp, "YoutubeDL", Fake)
+    monkeypatch.setattr(cli.shutil, "which", lambda name: None)
+    code = cli.main(["--video", "formats", "TESTVIDEO02", "TESTVIDEO01",
                          "PLeBgIYTbh-CzUlJnPXenyingrNSXQgFoa", "--cookies", "firefox"])
     out = capsys.readouterr().out
     assert code == 1
@@ -1371,15 +1372,15 @@ def test_video_formats_option_fetches_only_the_video_data(capsys, monkeypatch, i
     assert "FAILED: TESTVIDEO02" in out and "  dubbed: pl" in out
     assert "FAILED: PLeBgIYTbh-CzUlJnPXenyingrNSXQgFoa: --video formats lists single videos" in out
     assert "Note: no JavaScript runtime (Deno) found" in out
-    assert yt2html.main(["--video", "formats", "TESTVIDEO02"]) == 1   # only the failed one
+    assert cli.main(["--video", "formats", "TESTVIDEO02"]) == 1   # only the failed one
     capsys.readouterr()
     # a source given twice is listed once; a blank line between videos, a failed one too
-    assert yt2html.main(["--video", "formats", "TESTVIDEO01", "TESTVIDEO01", "TESTVIDEO02"]) == 1
+    assert cli.main(["--video", "formats", "TESTVIDEO01", "TESTVIDEO01", "TESTVIDEO02"]) == 1
     out = capsys.readouterr().out
     assert out.count("  dubbed: pl") == 1 and "\n\n[yt2html] FAILED: TESTVIDEO02" in out
     # yt-dlp answers with a playlist: not listed either
     monkeypatch.setattr(Fake, "extract_info", lambda self, url, download: {"_type": "playlist"})
-    assert yt2html.main(["--video", "formats", "TESTVIDEO01"]) == 1
+    assert cli.main(["--video", "formats", "TESTVIDEO01"]) == 1
     assert "lists single videos, not playlists" in capsys.readouterr().out
 
 
@@ -1410,7 +1411,7 @@ def test_video_formats_name_qualities_as_youtube(info):
 
 
 def test_youtube_quality_names():
-    q = yt2html.quality_from_size
+    q = cli.quality_from_size
     assert [q(1920, 1080), q(1920, 804), q(1080, 1920), q(3440, 1440), q(1440, 1080),
             q(640, 360), q(256, 144), q(1080, 1350)] == [1080, 1080, 1080, 2160, 1080, 360,
                                                          144, 1080]
@@ -1419,12 +1420,12 @@ def test_youtube_quality_names():
                {"width": 1920, "height": 1080},
                {"width": 2560, "height": 1072},                             # from the size
                {"height": 480}]                                             # no size: the height
-    assert list(yt2html.youtube_qualities(formats).values()) == [1080, 1080, 1080, 1440, 480]
+    assert list(cli.youtube_qualities(formats).values()) == [1080, 1080, 1080, 1440, 480]
     # YouTube's name wins over the size rule (which would give 720p for 1000x640),
     # also for a format of the same size without a name
     formats = [{"width": 1000, "height": 640, "format_note": "480p"}, {"width": 1000, "height": 640}]
-    assert list(yt2html.youtube_qualities(formats).values()) == [480, 480]
-    assert yt2html.quality_from_size(1000, 640) == 720
+    assert list(cli.youtube_qualities(formats).values()) == [480, 480]
+    assert cli.quality_from_size(1000, 640) == 720
 
 
 def test_languages_table_joins_subtitles_to_audio(info):
@@ -1432,8 +1433,8 @@ def test_languages_table_joins_subtitles_to_audio(info):
     the language (not an audio description); automatic ones: the row of their
     audio's language. Otherwise rows of their own, in their language's place
     when it has audio, else at the end, alphabetically."""
-    del info[yt2html.TRANSCRIPT_KEY]
-    info[yt2html.TRANSLATIONS_KEY] = {code: name for code, name in (
+    del info[common.TRANSCRIPT_KEY]
+    info[common.TRANSLATIONS_KEY] = {code: name for code, name in (
         ("en", "English"), ("pl", "Polish"), ("de", "German"), ("fr", "French"),
         ("es", "Spanish"), ("es-MX", "Spanish (Mexico)"))}
     info["formats"] = [
@@ -1446,7 +1447,7 @@ def test_languages_table_joins_subtitles_to_audio(info):
         afmt("140-5", "mp4a.40.2", 9 * MB, "es", -10)]   # a Spanish audio description
     info["subtitles"] = {code: [{}] for code in ("pl", "en", "fr-CA", "es-US", "es", "es-MX", "de")}
     info["automatic_captions"] = {"en-orig": [{}], "fr-orig": [{}], "es-orig": [{}],
-                                  **{code: [{}] for code in info[yt2html.TRANSLATIONS_KEY]}}
+                                  **{code: [{}] for code in info[common.TRANSLATIONS_KEY]}}
     rows = video_tables(info)[0]["languages"][1]
     assert [[r[0], r[1], r[2], r[-2], r[-1]] for r in rows] == [
         ["code", "language", "audio", *SUBS],
@@ -1473,14 +1474,14 @@ def test_languages_table_joins_subtitles_to_audio(info):
     assert translation(info) == ("machine-translated subtitles: possible in 5 other languages "
                                  "for each row with subtitles")
     # YouTube's list read, but empty: nothing to do about it
-    info[yt2html.TRANSLATIONS_KEY] = {}
+    info[common.TRANSLATIONS_KEY] = {}
     assert translation(info) == "machine-translated subtitles: unknown (YouTube listed no translation languages)"
     # an empty list, but yt-dlp's own translation entries (another source): possible
     info["automatic_captions"] = {"en-orig": [{}], "en": [{}], "pl": [{}], "de": [{}]}
     assert "possible in 2 other languages" in translation(info)
     del info["automatic_captions"]
     # the list not read: try later
-    info[yt2html.TRANSLATIONS_KEY] = None
+    info[common.TRANSLATIONS_KEY] = None
     assert translation(info) == ("machine-translated subtitles: unknown (not read from YouTube; "
                                  "make the page again later)")
 
@@ -1497,7 +1498,7 @@ def test_languages_table_edge_cases(info):
     assert rows() == [["en", "original", "en", "en"]]
     # nothing to go by (two automatic tracks, no page data): unknown; automatic
     # captions join it (made from its speech), the author's subtitles do not
-    info[yt2html.CAPTION_KEY] = None
+    info[common.CAPTION_KEY] = None
     info["automatic_captions"] = {"en-orig": [{}], "de-orig": [{}]}
     assert rows() == [["–", "original", "–", "en, de"], ["en", "–", "en", "–"]]
     info["automatic_captions"] = {"en-orig": [{}]}
@@ -1542,7 +1543,7 @@ def test_the_subtitles_the_copy_holds_are_yellow(info):
     info["subtitles"] = {"fr": [{}], "es": [{}]}
     info["automatic_captions"] = {"en-orig": [{}], "de-orig": [{}], "fr-orig": [{}], "en": [{}],
                                   "pl": [{}]}
-    transcript = info[yt2html.TRANSCRIPT_KEY]
+    transcript = info[common.TRANSCRIPT_KEY]
     transcript["tracks"] = {
         "de.auto-generated": {"language": "de", "kind": "auto", "cues": [{"start": 0.0, "text": "Hallo"}]},
         "fr.author": {"language": "fr", "kind": "author", "cues": [{"start": 0.0, "text": "Salut"}]},
@@ -1559,7 +1560,7 @@ def test_the_subtitles_the_copy_holds_are_yellow(info):
     assert "es" not in sum(cells.values(), [])       # asked for, none came
     assert translation(info).endswith('; saved: <span class="chosen">pl</span>')   # YouTube's, not one's own
     # nothing in the data: nothing yellow
-    del info[yt2html.TRANSCRIPT_KEY]
+    del info[common.TRANSCRIPT_KEY]
     assert 'class="chosen"' not in formats_section(render(info))[1].split('<div class="translation">')[0]
 
 
@@ -1572,8 +1573,8 @@ BOT = ("[youtube] TESTVIDEO01: Sign in to confirm you're not a bot. Use --cookie
 def test_the_bot_check_is_seen_as_yt_dlp_reports_it(capsys):
     """yt-dlp's own path: the extractor's raise_no_formats() with
     ignore_no_formats_error gives a warning; it is seen, and still printed."""
-    with yt2html.yt_dlp.YoutubeDL({"quiet": True, "ignore_no_formats_error": True}) as ydl:
-        seen = yt2html.watch_bot_check(ydl)
+    with cli.yt_dlp.YoutubeDL({"quiet": True, "ignore_no_formats_error": True}) as ydl:
+        seen = cli.watch_bot_check(ydl)
         extractor = ydl.get_info_extractor("Youtube")
         extractor.raise_no_formats("Sign in to confirm your age", expected=True)
         assert seen == []                                   # an age check is not it
@@ -1623,42 +1624,42 @@ def bot_checking_ydl(info, reason="Sign in to confirm you're not a bot"):
                                "try later"),
 ])
 def test_video_formats_name_the_bot_check(capsys, monkeypatch, info, extra, note):
-    monkeypatch.setattr(yt2html.yt_dlp, "YoutubeDL", bot_checking_ydl(info))
-    yt2html.main(["--video", "formats", "TESTVIDEO01", *extra])
+    monkeypatch.setattr(cli.yt_dlp, "YoutubeDL", bot_checking_ydl(info))
+    cli.main(["--video", "formats", "TESTVIDEO01", *extra])
     out = capsys.readouterr().out
     assert f"WARNING: {BOT}" in out and f"  Note: {note}" in out
     # YouTube's words, without yt-dlp's hint (the user, 20.12.2026)
     assert ("YouTube sent no video or audio formats with the message: Sign in to confirm "
             "you're not a bot.\n") in out
-    monkeypatch.setattr(yt2html.yt_dlp, "YoutubeDL",
+    monkeypatch.setattr(cli.yt_dlp, "YoutubeDL",
                         bot_checking_ydl(info, "Sign in to confirm your age"))
-    yt2html.main(["--video", "formats", "TESTVIDEO01", *extra])
+    cli.main(["--video", "formats", "TESTVIDEO01", *extra])
     out = capsys.readouterr().out
     assert "not a bot" not in out
     assert ("YouTube sent no video or audio formats with the message: Sign in to confirm "
             "your age.\n") in out
-    monkeypatch.setattr(yt2html.yt_dlp, "YoutubeDL", bot_checking_ydl(info, None))
-    yt2html.main(["--video", "formats", "TESTVIDEO01", *extra])
+    monkeypatch.setattr(cli.yt_dlp, "YoutubeDL", bot_checking_ydl(info, None))
+    cli.main(["--video", "formats", "TESTVIDEO01", *extra])
     assert ("YouTube sent no video or audio formats without a message. This usually passes, "
             "so try again later.\n") in capsys.readouterr().out
 
 
 def test_a_page_fetch_names_the_bot_check(capsys, monkeypatch, info):
-    monkeypatch.setattr(yt2html, "add_watch_page_data", lambda ydl, i, cards=True: None)
-    monkeypatch.setattr(yt2html.yt_dlp, "YoutubeDL", bot_checking_ydl(info))
-    fetched = yt2html.fetch_info("u", yt2html.parse_args(["u"]))
+    monkeypatch.setattr(cli, "add_watch_page_data", lambda ydl, i, cards=True: None)
+    monkeypatch.setattr(cli.yt_dlp, "YoutubeDL", bot_checking_ydl(info))
+    fetched = cli.fetch_info("u", cli.parse_args(["u"]))
     assert ("  Note: YouTube asked to confirm you're not a bot, so some of the video's data may "
             "be missing; try later or with --cookies BROWSER") in capsys.readouterr().out
-    assert yt2html.BOT_CHECK_KEY not in yt2html.saved_form(fetched)   # for the run only
-    warning = yt2html.uncertain_warning(fetched)
+    assert cli.BOT_CHECK_KEY not in cli.saved_form(fetched)   # for the run only
+    warning = cli.uncertain_warning(fetched)
     assert warning.endswith("--olang CODE; or make the page again later.")
-    del fetched[yt2html.BOT_CHECK_KEY]
-    assert yt2html.uncertain_warning(fetched).endswith(
+    del fetched[cli.BOT_CHECK_KEY]
+    assert cli.uncertain_warning(fetched).endswith(
         "or make the page again later; if YouTube asked you to confirm you're not a bot, try "
         "with --cookies.")
-    monkeypatch.setattr(yt2html.yt_dlp, "YoutubeDL",
+    monkeypatch.setattr(cli.yt_dlp, "YoutubeDL",
                         bot_checking_ydl(info, "some other reason"))
-    assert yt2html.BOT_CHECK_KEY not in yt2html.fetch_info("u", yt2html.parse_args(["u"]))
+    assert cli.BOT_CHECK_KEY not in cli.fetch_info("u", cli.parse_args(["u"]))
     assert "not a bot" not in capsys.readouterr().out
 
 
@@ -1668,7 +1669,7 @@ SME = "Video unavailable. It was blocked due to the claimed content by SME."
 
 
 def test_youtube_s_words_without_yt_dlp_s_advice():
-    words = yt2html.youtube_words
+    words = cli.youtube_words
     assert words(SME) == SME
     assert words(f"Sign in to confirm you're not a bot. {HINT}", HINT) == (
         "Sign in to confirm you're not a bot.")
@@ -1687,8 +1688,8 @@ def test_youtube_s_words_without_yt_dlp_s_advice():
 def test_the_reason_is_seen_as_yt_dlp_passes_it(capsys):
     """yt-dlp's own path: its YouTube extractor's raise_no_formats(), with
     its real sign-in hint; still printed as yt-dlp's warning."""
-    with yt2html.yt_dlp.YoutubeDL({"quiet": True, "ignore_no_formats_error": True}) as ydl:
-        said = yt2html.watch_no_formats(ydl)
+    with cli.yt_dlp.YoutubeDL({"quiet": True, "ignore_no_formats_error": True}) as ydl:
+        said = cli.watch_no_formats(ydl)
         extractor = ydl.get_info_extractor("Youtube")
         extractor.raise_no_formats(SME, expected=True)
         extractor.raise_no_formats(
@@ -1698,32 +1699,32 @@ def test_the_reason_is_seen_as_yt_dlp_passes_it(capsys):
 
 
 def test_a_fetch_keeps_youtube_s_reason_while_there_are_no_formats(monkeypatch, info):
-    monkeypatch.setattr(yt2html, "add_watch_page_data", lambda ydl, i, cards=True: None)
-    monkeypatch.setattr(yt2html.yt_dlp, "YoutubeDL", bot_checking_ydl(info, SME))
-    fetched = yt2html.fetch_info("u", yt2html.parse_args(["u"]))
+    monkeypatch.setattr(cli, "add_watch_page_data", lambda ydl, i, cards=True: None)
+    monkeypatch.setattr(cli.yt_dlp, "YoutubeDL", bot_checking_ydl(info, SME))
+    fetched = cli.fetch_info("u", cli.parse_args(["u"]))
     today = dt.date.today().isoformat()
-    assert fetched[yt2html.NO_FORMATS_KEY] == {"date": today, "message": SME}
-    assert yt2html.saved_form(fetched)[yt2html.NO_FORMATS_KEY] == {"date": today, "message": SME}
-    monkeypatch.setattr(yt2html.yt_dlp, "YoutubeDL", bot_checking_ydl(info, None))
-    assert yt2html.fetch_info("u", yt2html.parse_args(["u"]))[yt2html.NO_FORMATS_KEY] == {
+    assert fetched[cli.NO_FORMATS_KEY] == {"date": today, "message": SME}
+    assert cli.saved_form(fetched)[cli.NO_FORMATS_KEY] == {"date": today, "message": SME}
+    monkeypatch.setattr(cli.yt_dlp, "YoutubeDL", bot_checking_ydl(info, None))
+    assert cli.fetch_info("u", cli.parse_args(["u"]))[cli.NO_FORMATS_KEY] == {
         "date": today}                                    # none given: the day only
     for said, kept in (([""], {}), (["", SME], {"message": SME})):   # only yt-dlp's advice: none
         fresh = {"id": "x"}
-        yt2html.note_no_formats(fresh, said)
-        assert fresh[yt2html.NO_FORMATS_KEY] == {"date": today, **kept}
+        cli.note_no_formats(fresh, said)
+        assert fresh[cli.NO_FORMATS_KEY] == {"date": today, **kept}
     # formats came (a reason said anyway): no key
 
     class WithFormats(bot_checking_ydl(info, SME)):
         def extract_info(self, url, download):
             self.extractor.raise_no_formats(SME, True)
             return {**info, "formats": video_formats_example()}
-    monkeypatch.setattr(yt2html.yt_dlp, "YoutubeDL", WithFormats)
-    assert yt2html.NO_FORMATS_KEY not in yt2html.fetch_info("u", yt2html.parse_args(["u"]))
+    monkeypatch.setattr(cli.yt_dlp, "YoutubeDL", WithFormats)
+    assert cli.NO_FORMATS_KEY not in cli.fetch_info("u", cli.parse_args(["u"]))
 
 
 def test_the_one_wording_on_the_page_in_about_and_in_show(info):
     info.pop("formats", None)
-    info[yt2html.NO_FORMATS_KEY] = {"date": "2026-12-14", "message": "A <b> & B."}
+    info[cli.NO_FORMATS_KEY] = {"date": "2026-12-14", "message": "A <b> & B."}
     said = ("YouTube sent no video or audio formats on 14.12.2026 with the message: "
             "A &lt;b&gt; &amp; B.")
     html = render(info)
@@ -1731,8 +1732,8 @@ def test_the_one_wording_on_the_page_in_about_and_in_show(info):
     assert summary == "Video formats · none in the data"
     assert inner == f'\n<div class="none">{said}</div>'
     assert row(html, "Video file") == f"not downloaded; {said}"
-    assert yt2html.format_list(info, saved=True)[1:] == [
+    assert cli.format_list(info, saved=True)[1:] == [
         "YouTube sent no video or audio formats on 14.12.2026 with the message: A <b> & B."]
-    assert yt2html.format_list(info)[1:] == [   # --video formats: now, without the day
+    assert cli.format_list(info)[1:] == [   # --video formats: now, without the day
         "YouTube sent no video or audio formats with the message: A <b> & B."]
 

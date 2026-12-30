@@ -28,20 +28,20 @@ browser = [
 [project.urls]
 Repository = "https://github.com/mwislowski/yt-video-archiver"
 
-# The command created by "uv tool install": yt2html -> yt2html.main()
+# The command created by "uv tool install": yt2html -> yt2html.cli.main()
 [project.scripts]
-yt2html = "yt2html:main"
+yt2html = "yt2html.cli:main"
 
 [build-system]
 requires = ["hatchling>=1.27"]
 build-backend = "hatchling.build"
 
-# The version is __version__ in yt2html.py.
+# The version is __version__ in yt2html/__init__.py.
 [tool.hatch.version]
-path = "yt2html.py"
+path = "yt2html/__init__.py"
 
 [tool.hatch.build.targets.wheel]
-only-include = ["yt2html.py", "yt2html_index.py", "yt2html_player.py"]
+packages = ["yt2html"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

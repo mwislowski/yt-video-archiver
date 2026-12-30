@@ -2,7 +2,7 @@
 
 import pytest
 
-import yt2html
+from yt2html import cli
 from conftest import CHAPTER_DESCRIPTION, CHAPTERS, marker_panel, player_bar, watch_page
 
 DESCRIPTION_PANEL = "engagement-panel-macro-markers-description-chapters"
@@ -15,12 +15,12 @@ def lists(panels, bar=None, description="", duration=600):
     data = {"engagementPanels": panels}
     if bar:
         data["playerOverlays"] = bar
-    return yt2html.parse_marker_lists(data, description, duration)
+    return cli.parse_marker_lists(data, description, duration)
 
 
 class TestDescriptionCheck:
     def test_valid_list(self):
-        assert yt2html.description_chapter_starts(CHAPTER_DESCRIPTION, 600) == [0, 110, 264]
+        assert cli.description_chapter_starts(CHAPTER_DESCRIPTION, 600) == [0, 110, 264]
 
     @pytest.mark.parametrize("text", [
         "0:02 Intro\n2:35 Two\n4:24 Three",       # does not start at 0:00
@@ -28,11 +28,11 @@ class TestDescriptionCheck:
         "0:00 Intro\n1:00 Two",                   # fewer than three
     ])
     def test_invalid_lists(self, text):
-        assert yt2html.description_chapter_starts(text, 600) is None
+        assert cli.description_chapter_starts(text, 600) is None
 
     def test_other_formats(self):
-        assert yt2html.description_chapter_starts("00:00:00 a\n00:01:00 b\n00:02:00 c", 600) == [0, 60, 120]
-        assert yt2html.description_chapter_starts("[0:00] a\n(1:00) b\n2:00 - c", None) == [0, 60, 120]
+        assert cli.description_chapter_starts("00:00:00 a\n00:01:00 b\n00:02:00 c", 600) == [0, 60, 120]
+        assert cli.description_chapter_starts("[0:00] a\n(1:00) b\n2:00 - c", None) == [0, 60, 120]
 
 
 class TestChapterOrigin:
@@ -83,17 +83,17 @@ def test_chapters_first_then_other_lists():
 
 def test_initial_data_is_found_in_a_page():
     data = {"engagementPanels": [], "x": "};</script>"}
-    assert yt2html.initial_data_of(watch_page(data)) == data
+    assert cli.initial_data_of(watch_page(data)) == data
 
 
 def test_fallback_to_yt_dlp_chapters_without_page_data():
     info = {"chapters": [{"start_time": 0.0, "title": "Intro"}, {"start_time": 75.0, "title": "Next"}]}
-    result = yt2html.marker_lists_of(info)
+    result = cli.marker_lists_of(info)
     assert result[0]["title"] == "Chapters" and result[0]["source"] is None
     assert result[0]["items"][1]["time_text"] == "1:15"
 
 
 def test_rendered_origin_note(info):
-    html = yt2html.render_page(info, None, {}, yt2html.dt.date(2026, 11, 5))
+    html = cli.render_page(info, None, {}, cli.dt.date(2026, 11, 5))
     assert '<h2>Chapters <span class="source">from description</span></h2>' in html
     assert "<h2>Walkthroughs</h2>" in html

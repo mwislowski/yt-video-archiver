@@ -7,15 +7,14 @@ import re
 
 import pytest
 
-import yt2html
-import yt2html_player as player
+from yt2html import cli, common, player
 
 DAY = dt.date(2026, 11, 5)
 BUILT = dt.datetime(2026, 11, 27, 12, 0)
 
 
 def render(info) -> str:
-    return yt2html.render_page(info, None, {}, DAY, built=BUILT)
+    return cli.render_page(info, None, {}, DAY, built=BUILT)
 
 
 def facts(html: str) -> str:
@@ -47,7 +46,7 @@ def test_the_access_tile_after_published(info, availability, age, value, corner)
     assert labels[labels.index("Published") + 1] == "Access"
     assert ("Access", value, corner or "") in tiles(render(info))
     # the same construction as every tile: value above, kind below
-    assert yt2html.access_tile(info) == yt2html.fact("Access", value, corner=corner or "")
+    assert cli.access_tile(info) == cli.fact("Access", value, corner=corner or "")
 
 
 @pytest.mark.parametrize("state", [{"availability": "public", "age_limit": 0},
@@ -95,13 +94,13 @@ def test_the_on_youtube_row(info, state, text):
 
 def test_refresh_keeps_the_earlier_state(info):
     info.update(availability="public", age_limit=0, live_status="is_live")
-    yt2html.refresh_saved(info, {"availability": "unlisted", "age_limit": 0,
+    cli.refresh_saved(info, {"availability": "unlisted", "age_limit": 0,
                                  "live_status": "was_live"})
     today = dt.date.today()
     assert info["availability"] == "unlisted" and info["live_status"] == "was_live"
-    assert info[yt2html.PREVIOUS_KEY] == [{"until": today.isoformat(), "availability": "public"},
+    assert info[common.PREVIOUS_KEY] == [{"until": today.isoformat(), "availability": "public"},
                                           {"until": today.isoformat(), "live_status": "is_live"}]
-    day = today.strftime(yt2html.DATE_FORMAT)
+    day = today.strftime(common.DATE_FORMAT)
     assert on_youtube(render(info)) == (
         f"unlisted (public until {day}); no age restriction; "
         f"broadcast live (live during the copy until {day})")
@@ -110,16 +109,16 @@ def test_refresh_keeps_the_earlier_state(info):
 
 def test_refresh_takes_a_state_the_saved_data_lacked_without_an_earlier_one(info):
     """Data saved without these fields (yt2html 0.13.2): no "not known until"."""
-    yt2html.refresh_saved(info, {"availability": "public", "age_limit": 0})
-    assert info["availability"] == "public" and yt2html.PREVIOUS_KEY not in info
-    yt2html.refresh_saved(info, {"availability": None})          # not given now: kept
+    cli.refresh_saved(info, {"availability": "public", "age_limit": 0})
+    assert info["availability"] == "public" and common.PREVIOUS_KEY not in info
+    cli.refresh_saved(info, {"availability": None})          # not given now: kept
     assert info["availability"] == "public"
 
 
 def test_every_tile_is_made_by_fact(info):
     """One construction for every tile, the Player tile's button too."""
     info.update(availability="needs_auth", age_limit=18)
-    info[yt2html.UPDATES_KEY] = [{"date": "2026-11-20", "time": "10:00", "refreshed": True}]
+    info[common.UPDATES_KEY] = [{"date": "2026-11-20", "time": "10:00", "refreshed": True}]
     html = facts(render(info))
     assert len(re.findall(r'class="fact[ "]', html)) == len(tiles(render(info))) + 1  # + Player
     assert player.PLAYER_TILE.startswith('<button class="fact play"')
@@ -129,12 +128,12 @@ def test_every_tile_is_made_by_fact(info):
                                           (999_999_999_999, True)])
 def test_a_number_of_a_billion_or_more_in_a_smaller_type(number, long):
     """A step, not a gradual shrinking (the user, 27.11.2026)."""
-    tile = yt2html.fact("Views", yt2html.format_int(number))
+    tile = cli.fact("Views", common.format_int(number))
     assert tile.startswith('<div class="fact long">' if long else '<div class="fact">')
-    assert yt2html.fact("Comments", "1.2K").startswith('<div class="fact">')
+    assert cli.fact("Comments", "1.2K").startswith('<div class="fact">')
     # only the program's own numbers: another text with as many digits stays (cut if long)
-    assert yt2html.fact("Comments", "1,234,567,890").startswith('<div class="fact">')
-    assert ".fact.long .value{font-size:12px}" in yt2html.CSS
+    assert cli.fact("Comments", "1,234,567,890").startswith('<div class="fact">')
+    assert ".fact.long .value{font-size:12px}" in cli.CSS
 
 
 @pytest.mark.browser
@@ -145,8 +144,8 @@ def test_no_text_widens_a_tile(info, chromium, tmp_path):
     Members beside the 18+ mark."""
     info.update(view_count=999_999_999_999, like_count=999_999_999,
                 availability="subscriber_only", age_limit=18)
-    info[yt2html.YT_COUNT_KEY] = "an unexpectedly long text from YouTube, by mistake"
-    info[yt2html.UPDATES_KEY] = [{"date": "2026-11-20", "time": "10:00", "refreshed": True}]
+    info[common.YT_COUNT_KEY] = "an unexpectedly long text from YouTube, by mistake"
+    info[common.UPDATES_KEY] = [{"date": "2026-11-20", "time": "10:00", "refreshed": True}]
     path = tmp_path / "Title [TESTVIDEO01].html"
     path.write_text(render(info), encoding="utf-8")
     for width in (1280, 360):

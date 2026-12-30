@@ -35,8 +35,8 @@ from pathlib import Path
 
 import yt_dlp
 
-import yt2html as core
-import yt2html_player as player
+import yt2html
+from yt2html import cli, common, player
 
 
 # --------------------------------------------------------------------------
@@ -60,9 +60,9 @@ LEVELS = 3   # chapters: "##" (1) to "####" (3)
 DETAILS = ("date", "lang")
 DETAILS_LINE = re.compile(r"!\s*(?:" + "|".join(DETAILS) + r")\s*:", re.I)
 DATE_FORMS = re.compile(r"(\d{1,2})\.(\d{1,2})\.(\d{4}|\d{2})|(\d{1,2})\.(\d{4})|(\d{4})", re.A)
-LANGUAGE_CODE = core.LANGUAGE_CODE   # one pattern for the program
+LANGUAGE_CODE = common.LANGUAGE_CODE   # one pattern for the program
 HEADING = re.compile(r"(#+)(?:\s+(.*))?")
-YOUTUBE_HOSTS = core.YOUTUBE_HOSTS
+YOUTUBE_HOSTS = common.YOUTUBE_HOSTS
 
 
 class ListFileError(ValueError):
@@ -117,27 +117,27 @@ def link_line(text: str) -> tuple[str, str] | None:
     video extension and no folder."""
     # an address copied without "https://" has a "/" after the host
     # ("YouTube.Rewind.2018.mp4" is a file name: review C3)
-    text = core.with_scheme(text)          # copied from the address bar without it
+    text = cli.with_scheme(text)          # copied from the address bar without it
     if "://" in text:
-        video_id = core.video_id_from_url(text)
+        video_id = cli.video_id_from_url(text)
         if video_id:
             return "video", video_id
-        playlist_id = core.playlist_id_from_url(text)
+        playlist_id = cli.playlist_id_from_url(text)
         if playlist_id:
             return "playlist", playlist_id
-        if core.is_channel_url(text):
+        if cli.is_channel_url(text):
             raise ValueError(f"a channel address ({text}); a list takes videos and playlists")
         raise ValueError(f"not the address of a YouTube video or playlist: {text}")
-    playlist_id = core.playlist_id_from_url(text)       # a bare id: no address is left
+    playlist_id = cli.playlist_id_from_url(text)       # a bare id: no address is left
     if playlist_id:
         return "playlist", playlist_id
-    video_id = core.id_in_name(text, playlists=False)
+    video_id = cli.id_in_name(text, playlists=False)
     if video_id:
         return "video", video_id
-    if core.VIDEO_ID.fullmatch(text):
+    if cli.VIDEO_ID.fullmatch(text):
         return "video", text
     if ("/" not in text and "\\" not in text
-            and Path(text).suffix.lower().lstrip(".") in player.VIDEO_EXTENSIONS):
+            and Path(text).suffix.lower().lstrip(".") in common.VIDEO_EXTENSIONS):
         return "file", text
     return None
 
@@ -151,10 +151,10 @@ def settle_own_files(listing: "ListFile", folder: Path) -> None:
     is one's own file then too; its id or address makes the page again."""
     for item in listing.items():
         if (item.kind == "video"
-                and Path(item.text).suffix.lower().lstrip(".") in player.VIDEO_EXTENSIONS
+                and Path(item.text).suffix.lower().lstrip(".") in common.VIDEO_EXTENSIONS
                 and "/" not in item.text and "\\" not in item.text
                 and (folder / item.text).is_file()
-                and not core.files_with_id(folder, item.ref, (".html", ".info.json"))):
+                and not cli.files_with_id(folder, item.ref, (".html", ".info.json"))):
             item.kind, item.ref = "file", item.text
 
 
@@ -315,7 +315,7 @@ def read_list_file(name: str) -> ListFile:
             header, owner = False, None
             continue
         if line.startswith(">"):
-            for note in core.LINE_SEPARATORS.split(line[1:]):   # like more ">" lines
+            for note in common.LINE_SEPARATORS.split(line[1:]):   # like more ">" lines
                 if note.strip():
                     (owner.notes if owner else open_chapters[-1].children).append(note.strip())
             continue
@@ -379,7 +379,7 @@ def check_index_target(list_file: str, output_dir: Path) -> None:
     index.html, a video's page for "Lecture 1 [ID].txt") is a ListFileError:
     replaced, it would be lost, and a video page would then be the index."""
     path = index_path(list_file, output_dir)
-    if path.is_file() and core.INDEX_TAG not in core.read_page_metadata(path):
+    if path.is_file() and cli.INDEX_TAG not in cli.read_page_metadata(path):
         raise ListFileError(f"{path} is not an index made by yt2html, and the index of "
                             f"{Path(list_file).name} would replace it; rename the list file "
                             f"or move that page")
@@ -411,7 +411,7 @@ def playlist_data(section: dict) -> dict:
         "read": dt.datetime.now().strftime("%Y-%m-%dT%H:%M")}
 
 
-def read_playlists(listing: ListFile, args: argparse.Namespace, run: core.Run,
+def read_playlists(listing: ListFile, args: argparse.Namespace, run: cli.Run,
                    kept: dict[str, dict]) -> tuple[dict[str, dict | None], int]:
     """Each playlist of the list: read from YouTube (only the list of its
     videos; kept in `run` for the download), else as the earlier index kept
@@ -421,33 +421,33 @@ def read_playlists(listing: ListFile, args: argparse.Namespace, run: core.Run,
     for item in listing.items():
         if item.kind != "playlist" or item.ref in found:
             continue
-        url = f"{core.YOUTUBE}/playlist?list={item.ref}"
+        url = f"{common.YOUTUBE}/playlist?list={item.ref}"
         try:
-            found[item.ref] = playlist_data(core.read_playlist(url, args, run))
+            found[item.ref] = playlist_data(cli.read_playlist(url, args, run))
             continue
         except Exception as error:
-            reason = core.failure_reason(error)
+            reason = cli.failure_reason(error)
         if item.ref in kept:
             found[item.ref] = kept[item.ref]
             when = kept[item.ref].get("read") or ""
-            core.log(f"Playlist {item.ref} could not be read ({reason}); using the list kept "
+            common.log(f"Playlist {item.ref} could not be read ({reason}); using the list kept "
                      f"in the index" + (f" (read {when_text(when)})" if when else "") + ".")
         else:
             found[item.ref] = None
             failed += 1
-            core.log(f"FAILED: playlist {url}: {reason}")
+            common.log(f"FAILED: playlist {url}: {reason}")
     return found, failed
 
 
 def when_text(moment: str) -> str:
     """2026-11-18T14:05 -> 18.11.2026 14:05."""
     try:
-        return dt.datetime.fromisoformat(moment).strftime(f"{core.DATE_FORMAT} %H:%M")
+        return dt.datetime.fromisoformat(moment).strftime(f"{common.DATE_FORMAT} %H:%M")
     except ValueError:
         return moment
 
 
-def videos_to_download(listing: ListFile, run: core.Run) -> list[tuple[str, str | None]]:
+def videos_to_download(listing: ListFile, run: cli.Run) -> list[tuple[str, str | None]]:
     """(watch URL, playlist id or None) of each YouTube video of the list, in
     its order, each once: the video lines and the videos of the playlists
     read in this run."""
@@ -462,7 +462,7 @@ def videos_to_download(listing: ListFile, run: core.Run) -> list[tuple[str, str 
         for video_id, playlist_id in ids:
             if video_id not in seen:
                 seen.add(video_id)
-                found.append((f"{core.YOUTUBE}/watch?v={video_id}", playlist_id))
+                found.append((f"{common.YOUTUBE}/watch?v={video_id}", playlist_id))
     return found
 
 
@@ -762,13 +762,13 @@ NOTE_LINK_RE = re.compile(r"\[([^\]]*)\]\((https?://[^\s)]+)\)")
 # A time in a video's note (the user, 23.12.2026): a link to that moment, as
 # on the video's page; a backslash right before it keeps it text, and is left
 # out only then (before anything that would not be a link it stays as written)
-NOTE_TIME_RE = re.compile(r"(\\?)(" + core.TIME_PATTERN + ")")
+NOTE_TIME_RE = re.compile(r"(\\?)(" + common.TIME_PATTERN + ")")
 # A range of two such times, with a hyphen or the dash and any spaces round
 # it (0:00-37:11, 0:00 - 37:11, 0:00 –37:11), is written one way: the dash
 # without spaces, 0:00–37:11, as the program writes its own ranges (the user,
 # 23.12.2026)
-NOTE_RANGE_RE = re.compile(r"(\\?)(" + core.TIME_PATTERN + r") *[-\u2013] *(\\?)("
-                           + core.TIME_PATTERN + ")")
+NOTE_RANGE_RE = re.compile(r"(\\?)(" + common.TIME_PATTERN + r") *[-\u2013] *(\\?)("
+                           + common.TIME_PATTERN + ")")
 
 
 @dataclass
@@ -784,7 +784,7 @@ class NoteTimes:
     def link(self, token: str) -> str | None:
         """The link of a time, or None when it is no time of this video or
         there is nothing to link it to."""
-        seconds = core.time_seconds(token, self.duration)
+        seconds = common.time_seconds(token, self.duration)
         if seconds is None or not (self.youtube or self.file):
             return None
         href = (f"{self.youtube}&t={seconds}s" if self.youtube
@@ -792,8 +792,8 @@ class NoteTimes:
         # class t: the player plays it, in the colour of the video page's times
         # that play the copy; without a file a plain link, as "YouTube"
         played = f' class="t" data-t="{seconds}"' if self.file else ""
-        return (f'<a{played} href="{core.esc(href)}" target="_blank" '
-                f'rel="noopener noreferrer">{core.esc(token)}</a>')
+        return (f'<a{played} href="{common.esc(href)}" target="_blank" '
+                f'rel="noopener noreferrer">{common.esc(token)}</a>')
 
 
 def note_html(text: str, times: NoteTimes | None = None) -> str:
@@ -812,8 +812,8 @@ def note_html(text: str, times: NoteTimes | None = None) -> str:
     def bare(found: re.Match) -> str:
         # a bare address as written, no emphasis inside it (review E4); what
         # ends it as in links_only(), and a closing * or _ of emphasis round it
-        url = core.trim_url(found.group(0))[0].rstrip("*_")
-        return keep(core.esc(url)) + found.group(0)[len(url):]
+        url = common.trim_url(found.group(0))[0].rstrip("*_")
+        return keep(common.esc(url)) + found.group(0)[len(url):]
 
     def balanced(make):
         # emphasis that would cross another one's tags stays as written, so
@@ -825,7 +825,7 @@ def note_html(text: str, times: NoteTimes | None = None) -> str:
             return found.group(0)
         return sub
 
-    part = NOTE_LINK_RE.sub(lambda m: keep(core.link(m.group(2), m.group(1) or m.group(2))),
+    part = NOTE_LINK_RE.sub(lambda m: keep(common.link(m.group(2), m.group(1) or m.group(2))),
                             text.replace("\0", ""))
     part = NOTE_URL_RE.sub(bare, part)
     if times:
@@ -843,7 +843,7 @@ def note_html(text: str, times: NoteTimes | None = None) -> str:
                 return found.group(0)             # no link: as written, a backslash too
             return token if backslash else keep(html)
         part = NOTE_TIME_RE.sub(time, part)
-    part = core.esc(part)
+    part = common.esc(part)
     part = ASIDE_RE.sub(r'<span class="aside">\1</span>', part)
     part = BOLD_RE.sub(balanced(lambda inner: f"<strong>{inner}</strong>"), part)
     part = ITALIC_RE.sub(balanced(lambda inner: f"<em>{inner}</em>"), part)
@@ -856,11 +856,11 @@ def links_only(text: str) -> str:
     Anything else stays as written, tags included."""
     out, position = [], 0
     for found in URL_RE.finditer(text):
-        url, tail = core.trim_url(found.group(0))
-        out.append(core.esc(text[position:found.start()]))
-        out.append(core.link(url, url))
+        url, tail = common.trim_url(found.group(0))
+        out.append(common.esc(text[position:found.start()]))
+        out.append(common.link(url, url))
         position = found.start() + len(url)
-    out.append(core.esc(text[position:]))
+    out.append(common.esc(text[position:]))
     return "".join(out)
 
 
@@ -901,7 +901,7 @@ class Builder:
             # under the title, in its column (not under the number), formatted as a
             # note; data-text keeps it as written, for --reverse (the user, 05.12.2026)
             title = (f'<div class="head">{title}<div class="sub" '
-                     f'data-text="{core.esc(row.subtitle)}">{note_html(row.subtitle)}</div></div>')
+                     f'data-text="{common.esc(row.subtitle)}">{note_html(row.subtitle)}</div></div>')
         # the number goes before the title, beside it: a long title wraps under its
         # own first letter; the layout is the same without the number
         if self.numbers:
@@ -917,30 +917,30 @@ class Builder:
         """The image (or, with !thumbnails: no, the round play button); with
         a video file it plays the file in the player (data-file: its address
         relative to the index)."""
-        play = f' data-file="{core.esc(urllib.parse.quote(file.name))}"' if file else ""
+        play = f' data-file="{common.esc(urllib.parse.quote(file.name))}"' if file else ""
         if not self.thumbnails:
             return f'<span class="play{"" if file else " off"}"{play}>{PLAY_ICON}</span>'
-        time = (f'<span class="time">{core.format_duration(duration)}</span>'
+        time = (f'<span class="time">{common.format_duration(duration)}</span>'
                 if duration is not None else "")
         classes = "thumb" + ("" if file else " off")
         if cover:
-            return (f'<span class="{classes}"{play}><img src="{core.esc(cover)}" alt="">{time}'
+            return (f'<span class="{classes}"{play}><img src="{common.esc(cover)}" alt="">{time}'
                     f'</span>')
         if label:
-            return f'<span class="{classes} format"{play}>{core.esc(label)}{time}</span>'
+            return f'<span class="{classes} format"{play}>{common.esc(label)}{time}</span>'
         return f'<span class="{classes} empty"></span>'
 
     def time_in_line(self, duration: float | None) -> str:
         """The duration at the start of the line, when it is not on the image."""
         if self.thumbnails or duration is None:
             return ""
-        return core.format_duration(duration)
+        return common.format_duration(duration)
 
     def page_of(self, video_id: str) -> tuple[Path | None, dict]:
         """The video's page in the folder and its metadata, read once."""
         if video_id not in self.pages:
-            page = core.existing_page(self.output_dir, video_id)
-            self.pages[video_id] = (page, core.read_page_metadata(page) if page else {})
+            page = cli.existing_page(self.output_dir, video_id)
+            self.pages[video_id] = (page, cli.read_page_metadata(page) if page else {})
         return self.pages[video_id]
 
     def removed_from(self, shown: set[str]):
@@ -987,28 +987,28 @@ class Builder:
         if row and row.date:
             return row.date
         day = day_of(meta)
-        return day.strftime(core.DATE_FORMAT) if day else ""
+        return day.strftime(common.DATE_FORMAT) if day else ""
 
     def video(self, row: Row) -> tuple[str, str, list[str], bool, NoteTimes]:
         video_id = row.ref
         page, meta = self.page_of(video_id)
         if page and "yt2html:metadata" not in meta:
             self.old_pages.add(page.name)
-        file = core.first_of(core.video_files(self.output_dir, video_id), self.output_dir,
+        file = cli.first_of(cli.video_files(self.output_dir, video_id), self.output_dir,
                              video_id, "video files")
         original = meta.get("yt2html:title")
         title = (row.title or original or name_without_id(row.name, video_id)
                  or (name_without_id(page.name, video_id) if page else None)
                  or (name_without_id(file.name, video_id) if file else None))
-        shown = core.esc(title) if title else f'<span class="id">{core.esc(video_id)}</span>'
-        url = f"{core.YOUTUBE}/watch?v={video_id}"
-        hint = f' title="{core.esc(original)}"' if original else ""
+        shown = common.esc(title) if title else f'<span class="id">{common.esc(video_id)}</span>'
+        url = f"{common.YOUTUBE}/watch?v={video_id}"
+        hint = f' title="{common.esc(original)}"' if original else ""
         youtube = (f'<span class="miss"{hint}>no longer on YouTube</span>'
                    if "yt2html:unavailable" in meta else
-                   f'<a href="{core.esc(url)}" target="_blank" rel="noopener noreferrer"{hint}>'
+                   f'<a href="{common.esc(url)}" target="_blank" rel="noopener noreferrer"{hint}>'
                    f'YouTube</a>')
         if page:
-            name = (f'<a class="name" href="{core.esc(urllib.parse.quote(page.name))}" '
+            name = (f'<a class="name" href="{common.esc(urllib.parse.quote(page.name))}" '
                     f'target="_blank" rel="noopener noreferrer">{shown}</a>')
             try:
                 duration = float(meta["yt2html:duration"])
@@ -1020,7 +1020,7 @@ class Builder:
                 kind = format_label(file)
                 return (self.thumb(duration, meta.get("yt2html:cover"), kind, file),
                         name, [self.day_in_line(meta, row), self.time_in_line(duration), language,
-                               f'<span title="{core.esc(file.name)}">{kind}</span>', youtube],
+                               f'<span title="{common.esc(file.name)}">{kind}</span>', youtube],
                         False, times)
             return (self.thumb(duration, meta.get("yt2html:cover")), name,
                     [self.day_in_line(meta, row), self.time_in_line(duration), language,
@@ -1033,10 +1033,10 @@ class Builder:
                                          f"no page ({file.name})", " (--index makes it)"))
             return (self.thumb(duration, label=kind, file=file), name,
                     [self.day_in_line(meta, row), self.time_in_line(duration), row.lang,
-                     f'<span title="{core.esc(file.name)}">{kind}</span>', youtube], False,
+                     f'<span title="{common.esc(file.name)}">{kind}</span>', youtube], False,
                     NoteTimes(url, file, duration))
         self.missing.setdefault(row.line, []).append(video_id)
-        youtube = f'<a href="{core.esc(url)}" target="_blank" rel="noopener noreferrer">YouTube</a>'
+        youtube = f'<a href="{common.esc(url)}" target="_blank" rel="noopener noreferrer">YouTube</a>'
         return (self.thumb(None), name,
                 [self.day_in_line(meta, row), row.lang,
                  '<span class="miss">not downloaded</span>', youtube], True,
@@ -1045,27 +1045,27 @@ class Builder:
     def own_file(self, row: Row) -> tuple[str, str, list[str], bool, NoteTimes | None]:
         path = self.output_dir / row.ref
         title = row.title or Path(row.ref).stem
-        name = f'<span class="name">{core.esc(title)}</span>'
+        name = f'<span class="name">{common.esc(title)}</span>'
         if not path.is_file():
             self.notes.append((row.line, f"line {row.line}: file not found: {row.ref} (looked "
                                          f"for in {self.output_dir}; check the name)", ""))
             return (self.thumb(None), name,
                     [self.day_in_line({}, row), row.lang,
-                     f'<span class="miss" title="{core.esc(row.ref)}">file not found</span>'], True,
+                     f'<span class="miss" title="{common.esc(row.ref)}">file not found</span>'], True,
                     None)
         duration = file_duration(path)
         kind = format_label(path)
         return (self.thumb(duration, label=kind, file=path), name,
                 [self.day_in_line({}, row), self.time_in_line(duration), row.lang,
-                 f'<span title="{core.esc(path.name)}">{kind}</span>'], False,
+                 f'<span title="{common.esc(path.name)}">{kind}</span>'], False,
                 NoteTimes(None, path, duration))
 
     def unread_playlist(self, row: Row) -> tuple[str, str, list[str], bool, None]:
-        url = f"{core.YOUTUBE}/playlist?list={row.ref}"
-        shown = core.esc(row.title) if row.title else f'<span class="id">{core.esc(row.ref)}</span>'
+        url = f"{common.YOUTUBE}/playlist?list={row.ref}"
+        shown = common.esc(row.title) if row.title else f'<span class="id">{common.esc(row.ref)}</span>'
         return (self.thumb(None), f'<span class="name">{shown}</span>',
                 ['<span class="miss">playlist could not be read</span>',
-                 f'<a href="{core.esc(url)}" target="_blank" rel="noopener noreferrer">YouTube</a>'],
+                 f'<a href="{common.esc(url)}" target="_blank" rel="noopener noreferrer">YouTube</a>'],
                 True, None)
 
     # -- blocks ----------------------------------------------------------------
@@ -1124,7 +1124,7 @@ class Builder:
                 tag = f"h{block.level + 1}"
                 out.append(f'<{tag} class="chapter d{block.level - 1}">'
                            + (f'<span class="num">{chapters}</span>' if self.numbers else "")
-                           + f'<span class="text">{core.esc(block.text)}</span></{tag}>')
+                           + f'<span class="text">{common.esc(block.text)}</span></{tag}>')
                 out.extend(self.blocks(block.children, block.level))
             else:
                 videos += 1
@@ -1137,7 +1137,7 @@ class Builder:
         # the advice names --index, so only after --index-only
         lines = [(line, text + (tip if advice else "")) for line, text, tip in self.notes]
         for line, videos in self.missing.items():
-            what = videos[0] if len(videos) == 1 else core.plural(len(videos), "video")
+            what = videos[0] if len(videos) == 1 else cli.plural(len(videos), "video")
             lines.append((line, f"line {line}: {what} not downloaded"
                           + (" (--index downloads it)" if advice and len(videos) == 1 else
                              " (--index downloads them)" if advice else "")))
@@ -1174,7 +1174,7 @@ def published_range(days: list[dt.date | None]) -> str:
     known = sorted(day for day in days if day)
     if not known:
         return ""
-    oldest, newest = (day.strftime(core.DATE_FORMAT) for day in (known[0], known[-1]))
+    oldest, newest = (day.strftime(common.DATE_FORMAT) for day in (known[0], known[-1]))
     span = oldest if oldest == newest else f"{oldest}–{newest}"
     if len(known) < len(days):
         return f"known {'range ' if oldest != newest else ''}{span}"
@@ -1192,20 +1192,20 @@ def playlist_notes(block: PlaylistNotes, depth: int, days: list[dt.date | None],
     the playlist no longer has and the index keeps are counted apart, in
     grey: "(+2 removed from the playlist, kept here)"."""
     data = block.data
-    url = f"{core.YOUTUBE}/playlist?list={block.playlist_id}"
+    url = f"{common.YOUTUBE}/playlist?list={block.playlist_id}"
     channel = data.get("channel")
     span = published_range(days)
-    span = f'<span class="days">({core.esc(span)})</span>' if span else ""
+    span = f'<span class="days">({common.esc(span)})</span>' if span else ""
     if removed:
-        span = (f'{span} <span class="days">(+{core.format_int(removed)} removed from the '
+        span = (f'{span} <span class="days">(+{common.format_int(removed)} removed from the '
                 f'playlist, kept here)</span>').lstrip()
-    count = (core.esc(f'{core.format_int(data["count"])} video{"" if data["count"] == 1 else "s"}')
+    count = (common.esc(f'{common.format_int(data["count"])} video{"" if data["count"] == 1 else "s"}')
              if data.get("count") is not None else "")
-    first = ["Playlist " + core.link(url, data.get("title") or block.playlist_id)
+    first = ["Playlist " + common.link(url, data.get("title") or block.playlist_id)
              + (f" {span}" if span and not count else ""),
              f"{count} {span}".rstrip() if count else "",
-             ("Channel " + (core.link(data["channel_url"], channel) if data.get("channel_url")
-                            else core.esc(channel))) if channel else ""]
+             ("Channel " + (common.link(data["channel_url"], channel) if data.get("channel_url")
+                            else common.esc(channel))) if channel else ""]
     paragraphs = [line.strip() for line in (data.get("description") or "").splitlines()]
     return (f'<div class="note d{depth} playlist-note"><p>{" · ".join(p for p in first if p)}</p>'
             + "".join(f'<p class="about">{links_only(line)}</p>' for line in paragraphs if line)
@@ -1296,7 +1296,7 @@ def render_banner(listing: ListFile, builder: "Builder") -> str:
         data = path.read_bytes() if path.is_file() else None
     except OSError:
         data = None
-    kind = core.sniff_image_type(data) if data else None
+    kind = cli.sniff_image_type(data) if data else None
     if not kind:
         builder.notes.append((line, f"line {line}: !banner: "
                               + (f"not an image: {name}" if data else
@@ -1323,11 +1323,11 @@ def render_index(listing: ListFile, playlists: dict[str, dict | None], output_di
         "<head>",
         '<meta charset="utf-8">',
         '<meta name="viewport" content="width=device-width, initial-scale=1">',
-        f'<meta name="generator" content="yt2html {core.__version__} (yt-video-archiver)">',
-        f'<meta name="{core.INDEX_TAG}" content="list">',
-        f"<title>{core.esc(title)}</title>",
-        f'<meta name="color-scheme" content="{core.COLOR_SCHEMES.get(theme, "dark")}">',
-        f"<style>{core.CSS}\n{INDEX_CSS}\n{core.theme_css(theme)}\n</style>",
+        f'<meta name="generator" content="yt2html {yt2html.__version__} (yt-video-archiver)">',
+        f'<meta name="{cli.INDEX_TAG}" content="list">',
+        f"<title>{common.esc(title)}</title>",
+        f'<meta name="color-scheme" content="{cli.COLOR_SCHEMES.get(theme, "dark")}">',
+        f"<style>{cli.CSS}\n{INDEX_CSS}\n{cli.theme_css(theme)}\n</style>",
         "</head>",
         "<body>",
         player.render_index_player(),
@@ -1335,10 +1335,10 @@ def render_index(listing: ListFile, playlists: dict[str, dict | None], output_di
         render_banner(listing, builder),
         # data-text: the "#" line as written, only when the title is it (not a
         # playlist's title or the file's name), for --reverse (the user, 26.12.2026)
-        (f'<h1 class="title" data-text="{core.esc(listing.title)}">{core.esc(title)}</h1>'
-         if listing.title else f'<h1 class="title">{core.esc(title)}</h1>'),
+        (f'<h1 class="title" data-text="{common.esc(listing.title)}">{common.esc(title)}</h1>'
+         if listing.title else f'<h1 class="title">{common.esc(title)}</h1>'),
         *body,
-        f'<footer class="footer">Index made with yt2html on {today.strftime(core.DATE_FORMAT)}.'
+        f'<footer class="footer">Index made with yt2html on {today.strftime(common.DATE_FORMAT)}.'
         f'</footer>',
         "</main>",
         f'<script type="application/json" id="{DATA_ID}">{data}</script>',
@@ -1350,7 +1350,7 @@ def render_index(listing: ListFile, playlists: dict[str, dict | None], output_di
     return page, builder
 
 
-def start(args: argparse.Namespace, run: core.Run) -> tuple[dict[str, dict | None], int]:
+def start(args: argparse.Namespace, run: cli.Run) -> tuple[dict[str, dict | None], int]:
     """Before any download: the playlists of the list (see read_playlists())."""
     path = index_path(args.index or args.index_only, Path(args.output_dir))
     return read_playlists(args.list, args, run, kept_playlists(path))
@@ -1364,13 +1364,13 @@ def write_index(args: argparse.Namespace, playlists: dict[str, dict | None]) -> 
         page, builder = render_index(args.list, playlists, output_dir,
                                      args.list.settings["theme"])
         output_dir.mkdir(parents=True, exist_ok=True)
-        core.write_atomically(path, page)
+        cli.write_atomically(path, page)
     except OSError as error:
-        core.log(f"FAILED: index {path}: {error.strerror or error}")
+        common.log(f"FAILED: index {path}: {error.strerror or error}")
         return False
-    core.log(f"Saved index: {path}")
+    common.log(f"Saved index: {path}")
     for note in builder.console_notes(advice=not args.index):
-        core.log(f"  {note}")
+        common.log(f"  {note}")
     return True
 
 
@@ -1423,7 +1423,7 @@ def reverse_row(row: str) -> tuple[str, str | None, str | None, str | None, str 
     if youtube:
         ref = youtube.group(1)
     elif page:
-        ref = core.id_in_name(urllib.parse.unquote(page.group(1)), playlists=False)
+        ref = cli.id_in_name(urllib.parse.unquote(page.group(1)), playlists=False)
     elif file:
         ref = urllib.parse.unquote(file.group(1))   # quoted: no "&amp;" in it
     elif lost:
@@ -1518,8 +1518,8 @@ def folder_lines(folder: Path) -> list[str]:
     Names the list would read otherwise (#…, >…) are written too: he
     corrects them by hand."""
     names = [path.name for path in folder.iterdir()
-             if path.is_file() and path.suffix.lower().lstrip(".") in player.VIDEO_EXTENSIONS
-             and not core.FORMAT_PART_RE.search(path.name)]
+             if path.is_file() and path.suffix.lower().lstrip(".") in common.VIDEO_EXTENSIONS
+             and not cli.FORMAT_PART_RE.search(path.name)]
     return sorted(names, key=lambda name: (name.casefold(), name))
 
 
@@ -1597,14 +1597,14 @@ def write_reverse(lines: list[str], count: int, target: Path, taken: Path | None
         target.parent.mkdir(parents=True, exist_ok=True)   # as -o makes its folder
         # as every file the program writes: bytes, the same line ends on every system
         # (as text, Windows would turn each "\n" into "\r\n")
-        core.write_atomically(target, "".join(f"{line}\n" for line in lines))
+        cli.write_atomically(target, "".join(f"{line}\n" for line in lines))
     except OSError as error:
-        core.log(f"FAILED: cannot write the list '{target}': {error.strerror or error}; "
+        common.log(f"FAILED: cannot write the list '{target}': {error.strerror or error}; "
                  f"nothing was written")
         return 1
     if taken:
-        core.log(f"Note: {taken} exists, so the list went to {target}.")
-    core.log(f"Saved list: {target} ({count} video{'' if count == 1 else 's'})")
+        common.log(f"Note: {taken} exists, so the list went to {target}.")
+    common.log(f"Saved list: {target} ({count} video{'' if count == 1 else 's'})")
     return 0
 
 
@@ -1633,15 +1633,15 @@ def channel_videos_url(text: str) -> str:
     Raises ListFileError for anything else, a video or playlist named."""
     text = text.strip()
     if text.startswith("@"):
-        text = f"{core.YOUTUBE}/{text}"
+        text = f"{common.YOUTUBE}/{text}"
     elif CHANNEL_ID.fullmatch(text):
-        text = f"{core.YOUTUBE}/channel/{text}"
+        text = f"{common.YOUTUBE}/channel/{text}"
     elif "://" not in text and text.lower().startswith(YOUTUBE_HOSTS):
         text = "https://" + text
     found = CHANNEL_ADDRESS.fullmatch(text)
     if found:
         return found.group(1) + "/videos"
-    if core.video_id_from_url(text) or core.playlist_id_from_url(text):
+    if cli.video_id_from_url(text) or cli.playlist_id_from_url(text):
         raise ListFileError(f"--channel takes a channel, not a video or playlist: {text}")
     raise ListFileError(f"--channel: not a YouTube channel: {text} (e.g. "
                         "https://www.youtube.com/@name, @name or a channel id UC…)")
@@ -1717,7 +1717,7 @@ def approximate_comment(entry: dict) -> str | None:
         return None
     approximate, unit = found
     shown = approximate.strftime("%Y" if unit == 366 else "%m.%Y" if unit == 31
-                                 else core.DATE_FORMAT)
+                                 else common.DATE_FORMAT)
     return f"// ~{shown}"
 
 
@@ -1740,9 +1740,9 @@ def fetch_channel(url: str, args: argparse.Namespace):
     when it is reached (so stopping early saves the rest)."""
     opts = {"skip_download": True, "extract_flat": "in_playlist", "noprogress": True,
             "quiet": True, "extractor_args": {"youtubetab": {"approximate_date": [""]},
-                                              "youtube": core.WHOLE_LIST}}
+                                              "youtube": cli.WHOLE_LIST}}
     if args.cookies:
-        opts["cookiesfrombrowser"] = core.cookies_spec(args.cookies)
+        opts["cookiesfrombrowser"] = cli.cookies_spec(args.cookies)
     with yt_dlp.YoutubeDL(opts) as ydl:
         info = ydl.extract_info(url, download=False, process=False)
         for _ in range(3):  # follow a redirect to the real list, as fetch_playlist()
@@ -1759,8 +1759,8 @@ def check_video(video_id: str, args: argparse.Namespace) -> tuple[dt.date | None
     and its title in the video's own language (yt-dlp's videoDetails title:
     the channel's list gives it in the language asked for, often translated),
     from its own data: one request."""
-    info = core.fetch_formats(f"{core.YOUTUBE}/watch?v={video_id}", args)
-    return core.published_day(info), info.get("title")
+    info = cli.fetch_formats(f"{common.YOUTUBE}/watch?v={video_id}", args)
+    return common.published_day(info), info.get("title")
 
 
 def channel_list(args: argparse.Namespace) -> int:
@@ -1774,18 +1774,18 @@ def channel_list(args: argparse.Namespace) -> int:
     # [id, title as listed, exact day (last:N: the approximate one as a comment)
     #  or None, the list's approximate day or None, the original title or None]
     chosen, read = [], 0
-    core.log(f"Reading the videos of {url} (newest first)...")
+    common.log(f"Reading the videos of {url} (newest first)...")
     try:
         entries = fetch_channel(url, args)
         channel = next(entries)
         for entry in entries:
-            video_id = core.entry_video_id(entry)
+            video_id = cli.entry_video_id(entry)
             if not video_id or entry.get("live_status") == "is_upcoming":
                 continue
             read += 1
             approximate = (approximate_day(entry) or [None])[0]
             if read % PROGRESS_EVERY == 0:
-                core.log(f"Reading the channel's list: {read:,} videos"
+                common.log(f"Reading the channel's list: {read:,} videos"
                          + (f", now at {approximate.strftime('%m.%Y')}" if approximate else "")
                          + "...")
             if period is None:
@@ -1801,25 +1801,25 @@ def channel_list(args: argparse.Namespace) -> int:
                 chosen.append([video_id, entry.get("title"), None, approximate, None])
         entries.close()
     except KeyboardInterrupt:
-        core.log("Interrupted (Ctrl+C) while reading the channel: nothing was written.")
+        common.log("Interrupted (Ctrl+C) while reading the channel: nothing was written.")
         return 130
     except yt_dlp.utils.DownloadError:
-        core.log(f"FAILED: {url}")              # yt-dlp has already said why
+        common.log(f"FAILED: {url}")              # yt-dlp has already said why
         return 1
     except yt_dlp.utils.ExtractorError as error:   # from a later page, read lazily
-        core.log(f"FAILED: {url}: {core.failure_reason(error)}")
+        common.log(f"FAILED: {url}: {cli.failure_reason(error)}")
         return 1
     if period:
-        core.log(f"Read {core.plural(read, 'video')} of the list; "
-                 f"{core.plural(len(chosen), 'video')} may be from the period.")
+        common.log(f"Read {cli.plural(read, 'video')} of the list; "
+                 f"{cli.plural(len(chosen), 'video')} may be from the period.")
         if limit is not None and len(chosen) > limit:
             default = " (the default)" if getattr(args, "take", None) is None else ""
-            core.log(f"That is more than --take {limit}{default} to check one by one (a "
+            common.log(f"That is more than --take {limit}{default} to check one by one (a "
                      f"request each); give --take {len(chosen)} or --take all, or a shorter "
                      f"period. Nothing was written.")
             return 1
         if chosen:
-            core.log(f"Checking the date of each, with a pause of {CHECK_PAUSE[0]}–"
+            common.log(f"Checking the date of each, with a pause of {CHECK_PAUSE[0]}–"
                      f"{CHECK_PAUSE[1]} s between them...")
         try:
             for number, video in enumerate(chosen, 1):
@@ -1828,28 +1828,28 @@ def channel_list(args: argparse.Namespace) -> int:
                 try:
                     video[2], video[4] = check_video(video[0], args)
                 except Exception as error:
-                    if core.no_connection(error):   # every check after it would fail too
-                        core.log(f"FAILED: no connection to YouTube "
-                                 f"({core.failure_reason(error)}): nothing was written. Run "
+                    if cli.no_connection(error):   # every check after it would fail too
+                        common.log(f"FAILED: no connection to YouTube "
+                                 f"({cli.failure_reason(error)}): nothing was written. Run "
                                  f"the same command again when the connection is back.")
                         return 1
-                    core.log(f"  {number}/{len(chosen)} {video[0]}: date not read "
-                             f"({core.failure_reason(error)}); kept in the list")
+                    common.log(f"  {number}/{len(chosen)} {video[0]}: date not read "
+                             f"({cli.failure_reason(error)}); kept in the list")
                     continue
-                shown = video[2].strftime(core.DATE_FORMAT) if video[2] else "no date"
-                core.log(f"  {number}/{len(chosen)} {video[0]}: {shown}")
+                shown = video[2].strftime(common.DATE_FORMAT) if video[2] else "no date"
+                common.log(f"  {number}/{len(chosen)} {video[0]}: {shown}")
         except KeyboardInterrupt:
-            core.log("Interrupted (Ctrl+C) while checking the dates: nothing was written.")
+            common.log("Interrupted (Ctrl+C) while checking the dates: nothing was written.")
             return 130
         chosen = [video for video in chosen
                   if video[2] is None or period[0] <= video[2] <= period[1]]
     if not chosen:
-        core.log("No videos of the channel in the period; nothing was written.")
+        common.log("No videos of the channel in the period; nothing was written.")
         return 0
     name = channel.get("channel") or channel.get("uploader") or channel.get("title") or url
     lines = [f"# {name}",
              f"// {url}, {args.channel[2]}: made by yt2html --channel on "
-             f"{dt.date.today().strftime(core.DATE_FORMAT)}; "
+             f"{dt.date.today().strftime(common.DATE_FORMAT)}; "
              # a period asks each video, whose answer has the original title; last:N
              # asks none, so its titles are the list's (the user, 06.12.2026: two notes)
              + ("original titles" if period else "titles as YouTube lists them (may be "
@@ -1863,7 +1863,7 @@ def channel_list(args: argparse.Namespace) -> int:
         if original and title and title != original:
             lines.append(f"// listed as: {title}")
         if period:
-            lines.append(f"= !date: {day.strftime(core.DATE_FORMAT)}" if day
+            lines.append(f"= !date: {day.strftime(common.DATE_FORMAT)}" if day
                          else "// date not read")
         elif day:
             lines.append(day)

@@ -6,7 +6,7 @@ and languages, which go with the saved transcript."""
 import datetime as dt
 import json
 
-import yt2html
+from yt2html import cli, common
 
 SUMMARY = {"type": "video_summary", "title": "AI-generated video summary",
            "paragraphs": ["A fresh summary."]}
@@ -16,53 +16,53 @@ CARD = [{"title": "A card", "url": "https://www.youtube.com/watch?v=CARDVIDEO01"
 
 
 def run(capsys, *argv):
-    code = yt2html.main(list(argv))
+    code = cli.main(list(argv))
     return code, capsys.readouterr().out
 
 
 def read_now(**more):
     """Fresh data whose watch page was read now."""
-    return {"id": "TESTVIDEO01", yt2html.MARKERS_KEY: [], yt2html.EXTRAS_KEY: [SUMMARY],
-            yt2html.LICENSE_KEY: LICENSE, yt2html.CHANNEL_AVATAR_KEY: AVATAR,
-            yt2html.CAPTION_KEY: {"language": "de", "kind": "asr"},
-            yt2html.ORIGINAL_AUDIO_KEY: "de", yt2html.TRANSLATIONS_KEY: {"xx": "X"}, **more}
+    return {"id": "TESTVIDEO01", common.MARKERS_KEY: [], common.EXTRAS_KEY: [SUMMARY],
+            common.LICENSE_KEY: LICENSE, common.CHANNEL_AVATAR_KEY: AVATAR,
+            common.CAPTION_KEY: {"language": "de", "kind": "asr"},
+            common.ORIGINAL_AUDIO_KEY: "de", common.TRANSLATIONS_KEY: {"xx": "X"}, **more}
 
 
 def test_a_watch_page_read_now_gives_the_top(info):
-    info.update({yt2html.EXTRAS_KEY: [], yt2html.LICENSE_KEY: {"title": "License", "runs": []},
-                 yt2html.CHANNEL_AVATAR_KEY: "https://yt3.ggpht.test/old",
-                 yt2html.CAPTION_KEY: {"language": "en", "kind": "asr"},
-                 yt2html.ORIGINAL_AUDIO_KEY: "en", yt2html.TRANSLATIONS_KEY: {"pl": "Polish"},
-                 yt2html.NOT_SAVED_KEY: {"cards": {"reason": "the video page was not read"},
+    info.update({common.EXTRAS_KEY: [], common.LICENSE_KEY: {"title": "License", "runs": []},
+                 common.CHANNEL_AVATAR_KEY: "https://yt3.ggpht.test/old",
+                 common.CAPTION_KEY: {"language": "en", "kind": "asr"},
+                 common.ORIGINAL_AUDIO_KEY: "en", common.TRANSLATIONS_KEY: {"pl": "Polish"},
+                 common.NOT_SAVED_KEY: {"cards": {"reason": "the video page was not read"},
                                          "watch page": {"reason": "could not be read (x)"}}})
-    yt2html.refresh_saved(info, read_now(**{yt2html.CARDS_KEY: CARD}))
-    assert info[yt2html.EXTRAS_KEY] == [SUMMARY] and info[yt2html.LICENSE_KEY] == LICENSE
-    assert info[yt2html.CHANNEL_AVATAR_KEY] == AVATAR and info[yt2html.CARDS_KEY] == CARD
+    cli.refresh_saved(info, read_now(**{common.CARDS_KEY: CARD}))
+    assert info[common.EXTRAS_KEY] == [SUMMARY] and info[common.LICENSE_KEY] == LICENSE
+    assert info[common.CHANNEL_AVATAR_KEY] == AVATAR and info[common.CARDS_KEY] == CARD
     # the cards came: their note goes; the page's own note is the download's
-    assert set(info[yt2html.NOT_SAVED_KEY]) == {"watch page"}
+    assert set(info[common.NOT_SAVED_KEY]) == {"watch page"}
     # the transcript's track and languages stay those of the saved transcript
-    assert info[yt2html.CAPTION_KEY] == {"language": "en", "kind": "asr"}
-    assert (info[yt2html.ORIGINAL_AUDIO_KEY], info[yt2html.TRANSLATIONS_KEY]) == ("en", {"pl": "Polish"})
-    assert not any(key in entry for entry in info.get(yt2html.PREVIOUS_KEY) or []
-                   for key in (yt2html.EXTRAS_KEY, yt2html.LICENSE_KEY))   # no history of these
+    assert info[common.CAPTION_KEY] == {"language": "en", "kind": "asr"}
+    assert (info[common.ORIGINAL_AUDIO_KEY], info[common.TRANSLATIONS_KEY]) == ("en", {"pl": "Polish"})
+    assert not any(key in entry for entry in info.get(common.PREVIOUS_KEY) or []
+                   for key in (common.EXTRAS_KEY, common.LICENSE_KEY))   # no history of these
     # no license now: none; the avatar not found: the saved one; the cards not asked: kept
-    yt2html.refresh_saved(info, read_now(**{yt2html.LICENSE_KEY: None,
-                                            yt2html.CHANNEL_AVATAR_KEY: None}))
-    assert info[yt2html.LICENSE_KEY] is None and info[yt2html.CHANNEL_AVATAR_KEY] == AVATAR
-    assert info[yt2html.CARDS_KEY] == CARD
-    yt2html.refresh_saved(info, read_now(**{yt2html.CARDS_KEY: []}))   # none now: none
-    assert info[yt2html.CARDS_KEY] == []
+    cli.refresh_saved(info, read_now(**{common.LICENSE_KEY: None,
+                                            common.CHANNEL_AVATAR_KEY: None}))
+    assert info[common.LICENSE_KEY] is None and info[common.CHANNEL_AVATAR_KEY] == AVATAR
+    assert info[common.CARDS_KEY] == CARD
+    cli.refresh_saved(info, read_now(**{common.CARDS_KEY: []}))   # none now: none
+    assert info[common.CARDS_KEY] == []
 
 
 def test_a_watch_page_not_read_now_changes_nothing(info):
-    info.update({yt2html.EXTRAS_KEY: [SUMMARY], yt2html.LICENSE_KEY: LICENSE,
-                 yt2html.CHANNEL_AVATAR_KEY: AVATAR, yt2html.CARDS_KEY: CARD})
+    info.update({common.EXTRAS_KEY: [SUMMARY], common.LICENSE_KEY: LICENSE,
+                 common.CHANNEL_AVATAR_KEY: AVATAR, common.CARDS_KEY: CARD})
     before = json.loads(json.dumps(info))
-    yt2html.refresh_saved(info, {"id": "TESTVIDEO01", yt2html.MARKERS_KEY: None,
-                                 yt2html.EXTRAS_KEY: None, yt2html.LICENSE_KEY: None,
-                                 yt2html.CHANNEL_AVATAR_KEY: None, yt2html.CARDS_KEY: None})
-    for key in (yt2html.EXTRAS_KEY, yt2html.LICENSE_KEY, yt2html.CHANNEL_AVATAR_KEY,
-                yt2html.CARDS_KEY):
+    cli.refresh_saved(info, {"id": "TESTVIDEO01", common.MARKERS_KEY: None,
+                                 common.EXTRAS_KEY: None, common.LICENSE_KEY: None,
+                                 common.CHANNEL_AVATAR_KEY: None, common.CARDS_KEY: None})
+    for key in (common.EXTRAS_KEY, common.LICENSE_KEY, common.CHANNEL_AVATAR_KEY,
+                common.CARDS_KEY):
         assert info[key] == before[key]
 
 
@@ -70,13 +70,13 @@ def test_the_page_after_a_refresh_shows_them(capsys, saved, youtube, monkeypatch
     def fetch_info(source, args):
         fresh = json.loads(json.dumps(info))
         fresh.update(read_now())
-        fresh[yt2html.ARCHIVED_KEY] = dt.date.today().isoformat()
+        fresh[common.ARCHIVED_KEY] = dt.date.today().isoformat()
         return fresh
-    monkeypatch.setattr(yt2html, "fetch_info", fetch_info)
+    monkeypatch.setattr(cli, "fetch_info", fetch_info)
     code, out = run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "refresh",
                     "--transcript")
     assert code == 0, out
     data = json.loads(saved.read_text("utf-8"))
-    assert data[yt2html.EXTRAS_KEY] == [SUMMARY] and data[yt2html.LICENSE_KEY] == LICENSE
+    assert data[common.EXTRAS_KEY] == [SUMMARY] and data[common.LICENSE_KEY] == LICENSE
     html = next(saved.parent.glob("*[[]TESTVIDEO01[]].html")).read_text("utf-8")
     assert "A fresh summary." in html and "Creative Commons" in html

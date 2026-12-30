@@ -3,7 +3,7 @@
 import pytest
 import yt_dlp
 
-import yt2html
+from yt2html import cli, common
 
 PLAYLIST = "https://www.youtube.com/playlist?list=PLtest1234567890"
 
@@ -32,7 +32,7 @@ def youtube(monkeypatch, info):
 
     def fetch_info(source, args):
         FakeYouTube.fetched.append(source)
-        video_id = yt2html.video_id_from_url(source)
+        video_id = cli.video_id_from_url(source)
         if video_id in FakeYouTube.broken:
             raise yt_dlp.utils.DownloadError("Private video")
         return {**info, "id": video_id}
@@ -43,8 +43,8 @@ def youtube(monkeypatch, info):
             raise yt_dlp.utils.DownloadError("The playlist does not exist")
         return {"title": "Test playlist", "entries": FakeYouTube.playlists[source]}
 
-    monkeypatch.setattr(yt2html, "fetch_info", fetch_info)
-    monkeypatch.setattr(yt2html, "fetch_playlist", fetch_playlist)
+    monkeypatch.setattr(cli, "fetch_info", fetch_info)
+    monkeypatch.setattr(cli, "fetch_playlist", fetch_playlist)
     return FakeYouTube
 
 
@@ -53,7 +53,7 @@ def pages(folder):
 
 
 def test_all_videos_are_archived_in_playlist_order(tmp_path, capsys, youtube):
-    assert yt2html.main([PLAYLIST, "-o", str(tmp_path)]) == 0
+    assert cli.main([PLAYLIST, "-o", str(tmp_path)]) == 0
     out = capsys.readouterr().out
     assert youtube.fetched == [PLAYLIST, url(1), url(2), url(3)]
     assert 'Playlist "Test playlist": 3 videos.' in out
@@ -63,41 +63,41 @@ def test_all_videos_are_archived_in_playlist_order(tmp_path, capsys, youtube):
 
 def test_video_twice_in_the_playlist(tmp_path, capsys, youtube):
     youtube.playlists[PLAYLIST] = [entry(1), entry(1), entry(2)]
-    yt2html.main([PLAYLIST, "-o", str(tmp_path)])
+    cli.main([PLAYLIST, "-o", str(tmp_path)])
     assert youtube.fetched == [PLAYLIST, url(1), url(2)]
     assert 'Playlist "Test playlist": 3 videos (1 duplicate ignored).' in capsys.readouterr().out
 
 
 def test_existing_pages_are_skipped_and_rerun_fetches_only_the_list(tmp_path, capsys, youtube):
     (tmp_path / "Earlier [TESTVIDEO02].html").write_text("old")
-    yt2html.main([PLAYLIST, "-o", str(tmp_path)])
+    cli.main([PLAYLIST, "-o", str(tmp_path)])
     assert youtube.fetched == [PLAYLIST, url(1), url(3)]
     assert "Done: 2 saved, 1 skipped (page exists), 0 failed." in capsys.readouterr().out
     youtube.fetched.clear()
-    yt2html.main([PLAYLIST, "-o", str(tmp_path)])
+    cli.main([PLAYLIST, "-o", str(tmp_path)])
     assert youtube.fetched == [PLAYLIST]       # new episodes would be found here
     assert "Done: 0 saved, 3 skipped (page exists), 0 failed." in capsys.readouterr().out
 
 
 def test_failed_video_does_not_stop_the_playlist_and_is_retried(tmp_path, capsys, youtube):
     youtube.broken = {"TESTVIDEO02"}
-    assert yt2html.main([PLAYLIST, "-o", str(tmp_path)]) == 1
+    assert cli.main([PLAYLIST, "-o", str(tmp_path)]) == 1
     out = capsys.readouterr().out
     assert f"FAILED: {url(2)}" in out
     assert "Done: 2 saved, 0 skipped (page exists), 1 failed." in out
     youtube.broken, youtube.fetched = set(), []
-    assert yt2html.main([PLAYLIST, "-o", str(tmp_path)]) == 0
+    assert cli.main([PLAYLIST, "-o", str(tmp_path)]) == 0
     assert youtube.fetched == [PLAYLIST, url(2)]  # nothing remembered, only the pages
 
 
 def test_video_given_before_the_playlist_is_archived_once(tmp_path, youtube):
-    yt2html.main([url(2), PLAYLIST, "-o", str(tmp_path)])
+    cli.main([url(2), PLAYLIST, "-o", str(tmp_path)])
     # the playlists are read first, then the videos, in the command's order
     assert youtube.fetched == [PLAYLIST, url(2), url(1), url(3)]
 
 
 def test_video_given_after_the_playlist_is_archived_once(tmp_path, capsys, youtube):
-    yt2html.main([PLAYLIST, url(2), "-o", str(tmp_path)])
+    cli.main([PLAYLIST, url(2), "-o", str(tmp_path)])
     assert youtube.fetched == [PLAYLIST, url(1), url(2), url(3)]
     assert f"Ignored duplicate: {url(2)}" in capsys.readouterr().out
 
@@ -105,14 +105,14 @@ def test_video_given_after_the_playlist_is_archived_once(tmp_path, capsys, youtu
 def test_two_playlists_with_a_common_video(tmp_path, capsys, youtube):
     other = "https://www.youtube.com/playlist?list=PLother123456789"
     youtube.playlists[other] = [entry(3), entry(4)]
-    yt2html.main([PLAYLIST, other, "-o", str(tmp_path)])
+    cli.main([PLAYLIST, other, "-o", str(tmp_path)])
     assert youtube.fetched == [PLAYLIST, other, url(1), url(2), url(3), url(4)]
     assert 'Playlist "Test playlist": 2 videos (1 duplicate ignored).' in capsys.readouterr().out
 
 
 def test_playlist_that_cannot_be_read_counts_as_one_failure(tmp_path, capsys, youtube):
     missing = "https://www.youtube.com/playlist?list=PLmissing1234567"
-    assert yt2html.main([missing, url(5), "-o", str(tmp_path)]) == 1
+    assert cli.main([missing, url(5), "-o", str(tmp_path)]) == 1
     out = capsys.readouterr().out
     assert f"FAILED: {missing}" in out
     assert "Done: 1 saved, 0 skipped (page exists), 1 failed." in out
@@ -120,7 +120,7 @@ def test_playlist_that_cannot_be_read_counts_as_one_failure(tmp_path, capsys, yo
 
 def test_empty_playlist(tmp_path, capsys, youtube):
     youtube.playlists[PLAYLIST] = []
-    assert yt2html.main([PLAYLIST, "-o", str(tmp_path)]) == 0
+    assert cli.main([PLAYLIST, "-o", str(tmp_path)]) == 0
     out = capsys.readouterr().out
     assert 'Playlist "Test playlist": 0 videos.' in out
     assert "Done: 0 saved, 0 skipped (page exists), 0 failed." in out
@@ -129,20 +129,20 @@ def test_empty_playlist(tmp_path, capsys, youtube):
 def test_playlist_in_a_list_file(tmp_path, youtube):
     listing = tmp_path / "list.txt"
     listing.write_text(f"{url(5)}\n{PLAYLIST}\n", encoding="utf-8")
-    yt2html.main(["--index", str(listing), "-o", str(tmp_path)])
+    cli.main(["--index", str(listing), "-o", str(tmp_path)])
     # the playlist is read first (before any download), then the videos in order
     assert youtube.fetched == [PLAYLIST, url(5), url(1), url(2), url(3)]
 
 
 def test_bare_playlist_id(tmp_path, youtube):
     youtube.playlists["PLtest1234567890"] = [entry(1)]
-    yt2html.main(["PLtest1234567890", "-o", str(tmp_path)])
+    cli.main(["PLtest1234567890", "-o", str(tmp_path)])
     assert youtube.fetched == ["PLtest1234567890", url(1)]
 
 
 def test_watch_url_with_list_is_one_video(tmp_path, youtube):
     single = f"{url(1)}&list=PLtest1234567890"
-    yt2html.main([single, "-o", str(tmp_path)])
+    cli.main([single, "-o", str(tmp_path)])
     assert youtube.fetched == [single]
 
 
@@ -154,7 +154,7 @@ def test_watch_url_with_list_is_one_video(tmp_path, youtube):
     ({"_type": "url", "url": "https://www.youtube.com/@channel"}, None),
 ])
 def test_entry_video_id(item, expected):
-    assert yt2html.entry_video_id(item) == expected
+    assert cli.entry_video_id(item) == expected
 
 
 class FakePlaylistYDL:
@@ -186,15 +186,15 @@ def test_fetch_playlist_reads_only_the_list(monkeypatch):
         "short": {"_type": "url", "url": "real", "ie_key": "YoutubeTab"},
         "real": {"_type": "playlist", "id": "PLx", "title": "Python course", "entries": entries()},
     }
-    monkeypatch.setattr(yt2html.yt_dlp, "YoutubeDL", FakePlaylistYDL)
-    args = yt2html.parse_args(["x", "--cookies", "firefox"])
-    found = yt2html.fetch_playlist("short", args)
+    monkeypatch.setattr(cli.yt_dlp, "YoutubeDL", FakePlaylistYDL)
+    args = cli.parse_args(["x", "--cookies", "firefox"])
+    found = cli.fetch_playlist("short", args)
     assert found["title"] == "Python course"
     assert [i["id"] for i in found["entries"]] == ["TESTVIDEO01", "TESTVIDEO02"]
     assert FakePlaylistYDL.calls == [("short", False), ("real", False)]
     assert FakePlaylistYDL.opts["extract_flat"] == "in_playlist"
     assert FakePlaylistYDL.opts["cookiesfrombrowser"] == ("firefox", None, None, None)
-    assert FakePlaylistYDL.opts["extractor_args"] == {"youtube": yt2html.WHOLE_LIST}
+    assert FakePlaylistYDL.opts["extractor_args"] == {"youtube": cli.WHOLE_LIST}
 
 
 def test_a_list_sent_in_part_is_an_error_not_a_shorter_list():
@@ -205,7 +205,7 @@ def test_a_list_sent_in_part_is_an_error_not_a_shorter_list():
     from yt_dlp.extractor.youtube import YoutubeTabIE
 
     def later_page(opts):
-        ie = YoutubeTabIE(yt2html.yt_dlp.YoutubeDL({**opts, "quiet": True,
+        ie = YoutubeTabIE(cli.yt_dlp.YoutubeDL({**opts, "quiet": True,
                                                     "no_warnings": True}))
         ie._call_api = lambda **kwargs: {}            # the answer, without the list
         ie._extract_context = lambda *a, **k: {}
@@ -213,21 +213,21 @@ def test_a_list_sent_in_part_is_an_error_not_a_shorter_list():
                                     check_get_keys="onResponseReceivedActions")
 
     assert later_page({}) is None
-    with pytest.raises(yt2html.yt_dlp.utils.ExtractorError, match="Incomplete data received"):
-        later_page({"extractor_args": {"youtube": yt2html.WHOLE_LIST}})
+    with pytest.raises(cli.yt_dlp.utils.ExtractorError, match="Incomplete data received"):
+        later_page({"extractor_args": {"youtube": cli.WHOLE_LIST}})
 
 
 def test_fetch_playlist_rejects_a_video(monkeypatch):
     FakePlaylistYDL.answers = {"v": {"id": "TESTVIDEO01", "title": "A video"}}
-    monkeypatch.setattr(yt2html.yt_dlp, "YoutubeDL", FakePlaylistYDL)
+    monkeypatch.setattr(cli.yt_dlp, "YoutubeDL", FakePlaylistYDL)
     with pytest.raises(ValueError, match="does not lead to a playlist"):
-        yt2html.fetch_playlist("v", yt2html.parse_args(["x"]))
+        cli.fetch_playlist("v", cli.parse_args(["x"]))
 
 
 def test_ctrl_c_during_comments_saves_the_page_and_stops(tmp_path, capsys, youtube, info,
                                                          monkeypatch):
     """yt-dlp ends only the comments on Ctrl+C (comment_count None); the run stops."""
-    plain_fetch = yt2html.fetch_info
+    plain_fetch = cli.fetch_info
 
     def fetch(source, args):
         result = plain_fetch(source, args)
@@ -235,8 +235,8 @@ def test_ctrl_c_during_comments_saves_the_page_and_stops(tmp_path, capsys, youtu
             result.update(comments=result["comments"][:2], comment_count=None)
         return result
 
-    monkeypatch.setattr(yt2html, "fetch_info", fetch)
-    assert yt2html.main([PLAYLIST, "-o", str(tmp_path)]) == 130
+    monkeypatch.setattr(cli, "fetch_info", fetch)
+    assert cli.main([PLAYLIST, "-o", str(tmp_path)]) == 130
     out = capsys.readouterr().out
     assert youtube.fetched == [PLAYLIST, url(1), url(2)]   # episode 3 not started
     assert len(pages(tmp_path)) == 2
@@ -246,31 +246,31 @@ def test_ctrl_c_during_comments_saves_the_page_and_stops(tmp_path, capsys, youtu
 
 
 def test_ctrl_c_elsewhere_stops_with_a_summary(tmp_path, capsys, youtube, monkeypatch):
-    plain_fetch = yt2html.fetch_info
+    plain_fetch = cli.fetch_info
 
     def fetch(source, args):
         if source == url(2):
             raise KeyboardInterrupt
         return plain_fetch(source, args)
 
-    monkeypatch.setattr(yt2html, "fetch_info", fetch)
-    assert yt2html.main([PLAYLIST, "-o", str(tmp_path)]) == 130
+    monkeypatch.setattr(cli, "fetch_info", fetch)
+    assert cli.main([PLAYLIST, "-o", str(tmp_path)]) == 130
     out = capsys.readouterr().out
     assert len(pages(tmp_path)) == 1
     assert "Done: 1 saved, 0 skipped (page exists), 0 failed." in out
 
 
 def test_disabled_comments_are_not_an_interruption(info):
-    assert not yt2html.comments_interrupted({**info, "comments": None, "comment_count": None})
-    assert not yt2html.comments_interrupted(info)
-    assert yt2html.comments_interrupted({**info, "comment_count": None})
+    assert not cli.comments_interrupted({**info, "comments": None, "comment_count": None})
+    assert not cli.comments_interrupted(info)
+    assert cli.comments_interrupted({**info, "comment_count": None})
 
 
 def test_a_saved_data_file_after_its_playlist_is_a_duplicate(tmp_path, capsys, youtube, info):
     import json
     data = tmp_path / "Episode [TESTVIDEO01].info.json"
     data.write_text(json.dumps({**info, "id": "TESTVIDEO01"}), encoding="utf-8")
-    assert yt2html.main([PLAYLIST, str(data), "-o", str(tmp_path), "--json", "add"]) == 0
+    assert cli.main([PLAYLIST, str(data), "-o", str(tmp_path), "--json", "add"]) == 0
     out = capsys.readouterr().out
     assert out.count(f"Reading {data}") == 1
     assert f"Ignored duplicate: {data} (already in a playlist above)" in out
@@ -279,7 +279,7 @@ def test_a_saved_data_file_after_its_playlist_is_a_duplicate(tmp_path, capsys, y
 # --take: the videos a run takes from YouTube ------------------------------------------------
 
 def test_take_does_a_playlist_in_parts(tmp_path, capsys, youtube):
-    assert yt2html.main([PLAYLIST, "-o", str(tmp_path), "--take", "2"]) == 0
+    assert cli.main([PLAYLIST, "-o", str(tmp_path), "--take", "2"]) == 0
     out = capsys.readouterr().out
     assert youtube.fetched == [PLAYLIST, url(1), url(2)]
     assert out.count("--take 2 reached: the other videos that need YouTube are left for the "
@@ -288,7 +288,7 @@ def test_take_does_a_playlist_in_parts(tmp_path, capsys, youtube):
     assert out.rstrip().endswith("--take 2: 2 of 3 videos that need YouTube were taken; run "
                                  "the same command again for the next ones.")
     youtube.fetched.clear()
-    assert yt2html.main([PLAYLIST, "-o", str(tmp_path), "--take", "2"]) == 0
+    assert cli.main([PLAYLIST, "-o", str(tmp_path), "--take", "2"]) == 0
     out = capsys.readouterr().out
     assert youtube.fetched == [PLAYLIST, url(3)]   # the pages there do not count
     assert "Done: 1 saved, 2 skipped (page exists), 0 failed." in out and "--take 2:" not in out
@@ -298,7 +298,7 @@ def test_take_counts_failures_and_every_source(tmp_path, capsys, youtube):
     youtube.broken = {"TESTVIDEO01"}
     other = "https://www.youtube.com/playlist?list=PLother123456789"
     youtube.playlists[other] = [entry(4), entry(5)]
-    assert yt2html.main([PLAYLIST, url(6), other, "-o", str(tmp_path), "--take", "3"]) == 1
+    assert cli.main([PLAYLIST, url(6), other, "-o", str(tmp_path), "--take", "3"]) == 1
     out = capsys.readouterr().out
     assert youtube.fetched == [PLAYLIST, other, url(1), url(2), url(3)]
     assert "Done: 2 saved, 0 skipped (page exists), 1 failed, 3 left for the next run." in out
@@ -307,7 +307,7 @@ def test_take_counts_failures_and_every_source(tmp_path, capsys, youtube):
 
 
 def test_take_with_page_ovr_says_the_same_ones_come_again(tmp_path, capsys, youtube):
-    yt2html.main([PLAYLIST, "-o", str(tmp_path), "--page", "ovr", "--take", "1"])
+    cli.main([PLAYLIST, "-o", str(tmp_path), "--page", "ovr", "--take", "1"])
     assert capsys.readouterr().out.rstrip().endswith(
         "--take 1: 1 of 3 videos that need YouTube were taken; --page ovr asks YouTube for "
         "every video, so the same command would take the same ones again: give --take 3 or "
@@ -315,30 +315,30 @@ def test_take_with_page_ovr_says_the_same_ones_come_again(tmp_path, capsys, yout
 
 
 def test_take_all_and_the_default(tmp_path, capsys, youtube, monkeypatch):
-    monkeypatch.setattr(yt2html, "DEFAULT_TAKE", 2)
-    yt2html.main([PLAYLIST, "-o", str(tmp_path)])
+    monkeypatch.setattr(cli, "DEFAULT_TAKE", 2)
+    cli.main([PLAYLIST, "-o", str(tmp_path)])
     assert youtube.fetched == [PLAYLIST, url(1), url(2)]
     youtube.fetched.clear()
     capsys.readouterr()
-    yt2html.main([PLAYLIST, "-o", str(tmp_path), "--page", "ovr", "--take", "ALL"])
+    cli.main([PLAYLIST, "-o", str(tmp_path), "--page", "ovr", "--take", "ALL"])
     assert youtube.fetched == [PLAYLIST, url(1), url(2), url(3)]
     assert "left for the next run" not in capsys.readouterr().out
 
 
 def test_taking_counts_a_video_once():
-    args = yt2html.parse_args(["u", "--take", "2"])
+    args = cli.parse_args(["u", "--take", "2"])
     assert (args.take, args.take_limit, args.taken) == (2, 2, set())
-    yt2html.taking(args, "A")
-    yt2html.taking(args, "A")          # the page and then its video: one
-    assert not yt2html.take_exhausted(args)
-    yt2html.taking(args, "B")
-    assert yt2html.take_exhausted(args)
-    yt2html.taking(args, "B")
-    with pytest.raises(yt2html.TakeReached):
-        yt2html.taking(args, "C")
+    cli.taking(args, "A")
+    cli.taking(args, "A")          # the page and then its video: one
+    assert not cli.take_exhausted(args)
+    cli.taking(args, "B")
+    assert cli.take_exhausted(args)
+    cli.taking(args, "B")
+    with pytest.raises(cli.TakeReached):
+        cli.taking(args, "C")
     assert args.taken == {"A", "B"}
-    assert yt2html.parse_args(["u"]).take_limit == yt2html.DEFAULT_TAKE == 100
-    assert yt2html.parse_args(["u", "--take", "all"]).take_limit is None
+    assert cli.parse_args(["u"]).take_limit == cli.DEFAULT_TAKE == 100
+    assert cli.parse_args(["u", "--take", "all"]).take_limit is None
 
 
 @pytest.mark.parametrize("argv, message", [
@@ -354,17 +354,17 @@ def test_taking_counts_a_video_once():
 ])
 def test_take_errors(capsys, argv, message):
     with pytest.raises(SystemExit):
-        yt2html.parse_args(["u", *argv])
+        cli.parse_args(["u", *argv])
     assert message in capsys.readouterr().err
 
 
 def test_take_with_video_formats(capsys, monkeypatch):
     asked = []
-    monkeypatch.setattr(yt2html, "fetch_formats",
-                        lambda source, args: asked.append(source) or {"id": "x", yt2html.DOWNLOAD_KEY: {"deno": True}})
-    monkeypatch.setattr(yt2html, "format_list", lambda info: ["listed"])
-    args = yt2html.parse_args([url(1), url(2), url(3), "--video", "formats", "--take", "2"])
-    assert yt2html.list_formats(args) == 0
+    monkeypatch.setattr(cli, "fetch_formats",
+                        lambda source, args: asked.append(source) or {"id": "x", common.DOWNLOAD_KEY: {"deno": True}})
+    monkeypatch.setattr(cli, "format_list", lambda info: ["listed"])
+    args = cli.parse_args([url(1), url(2), url(3), "--video", "formats", "--take", "2"])
+    assert cli.list_formats(args) == 0
     captured = capsys.readouterr()
     assert asked == [url(1), url(2)]
     assert captured.out.count("listed") == 2 and "listed\n\nlisted" in captured.out

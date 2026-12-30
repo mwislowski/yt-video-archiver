@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-import yt2html_index as index
+from yt2html import index
 from test_players import MEDIA_HANDLERS
 
 pytestmark = pytest.mark.browser

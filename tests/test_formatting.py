@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-import yt2html
+from yt2html import cli, common
 
 
 @pytest.mark.parametrize("value, expected", [
@@ -14,31 +14,31 @@ import yt2html
     (1_230_000, "1.23M"), (45_600_000, "45.6M"), (2_100_000_000, "2.1B"), (None, "—"),
 ])
 def test_format_compact_like_youtube(value, expected):
-    assert yt2html.format_compact(value) == expected
+    assert common.format_compact(value) == expected
 
 
 def test_format_int_uses_no_break_space():
-    assert yt2html.format_int(23_456_789) == "23 456 789"
-    assert yt2html.format_int(None) == "—"
+    assert common.format_int(23_456_789) == "23 456 789"
+    assert common.format_int(None) == "—"
 
 
 @pytest.mark.parametrize("seconds, expected", [(59, "0:59"), (597, "9:57"), (3725, "1:02:05")])
 def test_format_duration(seconds, expected):
-    assert yt2html.format_duration(seconds) == expected
+    assert common.format_duration(seconds) == expected
 
 
 def test_published_date_falls_back_to_upload_date():
-    assert yt2html.published_date({"upload_date": "20080529"}) == "29.05.2008"
-    assert yt2html.published_date({}) == "—"
+    assert common.published_date({"upload_date": "20080529"}) == "29.05.2008"
+    assert common.published_date({}) == "—"
 
 
 def test_resize_avatar_url():
     url = "https://yt3.ggpht.com/ytc/abc=s88-c-k-c0x00ffffff-no-rj"
-    assert yt2html.resize_avatar_url(url) == "https://yt3.ggpht.com/ytc/abc=s80-c-k-c0x00ffffff-no-rj"
+    assert cli.resize_avatar_url(url) == "https://yt3.ggpht.com/ytc/abc=s80-c-k-c0x00ffffff-no-rj"
 
 
 def test_output_file_name_is_sanitised_like_yt_dlp(info, tmp_path):
-    path = yt2html.output_path(info, tmp_path)
+    path = cli.output_path(info, tmp_path)
     assert path.parent == tmp_path
     assert path.name.endswith("[TESTVIDEO01].html")
     for forbidden in ':"|/<>?':
@@ -46,12 +46,12 @@ def test_output_file_name_is_sanitised_like_yt_dlp(info, tmp_path):
 
 
 def test_default_output_folder_is_current_folder():
-    assert Path(yt2html.DEFAULT_OUTPUT_DIR) == Path(".")
+    assert Path(common.DEFAULT_OUTPUT_DIR) == Path(".")
 
 
 class TestLinkify:
     def render(self, text, duration=600):
-        return yt2html.linkify(text, "VID", duration)
+        return common.linkify(text, "VID", duration)
 
     def test_line_and_paragraph_separators_end_a_line(self):
         # the user's choice 20.12.2026 (B): U+2028 and U+2029 from YouTube are
@@ -113,7 +113,7 @@ class TestLinkify:
 
 
 def test_the_letter_on_a_placeholder():
-    assert [yt2html.initial_of(n) for n in
+    assert [common.initial_of(n) for n in
             ("@kasia", "(unknown)", "😀 ola", "łukasz", "123 Studio", "!!!", "", None)] == \
         ["K", "U", "O", "Ł", "1", "", "", ""]
 
@@ -121,10 +121,10 @@ def test_the_letter_on_a_placeholder():
 def test_youtube_texts_break_at_line_separators_and_the_data_stay(info):
     info["description"] = "first\u2028second"
     info["comments"][0]["text"] = "one\u2029two"
-    info[yt2html.EXTRAS_KEY] = [{"type": "video_summary", "title": "Summary",
+    info[common.EXTRAS_KEY] = [{"type": "video_summary", "title": "Summary",
                                 "paragraphs": ["a\u2028b"]}]
     before = copy.deepcopy(info)
-    html = yt2html.render_page(info, None, {}, dt.date(2026, 11, 5),
+    html = cli.render_page(info, None, {}, dt.date(2026, 11, 5),
                                built=dt.datetime(2026, 11, 8, 15, 40))
     assert '<section class="description">first\nsecond' in html
     assert '<div class="text">one\ntwo</div>' in html

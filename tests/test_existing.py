@@ -2,7 +2,7 @@
 
 import pytest
 
-import yt2html
+from yt2html import cli, common
 
 URL = "https://www.youtube.com/watch?v=TESTVIDEO01"
 
@@ -19,7 +19,7 @@ URL = "https://www.youtube.com/watch?v=TESTVIDEO01"
     ("https://example.test/x", None),
 ])
 def test_video_id_from_url(url, expected):
-    assert yt2html.video_id_from_url(url) == expected
+    assert cli.video_id_from_url(url) == expected
 
 
 @pytest.mark.parametrize("url, playlist, channel", [
@@ -36,12 +36,12 @@ def test_video_id_from_url(url, expected):
     ("https://example.test/playlist?list=PLx", None, False),
 ])
 def test_playlist_and_channel_urls(url, playlist, channel):
-    assert yt2html.playlist_id_from_url(url) == playlist
-    assert yt2html.is_channel_url(url) is channel
+    assert cli.playlist_id_from_url(url) == playlist
+    assert cli.is_channel_url(url) is channel
 
 
 def test_channel_url_fails_without_any_request(capsys, tmp_path, fake_fetch):
-    code = yt2html.main(["https://www.youtube.com/@channel", "-o", str(tmp_path)])
+    code = cli.main(["https://www.youtube.com/@channel", "-o", str(tmp_path)])
     assert code == 1 and fake_fetch == []
     assert "this is a channel URL" in capsys.readouterr().out
 
@@ -67,10 +67,10 @@ def test_unrecognised_playlist_is_not_extracted(monkeypatch, tmp_path, capsys):
         def sanitize_info(self, info):
             return info
 
-    monkeypatch.setattr(yt2html.yt_dlp, "YoutubeDL", RecordingYDL)
-    monkeypatch.setattr(yt2html, "add_watch_page_data",
+    monkeypatch.setattr(cli.yt_dlp, "YoutubeDL", RecordingYDL)
+    monkeypatch.setattr(cli, "add_watch_page_data",
                         lambda *a: pytest.fail("the watch page must not be read"))
-    code = yt2html.main(["https://example.test/unusual-link", "-o", str(tmp_path)])
+    code = cli.main(["https://example.test/unusual-link", "-o", str(tmp_path)])
     assert code == 1
     assert used["extract_flat"] == "in_playlist" and used["noplaylist"] is True
     assert "leads to a playlist or channel, not a single video" in capsys.readouterr().out
@@ -81,16 +81,16 @@ def test_existing_page_with_the_id_anywhere_and_any_case(tmp_path, capsys):
     (tmp_path / "Title [TESTVIDEO01] (copy).HTML").write_text("x")
     (tmp_path / "Title [TESTVIDEO01].info.json").write_text("x")      # not a page
     (tmp_path / "Title [TESTVIDEO01].mp4").write_text("x")            # not a page
-    assert yt2html.existing_page(tmp_path, "TESTVIDEO01").name == "Title [TESTVIDEO01] (copy).HTML"
-    assert yt2html.existing_page(tmp_path, "TESTVIDEO0") is None       # the whole id in brackets
+    assert cli.existing_page(tmp_path, "TESTVIDEO01").name == "Title [TESTVIDEO01] (copy).HTML"
+    assert cli.existing_page(tmp_path, "TESTVIDEO0") is None       # the whole id in brackets
 
 
 def test_several_files_with_one_id_get_a_note_once(tmp_path, capsys):
     (tmp_path / "A [TESTVIDEO01].html").write_text("x")
     (tmp_path / "B [TESTVIDEO01].html").write_text("x")
-    yt2html._SEVERAL_NOTED.clear()
-    assert yt2html.existing_page(tmp_path, "TESTVIDEO01").name == "A [TESTVIDEO01].html"
-    assert yt2html.existing_page(tmp_path, "TESTVIDEO01").name == "A [TESTVIDEO01].html"
+    cli._SEVERAL_NOTED.clear()
+    assert cli.existing_page(tmp_path, "TESTVIDEO01").name == "A [TESTVIDEO01].html"
+    assert cli.existing_page(tmp_path, "TESTVIDEO01").name == "A [TESTVIDEO01].html"
     out = capsys.readouterr().out
     assert out.count("Note: several pages for [TESTVIDEO01]") == 1
     assert "A [TESTVIDEO01].html, B [TESTVIDEO01].html; using A [TESTVIDEO01].html" in out
@@ -103,11 +103,11 @@ def test_existing_page_found_by_id_in_any_name(tmp_path):
     sub = tmp_path / "season 1"
     sub.mkdir()
     (sub / "In a subfolder [TESTVIDEO04].html").write_text("x")
-    assert yt2html.existing_page(tmp_path, "TESTVIDEO01").name == "042 My own name [TESTVIDEO01].html"
-    assert yt2html.existing_page(tmp_path, "TESTVIDEO03") is None  # unfinished
-    assert yt2html.existing_page(tmp_path, "TESTVIDEO04") is None  # subfolders are not searched
-    assert yt2html.existing_page(tmp_path, None) is None
-    assert yt2html.existing_page(tmp_path / "missing", "TESTVIDEO01") is None
+    assert cli.existing_page(tmp_path, "TESTVIDEO01").name == "042 My own name [TESTVIDEO01].html"
+    assert cli.existing_page(tmp_path, "TESTVIDEO03") is None  # unfinished
+    assert cli.existing_page(tmp_path, "TESTVIDEO04") is None  # subfolders are not searched
+    assert cli.existing_page(tmp_path, None) is None
+    assert cli.existing_page(tmp_path / "missing", "TESTVIDEO01") is None
 
 
 @pytest.fixture
@@ -117,16 +117,16 @@ def fake_fetch(monkeypatch, info):
 
     def fetch(url, args):
         calls.append(url)
-        return {**info, "id": yt2html.video_id_from_url(url) or info["id"]}
+        return {**info, "id": cli.video_id_from_url(url) or info["id"]}
 
-    monkeypatch.setattr(yt2html, "fetch_info", fetch)
+    monkeypatch.setattr(cli, "fetch_info", fetch)
     return calls
 
 
 def test_existing_page_is_skipped_without_fetching(capsys, tmp_path, fake_fetch):
     page = tmp_path / "Renamed [TESTVIDEO01].html"
     page.write_text("old")
-    code = yt2html.main([URL, "-o", str(tmp_path)])
+    code = cli.main([URL, "-o", str(tmp_path)])
     assert code == 0
     assert fake_fetch == []                      # nothing downloaded
     assert page.read_text() == "old"             # nothing changed
@@ -134,7 +134,7 @@ def test_existing_page_is_skipped_without_fetching(capsys, tmp_path, fake_fetch)
 
 
 def test_new_video_is_saved(capsys, tmp_path, fake_fetch):
-    assert yt2html.main([URL, "-o", str(tmp_path)]) == 0
+    assert cli.main([URL, "-o", str(tmp_path)]) == 0
     assert fake_fetch == [URL]
     assert len(list(tmp_path.glob("*[[]TESTVIDEO01[]].html"))) == 1
     assert not list(tmp_path.glob("*.part"))     # the temporary file is gone
@@ -143,7 +143,7 @@ def test_new_video_is_saved(capsys, tmp_path, fake_fetch):
 def test_overwrite_replaces_the_existing_file_under_its_name(capsys, tmp_path, fake_fetch):
     page = tmp_path / "Renamed [TESTVIDEO01].html"
     page.write_text("old")
-    assert yt2html.main([URL, "-o", str(tmp_path), "--page", "ovr"]) == 0
+    assert cli.main([URL, "-o", str(tmp_path), "--page", "ovr"]) == 0
     assert fake_fetch == [URL]
     assert page.read_text(encoding="utf-8").startswith("<!DOCTYPE html>")
     assert [p.name for p in tmp_path.iterdir()] == ["Renamed [TESTVIDEO01].html"]
@@ -153,10 +153,10 @@ def test_overwrite_replaces_the_existing_file_under_its_name(capsys, tmp_path, f
 def test_skip_also_after_fetching_when_url_has_no_id(capsys, tmp_path, fake_fetch):
     page = tmp_path / "Renamed [TESTVIDEO01].html"
     page.write_text("old")
-    assert yt2html.main(["https://example.test/unusual-link", "-o", str(tmp_path)]) == 0
+    assert cli.main(["https://example.test/unusual-link", "-o", str(tmp_path)]) == 0
     assert page.read_text() == "old"
     capsys.readouterr()
-    assert yt2html.main(["https://example.test/unusual-link", "-o", str(tmp_path),
+    assert cli.main(["https://example.test/unusual-link", "-o", str(tmp_path),
                          "--transcript", "srt"]) == 0
     assert (f"Skipped (page exists): {page}; SRT files are made with the page (--json use "
             "with saved data, --json add, or --page ovr)" in capsys.readouterr().out)
@@ -165,13 +165,13 @@ def test_skip_also_after_fetching_when_url_has_no_id(capsys, tmp_path, fake_fetc
 def test_load_json_always_replaces(capsys, tmp_path, info_file):
     page = info_file.parent / "Renamed [TESTVIDEO01].html"
     page.write_text("old")
-    assert yt2html.main(["--json", "use", str(info_file), "-o", str(info_file.parent)]) == 0
+    assert cli.main(["--json", "use", str(info_file), "-o", str(info_file.parent)]) == 0
     assert page.read_text(encoding="utf-8").startswith("<!DOCTYPE html>")
 
 
 def test_summary_counts_skipped(capsys, tmp_path, fake_fetch):
     (tmp_path / "Done [TESTVIDEO01].html").write_text("old")
-    yt2html.main([URL, "https://www.youtube.com/watch?v=TESTVIDEO02", "-o", str(tmp_path)])
+    cli.main([URL, "https://www.youtube.com/watch?v=TESTVIDEO02", "-o", str(tmp_path)])
     assert "Done: 1 saved, 1 skipped (page exists), 0 failed." in capsys.readouterr().out
 
 
@@ -181,31 +181,31 @@ def test_interrupted_write_leaves_no_page(tmp_path, monkeypatch):
     def broken_replace(src, dst):
         raise KeyboardInterrupt  # e.g. Ctrl+C just before the rename
 
-    monkeypatch.setattr(yt2html.os, "replace", broken_replace)
+    monkeypatch.setattr(cli.os, "replace", broken_replace)
     with pytest.raises(KeyboardInterrupt):
-        yt2html.write_atomically(target, "<html>")
+        cli.write_atomically(target, "<html>")
     assert not target.exists()
-    assert yt2html.existing_page(tmp_path, "TESTVIDEO01") is None
+    assert cli.existing_page(tmp_path, "TESTVIDEO01") is None
     assert not list(tmp_path.iterdir())             # nor its ".part"
 
 
 def test_a_lone_surrogate_does_not_fail_the_write(tmp_path):
     """Half of a surrogate pair in a text (review C5: the video FAILED): U+FFFD;
     a whole pair stays the character it makes."""
-    yt2html.write_atomically(tmp_path / "a.html", "x\ud83d y 😀 z")
+    cli.write_atomically(tmp_path / "a.html", "x\ud83d y 😀 z")
     assert (tmp_path / "a.html").read_text("utf-8") == "x� y \U0001f600 z"
-    assert yt2html.utf8("ok") == b"ok"
-    assert yt2html.data_text({"id": "x", "title": "a\udc00"}) .decode("utf-8").count("�") == 1
-    assert yt2html.avatar_hue("a\ud83d") == yt2html.avatar_hue("a�")
+    assert common.utf8("ok") == b"ok"
+    assert cli.data_text({"id": "x", "title": "a\udc00"}) .decode("utf-8").count("�") == 1
+    assert common.avatar_hue("a\ud83d") == common.avatar_hue("a�")
 
 
 def test_a_failed_write_leaves_no_part(tmp_path, monkeypatch):
     def refused(src, dst):
         raise OSError(22, "The parameter is incorrect")   # as Windows said (04.12.2026)
 
-    monkeypatch.setattr(yt2html.os, "replace", refused)
+    monkeypatch.setattr(cli.os, "replace", refused)
     with pytest.raises(OSError):
-        yt2html.write_atomically(tmp_path / "list.txt", "x\n")
+        cli.write_atomically(tmp_path / "list.txt", "x\n")
     assert not list(tmp_path.iterdir())
 
 
@@ -231,24 +231,24 @@ def test_a_failed_write_leaves_no_part(tmp_path, monkeypatch):
     ("https://www.youtube.com/watch?v=Z8lf5oWKfj0", "https://www.youtube.com/watch?v=Z8lf5oWKfj0"),
 ])
 def test_source_from_page_name(text, expected):
-    assert yt2html.source_from_page_name(text) == expected
+    assert cli.source_from_page_name(text) == expected
 
 
 def test_page_name_in_the_command():
-    args = yt2html.parse_args(["My page [TESTVIDEO01].html", "Other [TESTVIDEO02].mp4"])
+    args = cli.parse_args(["My page [TESTVIDEO01].html", "Other [TESTVIDEO02].mp4"])
     assert args.sources == ["https://www.youtube.com/watch?v=TESTVIDEO01",
                             "https://www.youtube.com/watch?v=TESTVIDEO02"]
 
 
 def test_page_name_is_not_changed_with_load_json():
-    args = yt2html.parse_args(["--json", "use", "Title [TESTVIDEO01].html"])
+    args = cli.parse_args(["--json", "use", "Title [TESTVIDEO01].html"])
     assert args.sources == ["Title [TESTVIDEO01].html"]
 
 
 def test_overwrite_a_page_given_by_its_name(capsys, tmp_path, fake_fetch):
     page = tmp_path / "Renamed [TESTVIDEO01].html"
     page.write_text("old")
-    assert yt2html.main([page.name, "-o", str(tmp_path), "--page", "ovr"]) == 0
+    assert cli.main([page.name, "-o", str(tmp_path), "--page", "ovr"]) == 0
     assert fake_fetch == ["https://www.youtube.com/watch?v=TESTVIDEO01"]
     assert page.read_text(encoding="utf-8").startswith("<!DOCTYPE html>")
 
@@ -271,7 +271,7 @@ def pictured(saved):
     for comment in data["comments"]:
         if comment.get("author_thumbnail"):
             comment["author_thumbnail"] = AVATAR
-    data[yt2html.EXTRAS_KEY] = [{"type": "people", "title": "People", "people": [
+    data[common.EXTRAS_KEY] = [{"type": "people", "title": "People", "people": [
         {"name": "Person A", "image": PHOTO}, {"name": "Person B", "image": ELSEWHERE}]}]
     saved.write_text(json.dumps(data), encoding="utf-8")
     return saved
@@ -286,7 +286,7 @@ def images_served(monkeypatch, online=True):
         asked.append(url)
         return f"data:image/jpeg;base64,{base64.b64encode(url.encode()).decode()}" if online else None
 
-    monkeypatch.setattr(yt2html, "fetch_image", fetch)
+    monkeypatch.setattr(cli, "fetch_image", fetch)
     return asked
 
 
@@ -304,7 +304,7 @@ def ovr(capsys, saved, monkeypatch):
     """--page ovr, YouTube faked by the saved data."""
     import json
     from test_update import run
-    monkeypatch.setattr(yt2html, "fetch_info",
+    monkeypatch.setattr(cli, "fetch_info",
                         lambda url, args: json.loads(saved.read_text(encoding="utf-8")))
     return run(capsys, URL, "-o", str(saved.parent), "--page", "ovr")
 
@@ -317,12 +317,12 @@ def test_the_page_made_again_takes_its_images_from_the_old_page(capsys, pictured
     asked = images_served(monkeypatch)
     code, out = load(capsys, pictured)
     assert code == 0 and "Downloading 2 images (people, podcast, cards)..." in out, out
-    assert {yt2html.resize_avatar_url(AVATAR), PHOTO, ELSEWHERE} <= set(asked)
+    assert {cli.resize_avatar_url(AVATAR), PHOTO, ELSEWHERE} <= set(asked)
     first = the_page(pictured.parent)
-    assert picture(yt2html.resize_avatar_url(AVATAR)) in first and picture(PHOTO) in first
-    kept = yt2html.images_of_page(next(pictured.parent.glob("*.html")))["keyed"]
-    assert kept[yt2html.image_key(AVATAR)] == picture(yt2html.resize_avatar_url(AVATAR))
-    assert kept[yt2html.image_key(PHOTO)] == picture(PHOTO)
+    assert picture(cli.resize_avatar_url(AVATAR)) in first and picture(PHOTO) in first
+    kept = cli.images_of_page(next(pictured.parent.glob("*.html")))["keyed"]
+    assert kept[cli.image_key(AVATAR)] == picture(cli.resize_avatar_url(AVATAR))
+    assert kept[cli.image_key(PHOTO)] == picture(PHOTO)
     # made again: only the image of another server is asked for
     asked.clear()
     code, out = load(capsys, pictured)
@@ -330,7 +330,7 @@ def test_the_page_made_again_takes_its_images_from_the_old_page(capsys, pictured
     assert "Thumbnail and cover from the existing page." in out
     assert "1 avatar from the existing page." in out
     assert "Downloading 0" not in out
-    assert yt2html.image_key(AVATAR) == "be8d546d09be"   # 12 hex digits of SHA-256 of the address
+    assert cli.image_key(AVATAR) == "be8d546d09be"   # 12 hex digits of SHA-256 of the address
     assert the_page(pictured.parent).count(picture(PHOTO)) == 1
 
 
@@ -344,7 +344,7 @@ def test_offline_the_images_stay_instead_of_placeholders(capsys, pictured, monke
     code, out = ovr(capsys, pictured, monkeypatch)       # everything asked for: nothing comes
     assert code == 0
     html = the_page(pictured.parent)
-    for url in (yt2html.resize_avatar_url(AVATAR), PHOTO, ELSEWHERE):
+    for url in (cli.resize_avatar_url(AVATAR), PHOTO, ELSEWHERE):
         assert picture(url) in html
     assert "could not be downloaded; kept from the existing page." in out
     assert "placeholders used" not in out
@@ -355,7 +355,7 @@ def test_page_ovr_asks_for_every_image_again(capsys, pictured, monkeypatch):
     assert load(capsys, pictured)[0] == 0
     asked.clear()
     assert ovr(capsys, pictured, monkeypatch)[0] == 0
-    assert {yt2html.resize_avatar_url(AVATAR), PHOTO, ELSEWHERE} <= set(asked)
+    assert {cli.resize_avatar_url(AVATAR), PHOTO, ELSEWHERE} <= set(asked)
     assert any("maxresdefault" in url for url in asked)     # the thumbnail too
 
 
@@ -364,7 +364,7 @@ def test_without_the_old_page_s_image_a_placeholder(capsys, pictured, monkeypatc
     code, out = load(capsys, pictured)
     assert code == 0 and "could not be downloaded (placeholders used)." in out
     assert "kept from the existing page" not in out
-    assert yt2html.images_of_page(next(pictured.parent.glob("*.html"))).get("keyed") is None
+    assert cli.images_of_page(next(pictured.parent.glob("*.html"))).get("keyed") is None
 
 
 def test_offline_an_image_of_another_server_stays(capsys, pictured, monkeypatch):
@@ -385,12 +385,12 @@ def test_a_refresh_asks_for_the_thumbnail_and_the_cover_again(capsys, pictured, 
     images_served(monkeypatch)
     assert load(capsys, pictured)[0] == 0
     asked = images_served(monkeypatch)
-    monkeypatch.setattr(yt2html, "fetch_info",
+    monkeypatch.setattr(cli, "fetch_info",
                         lambda url, args: json.loads(pictured.read_text(encoding="utf-8")))
     code, out = run(capsys, "TESTVIDEO01", "-o", str(pictured.parent), "--json", "refresh")
     assert code == 0, out
     assert any("maxresdefault" in url for url in asked) and ELSEWHERE in asked
-    assert yt2html.resize_avatar_url(AVATAR) not in asked and PHOTO not in asked
+    assert cli.resize_avatar_url(AVATAR) not in asked and PHOTO not in asked
 
 
 def test_a_refresh_says_when_the_thumbnail_changed_on_youtube(capsys, pictured, monkeypatch):
@@ -403,7 +403,7 @@ def test_a_refresh_says_when_the_thumbnail_changed_on_youtube(capsys, pictured, 
     from test_update import run
     images_served(monkeypatch)
     assert load(capsys, pictured)[0] == 0
-    monkeypatch.setattr(yt2html, "fetch_info",
+    monkeypatch.setattr(cli, "fetch_info",
                         lambda url, args: json.loads(pictured.read_text(encoding="utf-8")))
 
     def refresh():
@@ -413,7 +413,7 @@ def test_a_refresh_says_when_the_thumbnail_changed_on_youtube(capsys, pictured, 
 
     out = refresh()                                   # YouTube sends the same pictures
     assert "Downloading thumbnail and cover..." in out and "changed on YouTube" not in out
-    old = yt2html.images_of_page(next(pictured.parent.glob("*.html")))
+    old = cli.images_of_page(next(pictured.parent.glob("*.html")))
 
     def served(version):
         """Each address gives its picture with version(address) added: another
@@ -421,26 +421,26 @@ def test_a_refresh_says_when_the_thumbnail_changed_on_youtube(capsys, pictured, 
         def fetch(url):
             url += version(url)
             return f"data:image/jpeg;base64,{base64.b64encode(url.encode()).decode()}"
-        monkeypatch.setattr(yt2html, "fetch_image", fetch)
+        monkeypatch.setattr(cli, "fetch_image", fetch)
 
     # the thumbnail (maxresdefault) and the cover (mqdefault): both
     served(lambda url: "#new" if url.endswith("default.jpg") else "")
     out = refresh()
     assert ("  Thumbnail and cover changed on YouTube since the existing page; the page shows "
             "the new ones (the ones before are not kept).") in out
-    new = yt2html.images_of_page(next(pictured.parent.glob("*.html")))
+    new = cli.images_of_page(next(pictured.parent.glob("*.html")))
     assert new["thumbnail"] != old["thumbnail"] and new["cover"] != old["cover"]
     assert new["keyed"] == old["keyed"]               # the other images as they were
     out = refresh()                                   # the same new ones again: nothing to say
     assert "changed on YouTube" not in out
-    cover = yt2html.cover_url(json.loads(pictured.read_text(encoding="utf-8")))
+    cover = cli.cover_url(json.loads(pictured.read_text(encoding="utf-8")))
     served(lambda url: "#newer" if url == cover else    # only the cover changes
            "#new" if url.endswith("default.jpg") else "")
     out = refresh()
     assert ("  Cover changed on YouTube since the existing page; the page shows the new one "
             "(the one before is not kept).") in out
     # one that does not come is kept from the page, without the note
-    monkeypatch.setattr(yt2html, "fetch_image", lambda url: None)
+    monkeypatch.setattr(cli, "fetch_image", lambda url: None)
     out = refresh()
     assert "kept from the existing page." in out and "changed on YouTube" not in out
 
@@ -450,9 +450,9 @@ def test_a_thumbnail_the_page_did_not_have_is_no_change(capsys, pictured, monkey
     from test_update import run
     images_served(monkeypatch, online=False)
     assert load(capsys, pictured)[0] == 0              # a page without the pictures
-    assert "thumbnail" not in yt2html.images_of_page(next(pictured.parent.glob("*.html")))
+    assert "thumbnail" not in cli.images_of_page(next(pictured.parent.glob("*.html")))
     images_served(monkeypatch)
-    monkeypatch.setattr(yt2html, "fetch_info",
+    monkeypatch.setattr(cli, "fetch_info",
                         lambda url, args: json.loads(pictured.read_text(encoding="utf-8")))
     code, out = run(capsys, "TESTVIDEO01", "-o", str(pictured.parent), "--json", "refresh")
     assert code == 0 and "Downloading thumbnail and cover..." in out
@@ -462,10 +462,10 @@ def test_a_thumbnail_the_page_did_not_have_is_no_change(capsys, pictured, monkey
 def test_only_images_of_youtube_s_servers_are_taken_first():
     for url in ("https://i.ytimg.com/vi/X/mqdefault.jpg", AVATAR, PHOTO,
                 "https://yt3.googleusercontent.com/abc=s176"):
-        assert yt2html.on_youtube(url), url
+        assert cli.on_youtube(url), url
     for url in (ELSEWHERE, "https://ytimg.com.example.org/x.jpg", "https://notytimg.com/x.jpg",
                 "not a url"):
-        assert not yt2html.on_youtube(url), url
+        assert not cli.on_youtube(url), url
 
 
 def test_the_image_notes_follow_the_page_made_again(capsys, pictured, monkeypatch):
@@ -474,7 +474,7 @@ def test_the_image_notes_follow_the_page_made_again(capsys, pictured, monkeypatc
     once the images come, the notes go (the page keeps {})."""
     import datetime as dt
     import json
-    page_notes = lambda: yt2html.page_image_notes(next(pictured.parent.glob("*.html")))
+    page_notes = lambda: cli.page_image_notes(next(pictured.parent.glob("*.html")))
     images_served(monkeypatch, online=False)
     assert load(capsys, pictured)[0] == 0
     notes = page_notes()
@@ -500,22 +500,22 @@ def test_files_at_a_page_found_by_the_fetched_id_name_the_saved_data(capsys, tmp
     page = tmp_path / "Renamed [TESTVIDEO01].html"
     page.write_text("old")
     (tmp_path / "Title [TESTVIDEO01].info.json").write_text("{}", "utf-8")
-    monkeypatch.setattr(yt2html, "download_video", lambda *a, **k: ({}, None, True))
-    assert yt2html.main(["https://example.test/unusual-link", "-o", str(tmp_path), "--video"]) == 0
+    monkeypatch.setattr(cli, "download_video", lambda *a, **k: ({}, None, True))
+    assert cli.main(["https://example.test/unusual-link", "-o", str(tmp_path), "--video"]) == 0
     assert "the saved data are left as they are" in capsys.readouterr().out
 
 
 def test_the_counts_of_images_agree_with_their_number(capsys, monkeypatch):
     """"1 avatar", "2 avatars", "1 image (people, podcast, cards)" (the user, 14.12.2026)."""
-    monkeypatch.setattr(yt2html, "fetch_image", lambda url: "data:image/png;base64,AA")
+    monkeypatch.setattr(cli, "fetch_image", lambda url: "data:image/png;base64,AA")
     one, two = "https://yt3.ggpht.com/one", "https://yt3.ggpht.com/two"
-    kept = {yt2html.image_key(one): "data:image/png;base64,BB"}
-    yt2html.fetch_images({one}, "avatar")
-    yt2html.fetch_images({one, two}, "avatar")
-    yt2html.fetch_images({one}, "image (people, podcast, cards)")
-    yt2html.fetch_images({one, two}, "image (people, podcast, cards)")
-    yt2html.fetch_images({one}, "avatar", kept=kept)
-    yt2html.fetch_images({one, two}, "full-size channel avatar", kept=kept)
+    kept = {cli.image_key(one): "data:image/png;base64,BB"}
+    cli.fetch_images({one}, "avatar")
+    cli.fetch_images({one, two}, "avatar")
+    cli.fetch_images({one}, "image (people, podcast, cards)")
+    cli.fetch_images({one, two}, "image (people, podcast, cards)")
+    cli.fetch_images({one}, "avatar", kept=kept)
+    cli.fetch_images({one, two}, "full-size channel avatar", kept=kept)
     out = capsys.readouterr().out
     assert out.splitlines() == [
         "[yt2html] Downloading 1 avatar...",
@@ -542,18 +542,18 @@ def test_ovr_without_data_says_the_files_lose_their_description(capsys, tmp_path
                  "Renamed [TESTVIDEO01].f251.webm.part",    # parts: not files of the page
                  "Renamed [TESTVIDEO01].f140.m4a"):
         (tmp_path / name).write_bytes(b"x")
-    assert yt2html.main([URL, "-o", str(tmp_path), "--page", "ovr"]) == 0
+    assert cli.main([URL, "-o", str(tmp_path), "--page", "ovr"]) == 0
     out = capsys.readouterr().out
     assert UNDESCRIBED.format("mp4, pl.dubbed.m4a") in out
     # no files: nothing to say
     for name in ("Renamed [TESTVIDEO01].mp4", "Renamed [TESTVIDEO01].pl.dubbed.m4a"):
         (tmp_path / name).unlink()
-    assert yt2html.main([URL, "-o", str(tmp_path), "--page", "ovr"]) == 0
+    assert cli.main([URL, "-o", str(tmp_path), "--page", "ovr"]) == 0
     assert "does not describe" not in capsys.readouterr().out
     # without ovr (a new page beside the files): no note either
     (tmp_path / "Renamed [TESTVIDEO01].html").unlink()
     (tmp_path / "Renamed [TESTVIDEO01].mp4").write_bytes(b"x")
-    assert yt2html.main([URL, "-o", str(tmp_path)]) == 0
+    assert cli.main([URL, "-o", str(tmp_path)]) == 0
     assert "does not describe" not in capsys.readouterr().out
 
 
@@ -563,13 +563,13 @@ def test_ovr_with_saved_data_or_a_record_says_nothing(capsys, tmp_path, fake_fet
     (tmp_path / "Renamed [TESTVIDEO01].mp4").write_bytes(b"x")
     data = tmp_path / "Renamed [TESTVIDEO01].info.json"
     data.write_text("{}", encoding="utf-8")                  # they keep it: --json use shows it
-    assert yt2html.main([URL, "-o", str(tmp_path), "--page", "ovr"]) == 0
+    assert cli.main([URL, "-o", str(tmp_path), "--page", "ovr"]) == 0
     assert "does not describe" not in capsys.readouterr().out
     data.unlink()
     # a record in the data downloaded now (as after --video): described
-    monkeypatch.setattr(yt2html, "fetch_info", lambda url, args: {
-        **info, yt2html.VIDEO_KEY: {"video": {"file": "Renamed [TESTVIDEO01].mp4"}}})
-    assert yt2html.main([URL, "-o", str(tmp_path), "--page", "ovr"]) == 0
+    monkeypatch.setattr(cli, "fetch_info", lambda url, args: {
+        **info, common.VIDEO_KEY: {"video": {"file": "Renamed [TESTVIDEO01].mp4"}}})
+    assert cli.main([URL, "-o", str(tmp_path), "--page", "ovr"]) == 0
     assert "does not describe" not in capsys.readouterr().out
 
 
@@ -578,7 +578,7 @@ def test_ovr_with_video_says_nothing(capsys, tmp_path, fake_fetch, monkeypatch):
     (tmp_path / "Renamed [TESTVIDEO01].mp4").write_bytes(b"x")
 
     def skipped(*args, **named):
-        raise yt2html.VideoSkipped("not in this test")
-    monkeypatch.setattr(yt2html, "download_video", skipped)
-    yt2html.main([URL, "-o", str(tmp_path), "--page", "ovr", "--video"])
+        raise cli.VideoSkipped("not in this test")
+    monkeypatch.setattr(cli, "download_video", skipped)
+    cli.main([URL, "-o", str(tmp_path), "--page", "ovr", "--video"])
     assert "does not describe" not in capsys.readouterr().out   # --video describes them

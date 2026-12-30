@@ -2,15 +2,16 @@
 would notice until much later, checked at every offline run."""
 
 import ast
+import builtins
 import datetime as dt
 import re
+import symtable
 import tomllib
 from pathlib import Path
 
 import pytest
 
-import yt2html
-import yt2html_index as index
+from yt2html import cli, index
 
 ONLINE = Path(__file__).with_name("test_online.py")
 ROOT = Path(__file__).parent.parent
@@ -46,13 +47,13 @@ def written_names(function: ast.FunctionDef) -> dict[str, str]:
 
 def online_commands() -> list[tuple[int, list[str]]]:
     """Every command test_online.py gives the program: the calls of
-    yt2html.main() and yt2html.parse_args() with a written list, and the calls
+    cli.main() and cli.parse_args() with a written list, and the calls
     of its helper archive(), whose options go into the helper's own command."""
     tree = ast.parse(ONLINE.read_text(encoding="utf-8"))
     helper = next(node for node in tree.body
                   if isinstance(node, ast.FunctionDef) and node.name == "archive")
     base = next(node.args[0].elts for node in ast.walk(helper) if isinstance(node, ast.Call)
-                and ast.unparse(node.func) == "yt2html.main")
+                and ast.unparse(node.func) == "cli.main")
     commands = []
     tests = [node for node in tree.body if isinstance(node, ast.FunctionDef)]
     for node, names in ((node, written_names(test)) for test in tests if test is not helper
@@ -60,7 +61,7 @@ def online_commands() -> list[tuple[int, list[str]]]:
         if not isinstance(node, ast.Call):
             continue
         name = ast.unparse(node.func)
-        if name in ("yt2html.main", "yt2html.parse_args"):
+        if name in ("cli.main", "cli.parse_args"):
             argument, = node.args
             assert isinstance(argument, ast.List), f"line {node.lineno}: write the list out"
             commands.append((node.lineno, [literal(item, names) for item in argument.elts]))
@@ -84,7 +85,7 @@ def test_the_online_tests_use_only_options_that_exist(capsys):
     assert any("--transcript" in command for _, command in commands)
     for line, command in commands:
         try:
-            yt2html.parse_args(command)
+            cli.parse_args(command)
         except SystemExit:
             pytest.fail(f"test_online.py line {line}: {' '.join(command)}\n"
                         f"{capsys.readouterr().err}")
@@ -137,7 +138,7 @@ def test_a_page_rule_reaches_the_index_only_on_purpose():
     # the page (".transcript .note"), not alone (".note"), unless shared on purpose
     of_index = set().union(*map(classes, selectors(index.INDEX_CSS)))
     reaching = []
-    for selector in selectors(yt2html.CSS):
+    for selector in selectors(cli.CSS):
         first = re.split(r"\s*[ >+~]\s*", selector, maxsplit=1)[0]
         named = classes(first)
         if named and named <= of_index and not selector.startswith(SHARED_ON_PURPOSE):
@@ -147,30 +148,91 @@ def test_a_page_rule_reaches_the_index_only_on_purpose():
 
 
 # --------------------------------------------------------------------------
-# The modules: the tests import them from the folder, the installed command
-# from the wheel, so a module the wheel lacks would fail only after a release;
-# and a module that others import at the top imports none of them back
+# The modules of the package are layers: a module imports only modules below
+# it. A module is imported as a module, never a name out of it
+# (common.esc(), not esc()): a test that replaces a function replaces it for
+# every caller, and a name moved to another module fails at once wherever it
+# is still used the old way. And every global name a module reads is defined
+# or imported in it: one left behind by a move would fail only when its line
+# runs.
 # --------------------------------------------------------------------------
 
-def imported_modules(path: Path) -> set[str]:
-    """The program's modules a file imports, anywhere in it."""
-    found = set()
-    for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
-        names = ([alias.name for alias in node.names] if isinstance(node, ast.Import)
-                 else [node.module or ""] if isinstance(node, ast.ImportFrom) else [])
-        found.update(name.split(".")[0] for name in names if name.startswith("yt2html"))
-    return found
+PACKAGE = ROOT / "yt2html"
+LAYERS = ["common", "player", "cli", "index"]   # from the lowest
+# Imports inside functions, against the layers: (the module, what it imports).
+# cli starts the index, which is built on cli: the one circle left.
+INSIDE_FUNCTIONS = {("cli", "index")}
 
 
-def test_every_module_is_in_the_wheel():
+def module_tree(name: str) -> ast.Module:
+    return ast.parse((PACKAGE / f"{name}.py").read_text(encoding="utf-8"))
+
+
+def own_imports(tree: ast.Module, at_the_top: bool) -> set[str]:
+    """The modules of the package a module imports: at its top level, or
+    inside its functions."""
+    top = [node for node in tree.body if isinstance(node, ast.ImportFrom)]
+    nodes = top if at_the_top else [node for node in ast.walk(tree)
+                                    if isinstance(node, ast.ImportFrom) and node not in top]
+    return {alias.name for node in nodes if node.module == "yt2html" for alias in node.names}
+
+
+def test_the_package_is_the_whole_program():
     project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
-    packed = project["tool"]["hatch"]["build"]["targets"]["wheel"]["only-include"]
-    assert sorted(packed) == sorted(path.name for path in ROOT.glob("yt2html*.py"))
+    assert project["tool"]["hatch"]["build"]["targets"]["wheel"]["packages"] == ["yt2html"]
+    assert project["tool"]["hatch"]["version"]["path"] == "yt2html/__init__.py"
+    assert project["project"]["scripts"] == {"yt2html": "yt2html.cli:main"}
+    assert list(ROOT.glob("yt2html*.py")) == []        # no module beside the package
+    assert sorted(path.stem for path in PACKAGE.glob("*.py")) == sorted(
+        LAYERS + ["__init__", "__main__"])
 
 
-def test_the_player_module_imports_nothing_of_the_program():
-    """yt2html.py and yt2html_index.py import it at the top (its CSS is part
-    of theirs), so it cannot import them."""
-    assert imported_modules(ROOT / "yt2html_player.py") == set()
-    assert "yt2html_player" in imported_modules(ROOT / "yt2html.py")
-    assert "yt2html_player" in imported_modules(ROOT / "yt2html_index.py")
+def test_modules_are_imported_as_modules():
+    for name in LAYERS + ["__main__"]:
+        for node in ast.walk(module_tree(name)):
+            where = f"{name}.py line {getattr(node, 'lineno', 0)}"
+            if isinstance(node, ast.ImportFrom) and (node.level or (node.module or "").startswith(
+                    "yt2html")):
+                # "from yt2html import cli, common": modules, under their own names
+                assert node.module == "yt2html" and not node.level, where
+                assert all(alias.name in LAYERS and not alias.asname for alias in node.names), where
+            elif isinstance(node, ast.Import):
+                # "import yt2html": the package itself, for its version
+                assert all(not alias.name.startswith("yt2html.") for alias in node.names), where
+
+
+def test_a_module_imports_only_the_modules_below_it():
+    inside = set()
+    for place, name in enumerate(LAYERS):
+        tree = module_tree(name)
+        assert own_imports(tree, at_the_top=True) <= set(LAYERS[:place]), name
+        inside |= {(name, other) for other in own_imports(tree, at_the_top=False)}
+    assert inside == INSIDE_FUNCTIONS
+
+
+def global_reads(table: symtable.SymbolTable) -> set[str]:
+    """The names a module's code reads as globals, in any of its scopes."""
+    module = table.get_type() == "module"
+    names = {symbol.get_name() for symbol in table.get_symbols()
+             if symbol.is_referenced() and (module or symbol.is_global())}
+    for child in table.get_children():
+        names |= global_reads(child)
+    return names
+
+
+def undefined_names(text: str, name: str = "module") -> set[str]:
+    table = symtable.symtable(text, f"{name}.py", "exec")
+    defined = {symbol.get_name() for symbol in table.get_symbols()
+               if symbol.is_assigned() or symbol.is_imported() or symbol.is_namespace()}
+    return {name for name in global_reads(table) - defined - set(dir(builtins))
+            if not (name.startswith("__") and name.endswith("__"))}   # (the interpreter's own)
+
+
+def test_every_global_name_is_defined_or_imported():
+    for name in LAYERS + ["__init__", "__main__"]:
+        text = (PACKAGE / f"{name}.py").read_text(encoding="utf-8")
+        assert undefined_names(text, name) == set(), name
+    # the check itself: a name left without its module, a use inside a function,
+    # a comprehension and a default value; locals and parameters are no globals
+    assert undefined_names("import re\n\ndef f(a, b=esc):\n    c = [log(x) for x in a]\n"
+                           "    return re.sub(a, c, DATE_FORMAT)\n") == {"esc", "log", "DATE_FORMAT"}

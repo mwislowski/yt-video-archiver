@@ -6,6 +6,7 @@ import datetime as dt
 import json
 
 import yt2html
+from yt2html import cli, common
 from conftest import caption_formats
 
 BUILT = dt.datetime(2026, 11, 27, 12, 0)
@@ -80,9 +81,9 @@ def youtube_data(info) -> dict:
         "_type": "video", "_version": {"version": "2026.11.20", "repository": "yt-dlp/yt-dlp"},
         "live_status": "not_live", "language": "en", "channel": "Channel",
         "channel_url": "https://www.youtube.com/channel/UCtest",
-        yt2html.CAPTION_KEY: {"language": "en", "kind": "asr"},
-        yt2html.TRANSLATIONS_KEY: {"pl": "Polish", "de": "German"},
-        yt2html.DOWNLOAD_KEY: {"yt2html": yt2html.__version__, "deno": True},
+        common.CAPTION_KEY: {"language": "en", "kind": "asr"},
+        common.TRANSLATIONS_KEY: {"pl": "Polish", "de": "German"},
+        common.DOWNLOAD_KEY: {"yt2html": yt2html.__version__, "deno": True},
     })
     for comment in info["comments"][1:]:
         comment["author_id"] = "UC" + comment["id"]
@@ -93,11 +94,11 @@ def youtube_data(info) -> dict:
 
 def through_file(info) -> dict:
     """The data as --json use reads them back from the data file."""
-    return json.loads(yt2html.data_text(info))
+    return json.loads(cli.data_text(info))
 
 
 def render(info) -> str:
-    return yt2html.render_page(json.loads(json.dumps(info)), None, {}, DAY, built=BUILT,
+    return cli.render_page(json.loads(json.dumps(info)), None, {}, DAY, built=BUILT,
                                from_json=True)
 
 
@@ -110,7 +111,7 @@ def test_a_page_from_the_data_file_is_the_page_from_the_whole_data(info):
     html = render(saved)
     assert "auto-dubbed" in html and "Video formats" in html
     # the copy's parts (--json show:full) say the same
-    assert yt2html.show_contents(saved) == yt2html.show_contents(full)
+    assert cli.show_contents(saved) == cli.show_contents(full)
 
 
 def test_the_data_file_keeps_what_the_program_reads(info):
@@ -131,11 +132,11 @@ def test_the_data_file_keeps_what_the_program_reads(info):
                               "filesize": 7 * MB, "language": "en",
                               "language_preference": -1, "protocol": "https",
                               "format_note": "original, medium",
-                              yt2html.AUDIO_KIND_KEY: "original"}
-    assert formats["140-1"][yt2html.AUDIO_KIND_KEY] == "dubbed-auto"
-    assert formats["234"][yt2html.AUDIO_KIND_KEY] == "original"         # from the HLS path
-    assert yt2html.AUDIO_KIND_KEY not in formats["137"]
-    assert yt2html.audio_kind(formats["140-1"]) == "dubbed-auto"
+                              cli.AUDIO_KIND_KEY: "original"}
+    assert formats["140-1"][cli.AUDIO_KIND_KEY] == "dubbed-auto"
+    assert formats["234"][cli.AUDIO_KIND_KEY] == "original"         # from the HLS path
+    assert cli.AUDIO_KIND_KEY not in formats["137"]
+    assert cli.audio_kind(formats["140-1"]) == "dubbed-auto"
     # captions: every language with its name (none without formats); live chat
     # as an empty entry
     assert saved["subtitles"] == {"pl": [{"name": "Polish"}], "live_chat": [{}]}
@@ -147,16 +148,16 @@ def test_the_data_file_keeps_what_the_program_reads(info):
     assert all("unknown_field" not in c for c in saved["comments"])
     assert saved["comments"][1]["author_id"] == "UCN1"
     # the program's own keys whole
-    for key in (yt2html.TRANSCRIPT_KEY, yt2html.MARKERS_KEY, yt2html.CAPTION_KEY,
-                yt2html.TRANSLATIONS_KEY, yt2html.DOWNLOAD_KEY, yt2html.ARCHIVED_KEY):
+    for key in (common.TRANSCRIPT_KEY, common.MARKERS_KEY, common.CAPTION_KEY,
+                common.TRANSLATIONS_KEY, common.DOWNLOAD_KEY, common.ARCHIVED_KEY):
         assert saved[key] == json.loads(json.dumps(info[key])), key
     # keys with None stay: "comments": None means turned off
-    assert yt2html.saved_form({"id": "x", "comments": None, "comment_count": None}) == \
+    assert cli.saved_form({"id": "x", "comments": None, "comment_count": None}) == \
            {"id": "x", "comments": None, "comment_count": None}
 
 
 def test_no_ip_address_in_the_data_file(info):
-    text = yt2html.data_text(youtube_data(info)).decode("utf-8")
+    text = cli.data_text(youtube_data(info)).decode("utf-8")
     assert IP not in text and "googlevideo" not in text and "timedtext" not in text
 
 
@@ -164,17 +165,17 @@ def test_an_address_with_an_ip_address_is_left_out_wherever_it_is(capsys):
     address = f"https://img.test/a.jpg?ip={IP}"
     data = {"id": "x", "thumbnail": address, "description": address,
             "thumbnails": [{"url": address}, {"url": "https://img.test/b.jpg"}],
-            yt2html.CARDS_KEY: [{"title": address, "image": address, "url": "https://x.test/"}],
-            yt2html.VIDEO_KEY: {"sources": [address, "kept"]}}
-    assert yt2html.saved_form(data) == {
+            common.CARDS_KEY: [{"title": address, "image": address, "url": "https://x.test/"}],
+            common.VIDEO_KEY: {"sources": [address, "kept"]}}
+    assert cli.saved_form(data) == {
         "id": "x", "description": address,      # what people wrote stays as it is
         "thumbnails": [{}, {"url": "https://img.test/b.jpg"}],
-        yt2html.CARDS_KEY: [{"title": address, "url": "https://x.test/"}],
-        yt2html.VIDEO_KEY: {"sources": ["kept"]}}
+        common.CARDS_KEY: [{"title": address, "url": "https://x.test/"}],
+        common.VIDEO_KEY: {"sources": ["kept"]}}
     assert ("Note: left out of the saved data, as they hold an IP address: thumbnail, "
-            f"thumbnails[].url, {yt2html.CARDS_KEY}[].image, {yt2html.VIDEO_KEY}.sources[]"
+            f"thumbnails[].url, {common.CARDS_KEY}[].image, {common.VIDEO_KEY}.sources[]"
             in capsys.readouterr().out)
-    yt2html.saved_form(data)
+    cli.saved_form(data)
 
 
 def test_json_merge_writes_the_data_file_form(capsys, tmp_path, info):
@@ -185,9 +186,9 @@ def test_json_merge_writes_the_data_file_form(capsys, tmp_path, info):
     starts = (0, 6000, 120000)
     for language, kind in (("de", "own"), ("en", "fixed")):
         srt = tmp_path / f"Title [TESTVIDEO01].{language}.{kind}.srt"
-        srt.write_text("\n".join(f"{i}\n{yt2html.srt_time(s)} --> {yt2html.srt_time(s + 2000)}\n"
+        srt.write_text("\n".join(f"{i}\n{cli.srt_time(s)} --> {cli.srt_time(s + 2000)}\n"
                                  f"line {i}\n" for i, s in enumerate(starts, 1)), encoding="utf-8")
-        assert yt2html.main(["--json", "merge", str(srt), "-o", str(tmp_path)]) == 0
+        assert cli.main(["--json", "merge", str(srt), "-o", str(tmp_path)]) == 0
         text = path.read_text("utf-8")
         assert IP not in text and "heatmap" not in text, kind
         path.write_text(json.dumps(youtube_data(json.loads(text))), encoding="utf-8")

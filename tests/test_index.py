@@ -10,11 +10,9 @@ from pathlib import Path
 import pytest
 import yt_dlp
 
-import yt2html
-import yt2html_index as index
-import yt2html_player as player
+from yt2html import cli, common, index, player
 
-REAL_FETCH_PLAYLIST = yt2html.fetch_playlist   # before the fixture replaces it
+REAL_FETCH_PLAYLIST = cli.fetch_playlist   # before the fixture replaces it
 
 DATA = Path(__file__).parent / "data"
 PLAYLIST_ID = "PLtest1234567890"
@@ -46,7 +44,7 @@ def youtube(monkeypatch, info):
 
     def fetch_info(source, args):
         FakeYouTube.fetched.append(source)
-        video_id = yt2html.video_id_from_url(source)
+        video_id = cli.video_id_from_url(source)
         if video_id in FakeYouTube.interrupt:
             raise KeyboardInterrupt
         if video_id in FakeYouTube.failing:
@@ -55,7 +53,7 @@ def youtube(monkeypatch, info):
 
     def fetch_playlist(source, args):
         FakeYouTube.lists_read.append(source)
-        found = FakeYouTube.playlists.get(yt2html.playlist_id_from_url(source))
+        found = FakeYouTube.playlists.get(cli.playlist_id_from_url(source))
         if found is None or isinstance(found, str):
             raise yt_dlp.utils.DownloadError(found or "ERROR: [youtube:tab] x: offline")
         return {"title": "Test playlist", "channel": "Channel",
@@ -63,8 +61,8 @@ def youtube(monkeypatch, info):
                 "channel_url": "https://www.youtube.com/channel/UCx", "playlist_count": 3,
                 "description": "About the playlist.", "entries": found}
 
-    monkeypatch.setattr(yt2html, "fetch_info", fetch_info)
-    monkeypatch.setattr(yt2html, "fetch_playlist", fetch_playlist)
+    monkeypatch.setattr(cli, "fetch_info", fetch_info)
+    monkeypatch.setattr(cli, "fetch_playlist", fetch_playlist)
     return FakeYouTube
 
 
@@ -80,7 +78,7 @@ def page(folder: Path, video_id: str, name: str | None = None, **meta) -> Path:
             "duration": "1308", "language": "pl", **meta}
     path = folder / (name or f"Page {video_id} [{video_id}].html")
     path.write_text("<!DOCTYPE html>\n<head>\n" + "".join(
-        f'<meta name="yt2html:{key}" content="{yt2html.esc(value)}">\n'
+        f'<meta name="yt2html:{key}" content="{common.esc(value)}">\n'
         for key, value in tags.items() if value is not None)
         + "<title>t</title>\n</head><body>content</body>", encoding="utf-8")
     return path
@@ -301,7 +299,7 @@ def test_formats_of_an_unfinished_video_download_are_not_the_video(tmp_path):
     mp4(tmp_path / "Title [TESTVIDEO01].mp4", 65)
     row, = rows(html(tmp_path, "TESTVIDEO01\n"))
     assert 'data-file="Title%20%5BTESTVIDEO01%5D.mp4"' in row and "f399" not in row
-    assert yt2html.video_files(tmp_path, "TESTVIDEO01") == [tmp_path / "Title [TESTVIDEO01].mp4"]
+    assert cli.video_files(tmp_path, "TESTVIDEO01") == [tmp_path / "Title [TESTVIDEO01].mp4"]
 
 
 def test_several_pages_and_several_videos_each_get_a_note(tmp_path, capsys):
@@ -383,7 +381,7 @@ def test_a_bracket_that_only_looks_like_an_id(tmp_path, capsys):
     # in a run: --index-only shows it as one's own file
     (tmp_path / "x [1080p_60fps].info.json").unlink()
     listed = write_list(tmp_path, "Tatry [1080p_60fps].mp4\n")
-    assert yt2html.main(["--index-only", listed, "-o", str(tmp_path)]) == 0
+    assert cli.main(["--index-only", listed, "-o", str(tmp_path)]) == 0
     built = (tmp_path / "series.html").read_text("utf-8")
     assert 'data-file="Tatry%20%5B1080p_60fps%5D.mp4"' in built and "YouTube" not in built.split("<main", 1)[1].split("<footer", 1)[0]
 
@@ -721,12 +719,12 @@ def test_times_elsewhere_stay_text(tmp_path):
 
 
 def test_time_seconds_is_the_rule_of_the_pages():
-    assert yt2html.time_seconds("3:15", None) == 195
-    assert yt2html.time_seconds("1:02:03", 3723) == 3723
-    assert yt2html.time_seconds("1:02:03", 3722) is None
-    assert yt2html.time_seconds("0:60", None) is None
-    assert yt2html.time_seconds("1:60:00", None) is None
-    assert yt2html.time_seconds("60:00", None) == 3600     # minutes over 59 without hours
+    assert common.time_seconds("3:15", None) == 195
+    assert common.time_seconds("1:02:03", 3723) == 3723
+    assert common.time_seconds("1:02:03", 3722) is None
+    assert common.time_seconds("0:60", None) is None
+    assert common.time_seconds("1:60:00", None) is None
+    assert common.time_seconds("60:00", None) == 3600     # minutes over 59 without hours
 
 
 def test_grey_in_notes_of_rows_and_in_the_style(tmp_path):
@@ -945,8 +943,8 @@ def test_details_of_ones_own_in_the_rows(tmp_path):
 
 def test_each_page_is_read_once_for_the_span_and_the_row(tmp_path, monkeypatch):
     read = []
-    original = yt2html.read_page_metadata
-    monkeypatch.setattr(yt2html, "read_page_metadata",
+    original = cli.read_page_metadata
+    monkeypatch.setattr(cli, "read_page_metadata",
                         lambda path: read.append(path.name) or original(path))
     line = playlist_line(tmp_path, {"TESTVIDEO01": "2024-05-03", "TESTVIDEO02": "2026-11-12"})
     assert days_of(line) == "03.05.2024–12.11.2026"
@@ -984,7 +982,7 @@ def test_the_player_is_shown_by_its_script(tmp_path):
     result = html(tmp_path, "TESTVIDEO01\n")
     # without JavaScript the panel stays hidden (the page player's rule) and the
     # index is a plain list; the script, the only one, opens it
-    assert ".player{display:none}" in yt2html.CSS
+    assert ".player{display:none}" in cli.CSS
     assert '<body>\n<aside class="player ix-player" aria-label="Video player">' in result
     assert result.count("<script>") == 1 and f"<script>{player.INDEX_PLAYER_JS}</script>" in result
 
@@ -1017,10 +1015,10 @@ def test_all_player_buttons_are_equal():
     the row wraps, they never scale."""
     # the page's player now has the same 50 px (the user, 29.12.2026): only Play,
     # two buttons wide there, is narrowed here
-    assert ".player button{width:50px;" in index.core.CSS
-    assert ".player .speed button{width:50px;" in index.core.CSS
+    assert ".player button{width:50px;" in cli.CSS
+    assert ".player .speed button{width:50px;" in cli.CSS
     assert ".player.ix-player .ix-controls button.main{width:50px}" in index.INDEX_CSS
-    assert ".player .buttons{display:flex;flex-wrap:wrap;gap:8px}" in yt2html.CSS
+    assert ".player .buttons{display:flex;flex-wrap:wrap;gap:8px}" in cli.CSS
 
 
 def test_the_playing_row_lights_only_its_thumbnail_and_title():
@@ -1147,7 +1145,7 @@ def test_no_duration(tmp_path, make):
 
 def test_the_playlist_is_read_each_time_and_kept(tmp_path, youtube, capsys):
     listing = write_list(tmp_path, f"{PLAYLIST_ID}\n")
-    assert yt2html.main(["--index-only", listing, "-o", str(tmp_path)]) == 0
+    assert cli.main(["--index-only", listing, "-o", str(tmp_path)]) == 0
     kept = index.kept_playlists(tmp_path / "series.html")
     assert kept[PLAYLIST_ID] | {"read": ""} == {
         "title": "Test playlist", "channel": "Channel",
@@ -1156,17 +1154,17 @@ def test_the_playlist_is_read_each_time_and_kept(tmp_path, youtube, capsys):
         "read": ""}
     assert re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d", kept[PLAYLIST_ID]["read"])
     youtube.playlists[PLAYLIST_ID] = [entry(3)]             # changed on YouTube
-    yt2html.main(["--index-only", listing, "-o", str(tmp_path)])
+    cli.main(["--index-only", listing, "-o", str(tmp_path)])
     assert index.kept_playlists(tmp_path / "series.html")[PLAYLIST_ID]["entries"] == ["TESTVIDEO03"]
     assert len(youtube.lists_read) == 2 and youtube.fetched == []
 
 
 def test_without_youtube_the_kept_playlist_is_used(tmp_path, youtube, capsys):
     listing = write_list(tmp_path, f"{PLAYLIST_ID}\n")
-    yt2html.main(["--index-only", listing, "-o", str(tmp_path)])
+    cli.main(["--index-only", listing, "-o", str(tmp_path)])
     youtube.playlists[PLAYLIST_ID] = "ERROR: [youtube:tab] x: Unable to download (offline)"
     capsys.readouterr()
-    assert yt2html.main(["--index-only", listing, "-o", str(tmp_path)]) == 0
+    assert cli.main(["--index-only", listing, "-o", str(tmp_path)]) == 0
     out = capsys.readouterr().out
     assert re.search(rf"Playlist {PLAYLIST_ID} could not be read \(Unable to download \(offline\)\); "
                      r"using the list kept in the index \(read \d\d\.\d\d\.\d{4} \d\d:\d\d\)\.", out)
@@ -1180,14 +1178,14 @@ def test_a_playlist_sent_in_part_takes_the_kept_list(tmp_path, youtube, capsys, 
     as not read, so the kept list stays and no video is taken for removed."""
     youtube.playlists[PLAYLIST_ID] = [entry(1), entry(2), entry(3)]
     listing = write_list(tmp_path, f"{PLAYLIST_ID}\n")
-    yt2html.main(["--index-only", listing, "-o", str(tmp_path)])
+    cli.main(["--index-only", listing, "-o", str(tmp_path)])
     for number in (1, 2, 3):
         page(tmp_path, f"TESTVIDEO0{number}", playlist=PLAYLIST_ID,
              **{"playlist-position": str(number)})
 
     class InPart:                                   # yt-dlp's side, as it reads the list
         def __init__(self, opts):
-            assert opts["extractor_args"] == {"youtube": yt2html.WHOLE_LIST}
+            assert opts["extractor_args"] == {"youtube": cli.WHOLE_LIST}
 
         def __enter__(self):
             return self
@@ -1202,11 +1200,11 @@ def test_a_playlist_sent_in_part_takes_the_kept_list(tmp_path, youtube, capsys, 
             return {"_type": "playlist", "title": "Test playlist", "entries": entries()}
 
     real = yt_dlp.YoutubeDL
-    monkeypatch.setattr(yt2html, "fetch_playlist", REAL_FETCH_PLAYLIST)
-    monkeypatch.setattr(yt2html.yt_dlp, "YoutubeDL",
+    monkeypatch.setattr(cli, "fetch_playlist", REAL_FETCH_PLAYLIST)
+    monkeypatch.setattr(cli.yt_dlp, "YoutubeDL",
                         lambda opts: InPart(opts) if "extract_flat" in opts else real(opts))
     capsys.readouterr()
-    assert yt2html.main(["--index-only", listing, "-o", str(tmp_path)]) == 0
+    assert cli.main(["--index-only", listing, "-o", str(tmp_path)]) == 0
     out = capsys.readouterr().out
     assert f"Playlist {PLAYLIST_ID} could not be read (Incomplete data received); " in out
     result = (tmp_path / "series.html").read_text(encoding="utf-8")
@@ -1219,7 +1217,7 @@ def test_a_playlist_never_read(tmp_path, youtube, capsys):
     youtube.playlists = {}
     listing = write_list(tmp_path, f"TESTVIDEO01\n{PLAYLIST_ID}\n")
     for _ in range(2):          # the index keeps nothing for it, so neither does the next run
-        assert yt2html.main(["--index-only", listing, "-o", str(tmp_path)]) == 1
+        assert cli.main(["--index-only", listing, "-o", str(tmp_path)]) == 1
         out = capsys.readouterr().out
         assert f"FAILED: playlist {PLAYLIST}: offline" in out
         assert "playlist could not be read" in (tmp_path / "series.html").read_text("utf-8")
@@ -1227,7 +1225,7 @@ def test_a_playlist_never_read(tmp_path, youtube, capsys):
 
 def test_a_playlist_listed_twice_is_read_once(tmp_path, youtube):
     listing = write_list(tmp_path, f"# Twice\n{PLAYLIST_ID}\n{PLAYLIST}\n")
-    assert yt2html.main(["--index-only", listing, "-o", str(tmp_path)]) == 0
+    assert cli.main(["--index-only", listing, "-o", str(tmp_path)]) == 0
     assert youtube.lists_read == [PLAYLIST]
     assert len(rows((tmp_path / "series.html").read_text("utf-8"))) == 4
 
@@ -1240,7 +1238,7 @@ def test_index_downloads_what_is_missing_and_makes_the_index(tmp_path, youtube, 
     page(out_dir, "TESTVIDEO03")
     listing = write_list(tmp_path, f"# Series\nTESTVIDEO03\n{PLAYLIST_ID}\nMy clip.mp4\n"
                                    "https://youtu.be/TESTVIDEO01\n")
-    assert yt2html.main(["--index", listing, "-o", str(out_dir)]) == 0
+    assert cli.main(["--index", listing, "-o", str(out_dir)]) == 0
     out = capsys.readouterr().out
     # the playlist first (before any download), each video once, own files never
     assert youtube.lists_read == [PLAYLIST]
@@ -1257,13 +1255,13 @@ def test_index_downloads_what_is_missing_and_makes_the_index(tmp_path, youtube, 
 
 def test_take_with_an_index_writes_it_after_each_part(tmp_path, youtube, capsys):
     listing = write_list(tmp_path, f"# Series\n{PLAYLIST_ID}\nhttps://youtu.be/TESTVIDEO01\n")
-    assert yt2html.main(["--index", listing, "-o", str(tmp_path), "--take", "1"]) == 0
+    assert cli.main(["--index", listing, "-o", str(tmp_path), "--take", "1"]) == 0
     out = capsys.readouterr().out
     assert youtube.fetched == [url(1)]
     assert "Done: 1 saved, 0 skipped (page exists), 0 failed, 1 left for the next run." in out
     assert f"Saved index: {tmp_path / 'series.html'}" in out
     assert "not downloaded" in (tmp_path / "series.html").read_text(encoding="utf-8")
-    assert yt2html.main(["--index", listing, "-o", str(tmp_path), "--take", "1"]) == 0
+    assert cli.main(["--index", listing, "-o", str(tmp_path), "--take", "1"]) == 0
     assert youtube.fetched == [url(1), url(2)]
     assert "left for the next run" not in capsys.readouterr().out
 
@@ -1271,30 +1269,30 @@ def test_take_with_an_index_writes_it_after_each_part(tmp_path, youtube, capsys)
 def test_the_index_theme_comes_from_the_list_and_the_pages_theme_from_page(tmp_path, youtube):
     """!theme for the index, --page theme: for the video pages, apart."""
     listing = write_list(tmp_path, "!theme: light\nhttps://youtu.be/TESTVIDEO01\n")
-    assert yt2html.main(["--index", listing, "-o", str(tmp_path), "--page", "theme:dark"]) == 0
+    assert cli.main(["--index", listing, "-o", str(tmp_path), "--page", "theme:dark"]) == 0
     index = (tmp_path / "series.html").read_text(encoding="utf-8")
     video = next(p for p in tmp_path.glob("*TESTVIDEO01*.html")).read_text(encoding="utf-8")
     assert '<meta name="color-scheme" content="light">' in index
     assert '<meta name="color-scheme" content="dark">' in video
     # without !theme: auto, whatever the pages have
     listing = write_list(tmp_path, "https://youtu.be/TESTVIDEO01\n")
-    assert yt2html.main(["--index-only", listing, "-o", str(tmp_path)]) == 0
+    assert cli.main(["--index-only", listing, "-o", str(tmp_path)]) == 0
     assert ('<meta name="color-scheme" content="dark light">'
             in (tmp_path / "series.html").read_text(encoding="utf-8"))
 
 
 def test_videos_of_a_playlist_know_their_playlist(tmp_path, youtube):
     listing = write_list(tmp_path, f"{PLAYLIST_ID}\n")
-    yt2html.main(["--index", listing, "-o", str(tmp_path), "--json", "add"])
+    cli.main(["--index", listing, "-o", str(tmp_path), "--json", "add"])
     saved = json.loads(next(tmp_path.glob("*TESTVIDEO02*.info.json")).read_text("utf-8"))
-    assert saved[yt2html.PLAYLIST_KEY] == {"id": PLAYLIST_ID, "title": "Test playlist",
+    assert saved[common.PLAYLIST_KEY] == {"id": PLAYLIST_ID, "title": "Test playlist",
                                            "position": 2, "count": 2}
 
 
 def test_a_failed_video_is_only_in_the_console(tmp_path, youtube, capsys):
     youtube.failing = {"TESTVIDEO02": "ERROR: [youtube] TESTVIDEO02: Private video. Sign in"}
     listing = write_list(tmp_path, "TESTVIDEO01\nTESTVIDEO02\n")
-    assert yt2html.main(["--index", listing, "-o", str(tmp_path)]) == 1
+    assert cli.main(["--index", listing, "-o", str(tmp_path)]) == 1
     out = capsys.readouterr().out
     assert f"FAILED: {url(2)}" in out and "  line 2: TESTVIDEO02 not downloaded\n" in out
     result = (tmp_path / "series.html").read_text(encoding="utf-8")
@@ -1304,14 +1302,14 @@ def test_a_failed_video_is_only_in_the_console(tmp_path, youtube, capsys):
 def test_an_unreadable_playlist_counts_as_failed(tmp_path, youtube, capsys):
     youtube.playlists = {}
     listing = write_list(tmp_path, f"{PLAYLIST_ID}\nTESTVIDEO01\n")
-    assert yt2html.main(["--index", listing, "-o", str(tmp_path)]) == 1
+    assert cli.main(["--index", listing, "-o", str(tmp_path)]) == 1
     assert "Done: 1 saved, 0 skipped (page exists), 1 failed." in capsys.readouterr().out
 
 
 def test_ctrl_c_still_makes_the_index(tmp_path, youtube, capsys):
     youtube.interrupt = {"TESTVIDEO02"}
     listing = write_list(tmp_path, "TESTVIDEO01\nTESTVIDEO02\nTESTVIDEO03\n")
-    assert yt2html.main(["--index", listing, "-o", str(tmp_path)]) == 130
+    assert cli.main(["--index", listing, "-o", str(tmp_path)]) == 130
     out = capsys.readouterr().out
     assert "Interrupted (Ctrl+C)" in out and "Saved index" in out
     assert len(rows((tmp_path / "series.html").read_text(encoding="utf-8"))) == 3
@@ -1322,11 +1320,11 @@ def test_ctrl_c_while_reading_the_playlists(tmp_path, youtube, capsys, monkeypat
     """Before any download: the usual message, the earlier index untouched."""
     def interrupted(source, args):
         raise KeyboardInterrupt
-    monkeypatch.setattr(yt2html, "fetch_playlist", interrupted)
+    monkeypatch.setattr(cli, "fetch_playlist", interrupted)
     earlier = '<meta name="yt2html:index" content="list"><title>Earlier</title>earlier index'
     (tmp_path / "series.html").write_text(earlier, encoding="utf-8")
     listing = write_list(tmp_path, f"TESTVIDEO01\n{PLAYLIST_ID}\n")
-    assert yt2html.main([option, listing, "-o", str(tmp_path)]) == 130
+    assert cli.main([option, listing, "-o", str(tmp_path)]) == 130
     out = capsys.readouterr().out
     assert ("Interrupted (Ctrl+C) while reading the playlists: nothing was downloaded and the "
             "index was not changed.") in out
@@ -1337,7 +1335,7 @@ def test_ctrl_c_while_reading_the_playlists(tmp_path, youtube, capsys, monkeypat
 def test_index_only_downloads_nothing(tmp_path, youtube, capsys):
     page(tmp_path, "TESTVIDEO01")
     listing = write_list(tmp_path, "!theme: light\nTESTVIDEO01\nTESTVIDEO02\n")
-    assert yt2html.main(["--index-only", listing, "-o", str(tmp_path),
+    assert cli.main(["--index-only", listing, "-o", str(tmp_path),
                          "--cookies", "firefox"]) == 0
     out = capsys.readouterr().out
     assert youtube.fetched == [] and "Done:" not in out
@@ -1348,7 +1346,7 @@ def test_index_only_downloads_nothing(tmp_path, youtube, capsys):
 
 def test_the_output_folder_is_made(tmp_path, youtube):
     listing = write_list(tmp_path, "TESTVIDEO01\n")
-    assert yt2html.main(["--index-only", listing, "-o", str(tmp_path / "new" / "pages")]) == 0
+    assert cli.main(["--index-only", listing, "-o", str(tmp_path / "new" / "pages")]) == 0
     assert (tmp_path / "new" / "pages" / "series.html").is_file()
 
 
@@ -1364,7 +1362,7 @@ def test_the_index_never_replaces_a_page_that_is_not_an_index(tmp_path, youtube,
     for name, path in (("index.txt", own), ("Lecture 1 [TESTVIDEO01].txt", video_page)):
         listing = write_list(tmp_path, f"TESTVIDEO01\n{PLAYLIST_ID}\n", name=name)
         with pytest.raises(SystemExit):
-            yt2html.main([option, listing, "-o", str(tmp_path)])
+            cli.main([option, listing, "-o", str(tmp_path)])
         assert (f"{path} is not an index made by yt2html, and the index of {name} would "
                 f"replace it; rename the list file or move that page") in capsys.readouterr().err
     assert own.read_text(encoding="utf-8") == "<html><body>my own start page</body></html>"
@@ -1375,21 +1373,21 @@ def test_the_index_never_replaces_a_page_that_is_not_an_index(tmp_path, youtube,
 def test_json_show_with_a_list_writes_no_index_so_any_page_may_be_there(tmp_path, youtube, capsys):
     (tmp_path / "index.html").write_text("<html>my own</html>", encoding="utf-8")
     listing = write_list(tmp_path, "TESTVIDEO01\n", name="index.txt")
-    assert yt2html.main(["--json", "show", "--index", listing, "-o", str(tmp_path)]) == 0
+    assert cli.main(["--json", "show", "--index", listing, "-o", str(tmp_path)]) == 0
     assert (tmp_path / "index.html").read_text(encoding="utf-8") == "<html>my own</html>"
 
 
 def test_an_index_that_cannot_be_written(tmp_path, youtube, capsys):
     listing = write_list(tmp_path, "TESTVIDEO01\n")
     (tmp_path / "series.html").mkdir()               # a folder in the way
-    assert yt2html.main(["--index-only", listing, "-o", str(tmp_path)]) == 1
+    assert cli.main(["--index-only", listing, "-o", str(tmp_path)]) == 1
     assert f"FAILED: index {tmp_path / 'series.html'}: " in capsys.readouterr().out
 
 
 def test_load_json_with_a_list(tmp_path, youtube, capsys, saved):
     folder = saved.parent
     listing = write_list(tmp_path, "TESTVIDEO01\nTESTVIDEO02\n")
-    assert yt2html.main(["--json", "use", "--index", listing, "-o", str(folder)]) == 0
+    assert cli.main(["--json", "use", "--index", listing, "-o", str(folder)]) == 0
     out = capsys.readouterr().out
     assert youtube.fetched == [] and f"Reading {saved}" in out
     assert "No saved data for TESTVIDEO02; skipped." in out
@@ -1416,25 +1414,25 @@ def test_load_json_with_a_list(tmp_path, youtube, capsys, saved):
 ])
 def test_index_option_errors(capsys, argv, message):
     with pytest.raises(SystemExit) as stop:
-        yt2html.parse_args(argv)
+        cli.parse_args(argv)
     assert stop.value.code == 2 and message in capsys.readouterr().err
 
 
 @pytest.mark.parametrize("name, refused", [(name, key) for name, key in
-                                           yt2html.INDEX_ONLY_REFUSES])
+                                           cli.INDEX_ONLY_REFUSES])
 def test_every_refused_option(capsys, name, refused):
     value = {"page": ["--page", "comments:5"], "video": ["--video"],
              "transcript": ["--transcript"], "json": ["--json", "add"],
              "olang": ["--olang", "en"], "take": ["--take", "5"]}.get(refused, [name])
     with pytest.raises(SystemExit):
-        yt2html.parse_args(["--index-only", "a.txt", *value])
+        cli.parse_args(["--index-only", "a.txt", *value])
     assert f"cannot be used with {name} (" in capsys.readouterr().err
 
 
 def test_a_bad_list_stops_before_anything_is_downloaded(tmp_path, youtube, capsys):
     listing = write_list(tmp_path, "TESTVIDEO01\nnot a video\n")
     with pytest.raises(SystemExit) as stop:
-        yt2html.main(["--index", listing, "-o", str(tmp_path)])
+        cli.main(["--index", listing, "-o", str(tmp_path)])
     assert stop.value.code == 2
     assert f"{listing}, line 2: not a video, playlist or video file" in capsys.readouterr().err
     assert youtube.fetched == [] and youtube.lists_read == []
@@ -1443,7 +1441,7 @@ def test_a_bad_list_stops_before_anything_is_downloaded(tmp_path, youtube, capsy
 def test_index_works_with_the_json_options(tmp_path, youtube):
     listing = write_list(tmp_path, "TESTVIDEO01\n")
     for parameter in ("add", "refresh"):
-        assert yt2html.parse_args(["--index", listing, "--json", parameter]).list.children
+        assert cli.parse_args(["--index", listing, "--json", parameter]).list.children
 
 
 # --reverse (unofficial, the user's 20.11.2026: not in --help or the README) ----------
@@ -1482,7 +1480,7 @@ def test_reverse_writes_a_list_file_that_reads_back(tmp_path, capsys):
     playlists = reverse_folder(tmp_path)
     (tmp_path / "series.html").write_text(html(tmp_path, REVERSE_LIST, playlists), "utf-8")
     target = tmp_path / "back.txt"
-    assert yt2html.main(["--reverse", str(tmp_path / "series.html"), str(target)]) == 0
+    assert cli.main(["--reverse", str(tmp_path / "series.html"), str(target)]) == 0
     assert target.read_bytes() == ("\n".join(REVERSED) + "\n").encode("utf-8")   # no BOM
     assert f"Saved list: {target} (9 videos)" in capsys.readouterr().out
     listing = index.read_list_file(str(target))
@@ -1490,12 +1488,12 @@ def test_reverse_writes_a_list_file_that_reads_back(tmp_path, capsys):
         "TESTVIDEO01", "TESTVIDEO02", "TESTVIDEO03", "Mój klip & co.webm", "Missing & lost.mkv",
         "TESTVIDEO04", "TESTVIDEO05", "TESTVIDEO01", "PLtest0987654321"]
     # the name taken: "-1" before the extension; both taken: an error, nothing written
-    assert yt2html.main(["--reverse", str(tmp_path / "series.html"), str(target)]) == 0
+    assert cli.main(["--reverse", str(tmp_path / "series.html"), str(target)]) == 0
     other = tmp_path / "back-1.txt"
     assert other.read_text("utf-8") == target.read_text("utf-8")
     assert f"Note: {target} exists, so the list went to {other}." in capsys.readouterr().out
     with pytest.raises(SystemExit):
-        yt2html.main(["--reverse", str(tmp_path / "series.html"), str(target)])
+        cli.main(["--reverse", str(tmp_path / "series.html"), str(target)])
     assert f"'{target}' and '{other}' exist; give another name" in capsys.readouterr().err
     assert sorted(p.name for p in tmp_path.glob("back*")) == ["back-1.txt", "back.txt"]
 
@@ -1504,7 +1502,7 @@ def test_reverse_makes_a_missing_folder(tmp_path, capsys):
     playlists = reverse_folder(tmp_path)
     (tmp_path / "series.html").write_text(html(tmp_path, REVERSE_LIST, playlists), "utf-8")
     target = tmp_path / "new" / "deeper" / "back.txt"
-    assert yt2html.main(["--reverse", str(tmp_path / "series.html"), str(target)]) == 0
+    assert cli.main(["--reverse", str(tmp_path / "series.html"), str(target)]) == 0
     assert target.read_text("utf-8").splitlines() == REVERSED
 
 
@@ -1553,7 +1551,7 @@ def test_reverse_details_write_what_the_rows_show(tmp_path, capsys):
     text = "= Mine\n= !date: 3.8.19 !lang: EN\nMój klip & co.webm\n" + REVERSE_LIST
     (tmp_path / "series.html").write_text(html(tmp_path, text, playlists), "utf-8")
     target = tmp_path / "back.txt"
-    assert yt2html.main(["--reverse", str(tmp_path / "series.html"), str(target),
+    assert cli.main(["--reverse", str(tmp_path / "series.html"), str(target),
                          "details:title,date,lang"]) == 0
     assert target.read_bytes() == REVERSED_DETAILS.encode("utf-8")       # no BOM, LF
     assert f"Saved list: {target} (10 videos)" in capsys.readouterr().out
@@ -1562,7 +1560,7 @@ def test_reverse_details_write_what_the_rows_show(tmp_path, capsys):
     assert index.reverse_details(again) == REVERSED_DETAILS.splitlines()
     # !dates: no: the index shows no dates, so none are written
     (tmp_path / "plain.html").write_text(html(tmp_path, "!dates: no\n" + text, playlists), "utf-8")
-    assert yt2html.main(["--reverse", str(tmp_path / "plain.html"),
+    assert cli.main(["--reverse", str(tmp_path / "plain.html"),
                          str(tmp_path / "plain.txt"), "DETAILS:Title,Date,Lang"]) == 0
     written = (tmp_path / "plain.txt").read_text("utf-8")
     assert "!date" not in written and "= !lang: en\nMój klip" in written
@@ -1590,7 +1588,7 @@ def test_reverse_errors(tmp_path, capsys, make, args, message):
     if make:
         (tmp_path / args[0]).write_text(make, "utf-8")
     with pytest.raises(SystemExit):
-        yt2html.main(["--reverse", *(str(tmp_path / a) for a in args)])
+        cli.main(["--reverse", *(str(tmp_path / a) for a in args)])
     assert message.format(page=tmp_path / args[0]) in capsys.readouterr().err   # "\\" on Windows
     assert not (tmp_path / "x.txt").exists()
 
@@ -1600,21 +1598,21 @@ def test_reverse_errors(tmp_path, capsys, make, args, message):
                                           (["--page"], "--page"), (["--take", "5"], "--take")])
 def test_reverse_takes_nothing_else_and_is_not_in_help(capsys, extra, named):
     with pytest.raises(SystemExit):   # (after it, a URL would be its third value)
-        yt2html.main([*extra, "--reverse", "a.html", "b.txt"] if extra == ["URL"] else
+        cli.main([*extra, "--reverse", "a.html", "b.txt"] if extra == ["URL"] else
                      ["--reverse", "a.html", "b.txt", *extra])
     assert (f"--reverse only writes the list of an index page, so it cannot be used with "
             f"{named}") in capsys.readouterr().err
     with pytest.raises(SystemExit):
-        yt2html.main(["--help"])
+        cli.main(["--help"])
     assert "--reverse" not in capsys.readouterr().out
 
 
 def test_the_old_reverse_details_is_gone(capsys):
     with pytest.raises(SystemExit):
-        yt2html.main(["--reverse-details", "a.html", "b.txt"])
+        cli.main(["--reverse-details", "a.html", "b.txt"])
     assert "unrecognized arguments: --reverse-details" in capsys.readouterr().err
     with pytest.raises(SystemExit):
-        yt2html.main(["--reverse", "a.html", "b.txt", "--reverse", "a.html", "c.txt"])
+        cli.main(["--reverse", "a.html", "b.txt", "--reverse", "a.html", "c.txt"])
     assert "--reverse is given more than once" in capsys.readouterr().err
 
 
@@ -1632,7 +1630,7 @@ def test_reverse_details_as_asked(tmp_path, details, lines):
     page(tmp_path, "TESTVIDEO01", published="2024-05-03")
     (tmp_path / "series.html").write_text(html(tmp_path, REVERSE_LIST, playlists), "utf-8")
     target = tmp_path / "back.txt"
-    assert yt2html.main(["--reverse", str(tmp_path / "series.html"), str(target), details]) == 0
+    assert cli.main(["--reverse", str(tmp_path / "series.html"), str(target), details]) == 0
     written = target.read_text("utf-8").splitlines()
     assert written[:len(lines)] == lines
 
@@ -1650,7 +1648,7 @@ def test_reverse_details_as_asked(tmp_path, details, lines):
 ])
 def test_reverse_details_errors(tmp_path, capsys, values, message):
     with pytest.raises(SystemExit):
-        yt2html.main(["--reverse", str(tmp_path / "a.html"), str(tmp_path / "x.txt"), *values])
+        cli.main(["--reverse", str(tmp_path / "a.html"), str(tmp_path / "x.txt"), *values])
     assert message in capsys.readouterr().err
     assert not (tmp_path / "x.txt").exists()
 
@@ -1660,7 +1658,7 @@ def test_reverse_without_the_lists_name(tmp_path, capsys):
     list's name (on Windows a traceback; the user, 04.12.2026)."""
     for details in ("details:title,date,lang", "Details:no"):
         with pytest.raises(SystemExit):
-            yt2html.main(["--reverse", "index.html", details])
+            cli.main(["--reverse", "index.html", details])
         assert (f"--reverse: the list file's name is missing ({details} stands in its place); "
                 f"give: --reverse index.html list.txt {details}") in capsys.readouterr().err
 
@@ -1671,11 +1669,11 @@ def test_a_lists_name_windows_refuses(tmp_path, capsys, name):
     """On every system (a list made on one is used on another); the folders
     before the name are not checked."""
     with pytest.raises(SystemExit):
-        yt2html.main(["--reverse", str(tmp_path / "a.html"), str(tmp_path / name)])
+        cli.main(["--reverse", str(tmp_path / "a.html"), str(tmp_path / name)])
     assert (f"'{name}' cannot be a file name: Windows does not allow : * ? \" < > | in names"
             in capsys.readouterr().err)
     with pytest.raises(SystemExit):
-        yt2html.main(["--channel", "@x", str(tmp_path / name), "last:1"])
+        cli.main(["--channel", "@x", str(tmp_path / name), "last:1"])
     assert "cannot be a file name" in capsys.readouterr().err
     assert not list(tmp_path.iterdir())
     assert index.list_target(str(tmp_path / "x.txt"))[0] == tmp_path / "x.txt"
@@ -1688,9 +1686,9 @@ def test_reverse_cannot_write(tmp_path, capsys, monkeypatch):
     def refused(src, dst):
         raise PermissionError(13, "Access is denied")
 
-    monkeypatch.setattr(yt2html.os, "replace", refused)
+    monkeypatch.setattr(cli.os, "replace", refused)
     target = tmp_path / "back.txt"
-    assert yt2html.main(["--reverse", str(tmp_path / "series.html"), str(target)]) == 1
+    assert cli.main(["--reverse", str(tmp_path / "series.html"), str(target)]) == 1
     assert (f"FAILED: cannot write the list '{target}': Access is denied; nothing was written"
             in capsys.readouterr().out)
     assert sorted(p.name for p in tmp_path.glob("back*")) == []
@@ -1771,27 +1769,27 @@ def test_a_video_back_in_the_playlist_is_in_its_place(tmp_path):
 
 
 def test_the_page_names_its_playlist_and_place(info):
-    info[yt2html.PLAYLIST_KEY] = {"id": PLAYLIST_ID, "title": "T", "position": 7, "count": 9}
-    meta = yt2html.page_metadata(info, dt.date(2026, 11, 6), "cover")
+    info[common.PLAYLIST_KEY] = {"id": PLAYLIST_ID, "title": "T", "position": 7, "count": 9}
+    meta = cli.page_metadata(info, dt.date(2026, 11, 6), "cover")
     assert (meta["yt2html:playlist"], meta["yt2html:playlist-position"]) == (PLAYLIST_ID, "7")
     assert list(meta)[-3:] == ["yt2html:playlist", "yt2html:playlist-position", "yt2html:cover"]
-    info[yt2html.PLAYLIST_KEY] = {"id": PLAYLIST_ID, "position": None}
-    meta = yt2html.page_metadata(info, dt.date(2026, 11, 6))
+    info[common.PLAYLIST_KEY] = {"id": PLAYLIST_ID, "position": None}
+    meta = cli.page_metadata(info, dt.date(2026, 11, 6))
     assert meta["yt2html:playlist"] == PLAYLIST_ID and "yt2html:playlist-position" not in meta
-    info[yt2html.PLAYLIST_KEY] = {"id": None, "position": 3}
+    info[common.PLAYLIST_KEY] = {"id": None, "position": 3}
     assert not {"yt2html:playlist", "yt2html:playlist-position"} & set(
-        yt2html.page_metadata(info, dt.date(2026, 11, 6)))
-    info[yt2html.PLAYLIST_KEY] = None
-    assert "yt2html:playlist" not in yt2html.page_metadata(info, dt.date(2026, 11, 6))
+        cli.page_metadata(info, dt.date(2026, 11, 6)))
+    info[common.PLAYLIST_KEY] = None
+    assert "yt2html:playlist" not in cli.page_metadata(info, dt.date(2026, 11, 6))
 
 
 def test_a_video_removed_after_its_download(tmp_path, youtube, capsys):
     listing = write_list(tmp_path, f"# Series\n{PLAYLIST_ID}\n")
-    assert yt2html.main(["--index", listing, "-o", str(tmp_path)]) == 0
-    second = yt2html.read_page_metadata(yt2html.existing_page(tmp_path, "TESTVIDEO02"))
+    assert cli.main(["--index", listing, "-o", str(tmp_path)]) == 0
+    second = cli.read_page_metadata(cli.existing_page(tmp_path, "TESTVIDEO02"))
     assert (second["yt2html:playlist"], second["yt2html:playlist-position"]) == (PLAYLIST_ID, "2")
     youtube.playlists[PLAYLIST_ID] = [entry(3), entry(1)]      # 2 removed, 3 added
-    assert yt2html.main(["--index-only", listing, "-o", str(tmp_path)]) == 0
+    assert cli.main(["--index-only", listing, "-o", str(tmp_path)]) == 0
     result = (tmp_path / "series.html").read_text(encoding="utf-8")
     assert [row_id(row) for row in rows(result)] == ["TESTVIDEO03", "TESTVIDEO01", "TESTVIDEO02"]
     assert removed_rows(result) == ["TESTVIDEO02"]
@@ -1856,11 +1854,11 @@ def test_reverse_chapters_from_the_command_and_not_with_a_folder(tmp_path, capsy
     playlists = reverse_folder(tmp_path)
     (tmp_path / "series.html").write_text(html(tmp_path, REVERSE_LIST, playlists), "utf-8")
     target = tmp_path / "back.txt"
-    assert yt2html.main(["--reverse", str(tmp_path / "series.html"), str(target),
+    assert cli.main(["--reverse", str(tmp_path / "series.html"), str(target),
                          "details:Chapters"]) == 0
     assert target.read_text("utf-8") == REVERSED_CHAPTERS + "\n"
     with pytest.raises(SystemExit):
-        yt2html.main(["--reverse", str(tmp_path), str(tmp_path / "f.txt"), "details:chapters"])
+        cli.main(["--reverse", str(tmp_path), str(tmp_path / "f.txt"), "details:chapters"])
     assert "details: goes with an index page" in capsys.readouterr().err
 
 
@@ -1876,14 +1874,14 @@ def test_reverse_a_folder(tmp_path, capsys):
     (folder / "sub").mkdir()
     (folder / "sub" / "inner.mp4").write_bytes(b"x")
     target = tmp_path / "out" / "list.txt"
-    assert yt2html.main(["--reverse", str(folder), str(target)]) == 0
+    assert cli.main(["--reverse", str(folder), str(target)]) == 0
     # plain order, any case; every video file as it is (also "#1 …", corrected by hand)
     assert target.read_text("utf-8").splitlines() == [
         "#1 intro.mp4", "01 a.MKV", "02 b.mp4", "10 c.webm", "2 d.m4v", "apple.mp4",
         "Title [TESTVIDEO01].mp4", "Zebra.mp4"]
     assert f"Saved list: {target} (8 videos)" in capsys.readouterr().out
     # never written over; details:no asks for nothing
-    assert yt2html.main(["--reverse", str(folder), str(target), "details:no"]) == 0
+    assert cli.main(["--reverse", str(folder), str(target), "details:no"]) == 0
     assert (tmp_path / "out" / "list-1.txt").read_text("utf-8") == target.read_text("utf-8")
 
 
@@ -1897,7 +1895,7 @@ def test_reverse_a_folder_errors(tmp_path, capsys, make, extra, message):
         (tmp_path / "a.mp4").write_bytes(b"x")
     (tmp_path / "notes.txt").write_bytes(b"x")
     with pytest.raises(SystemExit):
-        yt2html.main(["--reverse", str(tmp_path), str(tmp_path / "list.txt"), *extra])
+        cli.main(["--reverse", str(tmp_path), str(tmp_path / "list.txt"), *extra])
     assert message in capsys.readouterr().err
     assert not (tmp_path / "list.txt").exists()
 

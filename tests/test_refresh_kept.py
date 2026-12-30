@@ -9,19 +9,19 @@ import json
 
 import pytest
 
-import yt2html
+from yt2html import cli, common
 from conftest import caption_formats
 
 ID = "TESTVIDEO01"
 
 
 def run(capsys, *argv):
-    code = yt2html.main(list(argv))
+    code = cli.main(list(argv))
     return code, capsys.readouterr().out
 
 
 def options(folder):
-    return yt2html.read_page_options(yt2html.existing_page(folder, ID))
+    return cli.read_page_options(cli.existing_page(folder, ID))
 
 
 @pytest.fixture
@@ -33,13 +33,13 @@ def fresh(monkeypatch, info):
         asked.append(args)
         data = json.loads(json.dumps(info))
         data.update({"title": "A new title", "view_count": 30_000_000,
-                     yt2html.ARCHIVED_KEY: dt.date.today().isoformat(),
+                     common.ARCHIVED_KEY: dt.date.today().isoformat(),
                      "comments": [{**data["comments"][1], "id": "NEW", "text": "Fresh one"}],
                      "automatic_captions": {"en-orig": caption_formats("English (Original)")}})
         if args.no_comments:
             del data["comments"]
         return data
-    monkeypatch.setattr(yt2html, "fetch_info", fetch_info)
+    monkeypatch.setattr(cli, "fetch_info", fetch_info)
     return asked
 
 
@@ -57,11 +57,11 @@ def test_the_top_of_the_page_only(capsys, saved, youtube, fresh):
     data = json.loads(saved.read_text("utf-8"))
     assert (data["title"], data["view_count"]) == ("A new title", 30_000_000)
     assert data["comments"] == data_before["comments"]          # as saved, none marked
-    assert data[yt2html.TRANSCRIPT_KEY] == data_before[yt2html.TRANSCRIPT_KEY]
-    assert data[yt2html.UPDATES_KEY][-1]["refreshed"] is True
+    assert data[common.TRANSCRIPT_KEY] == data_before[common.TRANSCRIPT_KEY]
+    assert data[common.UPDATES_KEY][-1]["refreshed"] is True
     # the page as it was made, with the new top
     assert options(folder) == before
-    html = yt2html.existing_page(folder, ID).read_text("utf-8")
+    html = cli.existing_page(folder, ID).read_text("utf-8")
     assert "A new title" in html and "--page comments:3," in html
     assert '"label">Refreshed<' in html
 
@@ -78,19 +78,19 @@ def test_refresh_is_refresh_given(capsys, saved, youtube, fresh):
 def test_nothing_to_keep(capsys, saved, youtube, fresh, tmp_path):
     # data without a page
     code, out = run(capsys, ID, "-o", str(saved.parent), "--json", "refresh:kept")
-    assert code == 1 and f"FAILED: {ID}: {yt2html.KEPT_MISSING}" in out and fresh == []
+    assert code == 1 and f"FAILED: {ID}: {cli.KEPT_MISSING}" in out and fresh == []
     # neither data nor page: nothing is downloaded
     empty = tmp_path / "empty"
     empty.mkdir()
     code, out = run(capsys, ID, "-o", str(empty), "--json", "refresh:kept")
-    assert code == 1 and f"FAILED: {ID}: {yt2html.KEPT_MISSING}" in out and fresh == []
+    assert code == 1 and f"FAILED: {ID}: {cli.KEPT_MISSING}" in out and fresh == []
     assert not list(empty.iterdir())
 
 
 @pytest.mark.parametrize("given", [["--page", "cards:no"], ["--transcript"]])
 def test_refresh_kept_with_page_or_transcript_is_an_error(capsys, given):
     with pytest.raises(SystemExit):
-        yt2html.main([ID, "--json", "refresh:kept", *given])
+        cli.main([ID, "--json", "refresh:kept", *given])
     assert ("--json refresh:kept takes --page and --transcript from the existing page; leave "
             "them out") in capsys.readouterr().err
 
@@ -98,24 +98,24 @@ def test_refresh_kept_with_page_or_transcript_is_an_error(capsys, given):
 @pytest.mark.parametrize("given", [["--video"], ["--olang", "pl"]])
 def test_refresh_kept_with_video_or_olang_is_an_error(capsys, given):
     with pytest.raises(SystemExit):
-        yt2html.main([ID, "--json", "refresh:kept", *given])
+        cli.main([ID, "--json", "refresh:kept", *given])
     assert ("--json refresh:kept refreshes only the top of the page, so it cannot be used "
             "with --video or --olang (they go with --json refresh)") in capsys.readouterr().err
-    yt2html.parse_args([ID, "--json", "refresh", *given])   # with refresh: fine
+    cli.parse_args([ID, "--json", "refresh", *given])   # with refresh: fine
     with pytest.raises(SystemExit):                          # with use: its own reason
-        yt2html.main([ID, "--json", "use:kept", *given])
+        cli.main([ID, "--json", "use:kept", *given])
     assert "refresh:kept" not in capsys.readouterr().err
 
 
 def test_the_parameter():
-    assert yt2html.json_parameter("Refresh:Kept") == "refresh:kept"
+    assert cli.json_parameter("Refresh:Kept") == "refresh:kept"
     for text in ("refresh", "refresh:given"):
-        args = yt2html.parse_args([ID, "--json", text])
+        args = cli.parse_args([ID, "--json", text])
         assert (args.json, args.refresh_json, args.page_kept) == ("refresh", True, False)
-    args = yt2html.parse_args([ID, "--json", "refresh:kept"])
+    args = cli.parse_args([ID, "--json", "refresh:kept"])
     assert (args.json, args.refresh_json, args.page_kept) == ("refresh", True, True)
     for text in ("add:kept", "merge:kept"):
         with pytest.raises(Exception):
-            yt2html.json_parameter(text)
+            cli.json_parameter(text)
     with pytest.raises(Exception, match="refresh takes given .the default. or kept after the colon"):
-        yt2html.json_parameter("refresh:all")
+        cli.json_parameter("refresh:all")

@@ -6,7 +6,7 @@ import pytest
 from conftest import (FakeYDL, cards_collection, channel_card, infocards_item, link_card,
                       playlist_card, people_item, structured_description, video_card, watch_page)
 
-import yt2html
+from yt2html import cli, common
 
 
 def page_data(contents, cues):
@@ -22,7 +22,7 @@ def test_all_kinds_of_cards():
                       (100549, "The Largest Rail System In the World"),
                       (14684, "Adding a Level Creator to My Game! | Devlog #1"),
                       (26801, "Click here to download!")])
-    playlist, link, channel, video = yt2html.parse_cards(data)        # sorted by time
+    playlist, link, channel, video = cli.parse_cards(data)        # sorted by time
     assert channel == {
         "type": "channel", "title": "Nonstop Eurotrip",
         "url": "https://www.youtube.com/channel/UCBqWe9KKYUavknEaaZLk7cQ",
@@ -41,41 +41,41 @@ def test_all_kinds_of_cards():
 
 def test_cards_without_time_keep_youtube_order():
     data = page_data([video_card("AAAAAAAAAAA", "First"), video_card("BBBBBBBBBBB", "Second")], None)
-    assert [c["title"] for c in yt2html.parse_cards(data)] == ["First", "Second"]
+    assert [c["title"] for c in cli.parse_cards(data)] == ["First", "Second"]
 
 
 def test_card_with_an_unreadable_time_goes_last():
     data = page_data([video_card("AAAAAAAAAAA", "Broken"), video_card("BBBBBBBBBBB", "Later")],
                      [("not a number", ""), (90000, "")])
-    assert [(c["title"], c["start"]) for c in yt2html.parse_cards(data)] == \
+    assert [(c["title"], c["start"]) for c in cli.parse_cards(data)] == \
         [("Later", 90.0), ("Broken", None)]
 
 
 def test_times_only_when_they_match_the_cards():
     data = page_data([video_card(), channel_card()], [(1000, "x")])   # one cue, two cards
-    assert [c["start"] for c in yt2html.parse_cards(data)] == [None, None]
-    assert [c["start"] for c in yt2html.parse_cards(page_data([video_card()], None))] == [None]
+    assert [c["start"] for c in cli.parse_cards(data)] == [None, None]
+    assert [c["start"] for c in cli.parse_cards(page_data([video_card()], None))] == [None]
 
 
 def test_unknown_lockups_and_no_cards():
-    assert yt2html.parse_cards(page_data([{"somethingNewRenderer": {}}, video_card()],
+    assert cli.parse_cards(page_data([{"somethingNewRenderer": {}}, video_card()],
                                          [(1, "a"), (2, "b")]))[0]["start"] == 0.002
-    assert yt2html.parse_cards({"engagementPanels": []}) == []
+    assert cli.parse_cards({"engagementPanels": []}) == []
 
 
 def test_link_subtitle_equal_to_title_is_not_repeated():
-    card = yt2html.parse_card(link_card("NordPass", "NordPass"))
+    card = cli.parse_card(link_card("NordPass", "NordPass"))
     assert card["details"] == []
 
 
 def render(info):
-    return yt2html.render_page(info, None, {}, dt.date(2026, 11, 7))
+    return cli.render_page(info, None, {}, dt.date(2026, 11, 7))
 
 
 def test_section_after_chapters_and_before_people(info):
-    info[yt2html.CARDS_KEY] = yt2html.parse_cards(page_data(
+    info[common.CARDS_KEY] = cli.parse_cards(page_data(
         [channel_card(), video_card()], [(66854, "Check out Nonstop Eurotrip!"), (100549, "x")]))
-    info[yt2html.EXTRAS_KEY] = yt2html.parse_description_extras(
+    info[common.EXTRAS_KEY] = cli.parse_description_extras(
         {"engagementPanels": [structured_description([people_item([("A", "b")])])]})
     html = render(info)
     assert html.index('id="chapters"') < html.index('id="info-cards"') < html.index('<div class="people-list">')
@@ -88,38 +88,38 @@ def test_section_after_chapters_and_before_people(info):
 
 
 def test_card_without_time(info):
-    info[yt2html.CARDS_KEY] = yt2html.parse_cards(page_data([video_card()], None))
+    info[common.CARDS_KEY] = cli.parse_cards(page_data([video_card()], None))
     assert '<li><span class="time"></span>' in render(info)
 
 
 def test_card_images_are_embedded(info):
-    info[yt2html.CARDS_KEY] = yt2html.parse_cards(page_data([video_card()], [(1, "")]))
-    assert "https://img.test/0KMYAEIXVzA-224" in yt2html.extra_image_urls(info)
-    html = yt2html.render_page(info, None, {}, dt.date(2026, 11, 7), extra_images={
+    info[common.CARDS_KEY] = cli.parse_cards(page_data([video_card()], [(1, "")]))
+    assert "https://img.test/0KMYAEIXVzA-224" in cli.extra_image_urls(info)
+    html = cli.render_page(info, None, {}, dt.date(2026, 11, 7), extra_images={
         "https://img.test/0KMYAEIXVzA-224": "data:image/jpeg;base64,AAAA"})
-    key = yt2html.image_key("https://img.test/0KMYAEIXVzA-224")
+    key = cli.image_key("https://img.test/0KMYAEIXVzA-224")
     assert f'<img class="card-image" src="data:image/jpeg;base64,AAAA" data-key="{key}" alt="">' in html
 
 
 def test_no_section_without_cards(info):
     assert 'id="info-cards"' not in render(info)
-    info[yt2html.CARDS_KEY] = []
+    info[common.CARDS_KEY] = []
     assert 'id="info-cards"' not in render(info)
 
 
 def test_watch_page_cards_are_read(info, monkeypatch):
     data = page_data([video_card()], [(5000, "x")])
     ydl = FakeYDL(webpage=watch_page(data, {}))
-    yt2html.add_watch_page_data(ydl, info)
-    assert info[yt2html.CARDS_KEY][0]["start"] == 5.0
+    cli.add_watch_page_data(ydl, info)
+    assert info[common.CARDS_KEY][0]["start"] == 5.0
 
 
 def test_no_cards_does_nothing_for_them(info, monkeypatch):
-    monkeypatch.setattr(yt2html, "parse_cards", lambda data: pytest.fail("cards were read"))
+    monkeypatch.setattr(cli, "parse_cards", lambda data: pytest.fail("cards were read"))
     ydl = FakeYDL(webpage=watch_page(page_data([video_card()], [(5000, "x")]), {}))
-    info.pop(yt2html.CARDS_KEY, None)
-    yt2html.add_watch_page_data(ydl, info, cards=False)
-    assert yt2html.CARDS_KEY not in info
+    info.pop(common.CARDS_KEY, None)
+    cli.add_watch_page_data(ydl, info, cards=False)
+    assert common.CARDS_KEY not in info
 
 
 def test_unreadable_watch_page_gives_no_cards(info):
@@ -127,33 +127,33 @@ def test_unreadable_watch_page_gives_no_cards(info):
         def urlopen(self, url):
             raise OSError("offline")
 
-    yt2html.add_watch_page_data(Broken(), info)
-    assert yt2html.CARDS_KEY not in info   # only their note says so
-    assert info[yt2html.NOT_SAVED_KEY]["cards"]["reason"] == "the video page was not read"
-    assert yt2html.cards_asked(info)
+    cli.add_watch_page_data(Broken(), info)
+    assert common.CARDS_KEY not in info   # only their note says so
+    assert info[common.NOT_SAVED_KEY]["cards"]["reason"] == "the video page was not read"
+    assert cli.cards_asked(info)
 
 
 def test_no_cards_option_hides_saved_cards(capsys, tmp_path, info, monkeypatch):
     import json
-    info[yt2html.CARDS_KEY] = yt2html.parse_cards(page_data([video_card()], [(1, "")]))
+    info[common.CARDS_KEY] = cli.parse_cards(page_data([video_card()], [(1, "")]))
     for folder in ("a", "b"):
         (tmp_path / folder).mkdir()
         (tmp_path / folder / "x.info.json").write_text(json.dumps(info), encoding="utf-8")
     images = []
-    monkeypatch.setattr(yt2html, "fetch_images",
+    monkeypatch.setattr(cli, "fetch_images",
                         lambda urls, what, **kwargs: images.append(set(urls)) or {})
-    yt2html.main(["--json", "use", "x.info.json", "-o", str(tmp_path / "a")])
-    assert any(info[yt2html.CARDS_KEY][0]["image"] in urls for urls in images)
+    cli.main(["--json", "use", "x.info.json", "-o", str(tmp_path / "a")])
+    assert any(info[common.CARDS_KEY][0]["image"] in urls for urls in images)
     images.clear()
-    yt2html.main(["x.info.json", "-o", str(tmp_path / "b"), "--json", "use", "--page", "cards:no"])
-    assert not any(info[yt2html.CARDS_KEY][0]["image"] in urls for urls in images)  # not fetched
+    cli.main(["x.info.json", "-o", str(tmp_path / "b"), "--json", "use", "--page", "cards:no"])
+    assert not any(info[common.CARDS_KEY][0]["image"] in urls for urls in images)  # not fetched
     assert 'id="info-cards"' in next((tmp_path / "a").glob("*.html")).read_text("utf-8")
     assert 'id="info-cards"' not in next((tmp_path / "b").glob("*.html")).read_text("utf-8")
 
 
 def test_fetch_info_passes_no_cards(monkeypatch, info):
     seen = {}
-    monkeypatch.setattr(yt2html, "add_watch_page_data",
+    monkeypatch.setattr(cli, "add_watch_page_data",
                         lambda ydl, i, cards=True: seen.update(cards=cards))
 
     class Fake:
@@ -163,8 +163,8 @@ def test_fetch_info_passes_no_cards(monkeypatch, info):
         def extract_info(self, url, download): return dict(info)
         def sanitize_info(self, i): return i
 
-    monkeypatch.setattr(yt2html.yt_dlp, "YoutubeDL", Fake)
-    yt2html.fetch_info("u", yt2html.parse_args(["u", "--page", "cards:no"]))
+    monkeypatch.setattr(cli.yt_dlp, "YoutubeDL", Fake)
+    cli.fetch_info("u", cli.parse_args(["u", "--page", "cards:no"]))
     assert seen == {"cards": False}
 
 
@@ -188,13 +188,13 @@ class RedirectYDL:
 
 
 def link_cards():
-    return yt2html.parse_cards(page_data([link_card(), video_card()], [(1000, ""), (2000, "")]))
+    return cli.parse_cards(page_data([link_card(), video_card()], [(1000, ""), (2000, "")]))
 
 
 def test_link_card_target_is_resolved(capsys):
     cards = link_cards()
     ydl = RedirectYDL()
-    yt2html.resolve_card_links(ydl, cards)
+    cli.resolve_card_links(ydl, cards)
     link, video = cards
     assert ydl.urls == ["https://www.youtube.com/redirect?event=infocard&redir_token=TOKEN"]
     assert link["url"] == "https://www.nordpass.com/?a=1&b=2"
@@ -210,7 +210,7 @@ def test_link_card_target_is_resolved(capsys):
 ])
 def test_unresolved_link_keeps_the_redirect(capsys, ydl):
     cards = link_cards()
-    yt2html.resolve_card_links(ydl, cards)
+    cli.resolve_card_links(ydl, cards)
     assert cards[0]["url"].startswith("https://www.youtube.com/redirect?")
     assert cards[0]["details"] == ["Password manager"]
     assert "kept as a YouTube redirect" in capsys.readouterr().out
@@ -218,7 +218,7 @@ def test_unresolved_link_keeps_the_redirect(capsys, ydl):
 
 def test_no_requests_without_link_cards():
     ydl = RedirectYDL()
-    yt2html.resolve_card_links(ydl, yt2html.parse_cards(page_data([video_card()], [(1, "")])))
+    cli.resolve_card_links(ydl, cli.parse_cards(page_data([video_card()], [(1, "")])))
     assert ydl.urls == []
 
 
@@ -232,8 +232,8 @@ def test_watch_page_resolves_links_unless_no_cards(info):
             return FakeResponse((watch_page(data, {}) if "/watch?" in url else LEAVE_PAGE).encode())
 
     ydl = Pages()
-    yt2html.add_watch_page_data(ydl, info)
-    assert info[yt2html.CARDS_KEY][0]["url"] == "https://www.nordpass.com/?a=1&b=2"
+    cli.add_watch_page_data(ydl, info)
+    assert info[common.CARDS_KEY][0]["url"] == "https://www.nordpass.com/?a=1&b=2"
     ydl = Pages()
-    yt2html.add_watch_page_data(ydl, info, cards=False)
+    cli.add_watch_page_data(ydl, info, cards=False)
     assert not any("redirect" in u for u in ydl.urls)
