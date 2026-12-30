@@ -34,6 +34,45 @@ def esc(value) -> str:
     return html.escape(str(value), quote=True)
 
 
+# The parts of the panel both players have. The slider with the time now and
+# the length:
+SEEK_ROW = ('<div class="seek"><span class="now">0:00</span>'
+            '<input type="range" min="0" max="0" step="0.1" value="0" aria-label="Position">'
+            '<span class="total">0:00</span></div>')
+
+# The buttons of the core's actions (PLAYER_CORE_JS): the action, the title
+# (with its key), the spoken name, the symbol. Buttons that show symbols or
+# codes have an aria-label: the name screen readers and voice control use,
+# invisible on the page.
+CORE_BUTTONS = {
+    "start": ("To the start (Ctrl+←)", "To the start", "|◀"),
+    "back": ("10 s back (←)", "10 seconds back", "−10 s"),
+    "toggle": ("Play / pause (space)", "Play", "▶"),
+    "forward": ("10 s forward (→)", "10 seconds forward", "+10 s"),
+    "end": ("To the end (Ctrl+→)", "To the end", "▶|"),
+}
+
+
+def control_buttons(*buttons: str | tuple[str, str, str, str]) -> str:
+    """The buttons of the first row, in the order given: a name is one of
+    CORE_BUTTONS, a tuple a player's own (action, title, spoken name,
+    symbol). Play ("toggle") is the main one, in the accent colour."""
+    out = []
+    for button in buttons:
+        do, title, label, text = (button, *CORE_BUTTONS[button]) if isinstance(button, str) else button
+        main = ' class="main"' if do == "toggle" else ""
+        out.append(f'<button type="button" data-do="{do}"{main} title="{esc(title)}" '
+                   f'aria-label="{esc(label)}">{esc(text)}</button>')
+    return "".join(out)
+
+
+def speed_row() -> str:
+    """The row of speeds (PLAYER_SPEEDS), 1× pressed."""
+    return '<div class="buttons speed">' + "".join(
+        f'<button type="button" data-speed="{v}" aria-pressed="{str(v == "1").lower()}" '
+        f'aria-label="Speed {v}">{v}×</button>' for v in PLAYER_SPEEDS) + '</div>'
+
+
 # The script of a player is the core, the same in both, and the player's own
 # part, which adds its actions and keys to the core's and says when they may
 # run (player_script() puts the two together).
@@ -218,10 +257,7 @@ def render_page_player(video_names: list[str], video_files: list[str] | None = N
     script tries the file found, the page's own name with the ending, then
     the file saved, so renamed tracks play too. The original first
     (`original_label` its spoken name), then one per track, only one on at a
-    time. Buttons that show symbols or codes have an aria-label: the name
-    screen readers and voice control use, invisible on the page."""
-    speeds = "".join(f'<button type="button" data-speed="{v}" aria-pressed="{str(v == "1").lower()}" '
-                     f'aria-label="Speed {v}">{v}×</button>' for v in PLAYER_SPEEDS)
+    time."""
     return (
         f'<aside class="player" aria-label="Local video player" '
         f'data-files="{esc(json.dumps(video_files or [], ensure_ascii=False))}" '
@@ -229,27 +265,17 @@ def render_page_player(video_names: list[str], video_files: list[str] | None = N
         f'data-qualities="{esc(json.dumps(qualities or {}))}" data-language="{esc(language or "")}" '
         f'data-extensions="{" ".join(VIDEO_EXTENSIONS)}">'
         '<div class="screen"><video preload="metadata"></video></div>'
-        '<div class="seek"><span class="now">0:00</span>'
-        '<input type="range" min="0" max="0" step="0.1" value="0" aria-label="Position">'
-        '<span class="total">0:00</span></div>'
-        '<div class="buttons">'
-        '<button type="button" data-do="start" title="To the start (Ctrl+←)" '
-        'aria-label="To the start">|◀</button>'
-        '<button type="button" data-do="back" title="10 s back (←)" '
-        'aria-label="10 seconds back">−10 s</button>'
-        '<button type="button" data-do="repeat" title="Repeat sentence (Shift+S); '
-        'twice quickly: previous" aria-label="Repeat sentence">↺</button>'
-        '<button type="button" data-do="toggle" class="main" title="Play / pause (space)" '
-        'aria-label="Play">▶</button>'
-        '<button type="button" data-do="next" title="Next sentence (Shift+D)" '
-        'aria-label="Next sentence">↻</button>'
-        '<button type="button" data-do="forward" title="10 s forward (→)" '
-        'aria-label="10 seconds forward">+10 s</button>'
-        '<button type="button" data-do="end" title="To the end (Ctrl+→)" '
-        'aria-label="To the end">▶|</button>'
-        '</div>'
-        f'<div class="buttons speed">{speeds}</div>'
-        '<div class="buttons follow">'
+        + SEEK_ROW
+        + '<div class="buttons">'
+        + control_buttons(
+            "start", "back",
+            ("repeat", "Repeat sentence (Shift+S); twice quickly: previous", "Repeat sentence", "↺"),
+            "toggle",
+            ("next", "Next sentence (Shift+D)", "Next sentence", "↻"),
+            "forward", "end")
+        + '</div>'
+        + speed_row()
+        + '<div class="buttons follow">'
         '<button type="button" data-do="follow" aria-pressed="false" '
         'title="Mark the current sentence in the transcript and keep it in view; again: '
         'the next transcript, after the last one off">Follow</button>'
@@ -936,37 +962,23 @@ PAGE_PLAYER_JS = player_script(r"""
 
 def render_index_player() -> str:
     """The player panel: hidden without the script (the index then is a plain
-    list), always shown with it. Buttons that show symbols have an
-    aria-label: the name screen readers and voice control use."""
-    speeds = "".join(f'<button type="button" data-speed="{v}" aria-pressed="{str(v == "1").lower()}" '
-                     f'aria-label="Speed {v}">{v}×</button>' for v in PLAYER_SPEEDS)
-    buttons = [
-        ("previous", "Previous file (Shift+P)", "Previous file", "|◀◀"),
-        ("start", "To the start (Ctrl+←)", "To the start", "|◀"),
-        ("back", "10 s back (←)", "10 seconds back", "−10 s"),
-        ("toggle", "Play / pause (space)", "Play", "▶"),
-        ("forward", "10 s forward (→)", "10 seconds forward", "+10 s"),
-        ("end", "To the end (Ctrl+→)", "To the end", "▶|"),
-        ("next", "Next file (Shift+N)", "Next file", "▶▶|"),
-    ]
-    main = ' class="main"'   # Play in the accent colour, as on a video's page
+    list), always shown with it."""
     return (
         '<aside class="player ix-player" aria-label="Video player">'
         '<div class="screen ix-screen"><video preload="none"></video>'
         '<div class="ix-failed" hidden><div>This file could not be played.</div>'
         '<div class="ix-failed-title"></div></div></div>'
-        '<div class="seek"><span class="now">0:00</span>'
-        '<input type="range" min="0" max="0" step="0.1" value="0" aria-label="Position">'
-        '<span class="total">0:00</span></div>'
-        '<div class="buttons ix-controls">'
-        + "".join(f'<button type="button" data-do="{do}"{main if do == "toggle" else ""} '
-                  f'title="{esc(title)}" aria-label="{label}">{esc(text)}</button>'
-                  for do, title, label, text in buttons)
+        + SEEK_ROW
+        + '<div class="buttons ix-controls">'
+        + control_buttons(
+            ("previous", "Previous file (Shift+P)", "Previous file", "|◀◀"),
+            "start", "back", "toggle", "forward", "end",
+            ("next", "Next file (Shift+N)", "Next file", "▶▶|"))
         + '<button type="button" data-do="autoplay" aria-pressed="false" '
         'title="Autoplay: play the next file when this one ends" aria-label="Autoplay">A</button>'
         '</div>'
-        f'<div class="buttons speed">{speeds}</div>'
-        '<div class="ix-playing"></div>'
+        + speed_row()
+        + '<div class="ix-playing"></div>'
         '</aside>')
 
 

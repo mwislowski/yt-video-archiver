@@ -610,7 +610,7 @@ def test_video_formats_lists_subtitles(info):
 
 def test_player_spoken_names_and_speeds():
     html = player.render_page_player(["x"])
-    for label in ("To the start", "10 seconds back", "Repeat sentence", "Play",
+    for label in ("Position", "To the start", "10 seconds back", "Repeat sentence", "Play",
                   "10 seconds forward", "To the end"):
         assert f'aria-label="{label}">' in html
     assert re.findall(r'aria-label="Speed ([0-9.]+)">', html) == list(player.PLAYER_SPEEDS)
