@@ -184,7 +184,7 @@ def skipped_srt_hint(args: argparse.Namespace) -> str:
     are made with the page; the ways to make it, the cheapest first (--page
     load asks YouTube nothing; --json add asks for the player data, as a
     missing SRT file is something missing; --page ovr asks for everything)."""
-    return ("; SRT files are made with the page (--json use with saved data, --json add, "
+    return ("; SRT files are made with the page (--json use:given with saved data, --json add, "
             "or --page ovr)" if getattr(args, "transcript_srt", False) else "")
 
 
@@ -208,7 +208,7 @@ def narrow_saved_comments(info: dict, args: argparse.Namespace, note: bool = Tru
         info["comment_count"] = limit  # cut by the limit, not by Ctrl+C any more
     elif note and comment_status(info) in ("limited", "interrupted"):
         common.log(f"  The saved data has only {common.plural(len(comments), 'comment')}; "
-                   f"--json refresh --page comments:all adds the rest.")
+                   f"--json refresh:given --page comments:all adds the rest.")
 
 
 def left_as_it_is_warning(audio: bool, saved: bool) -> str:

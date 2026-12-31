@@ -141,7 +141,7 @@ def test_video_option_order(capsys):
 
 
 @pytest.mark.parametrize("options, message", [
-    (["--json", "use"], "--video needs YouTube, so it cannot be used with --json use"),
+    (["--json", "use:given"], "--video needs YouTube, so it cannot be used with --json use"),
     (["--index-only", "list.txt"], "--index-only downloads nothing and only makes the index, "
                                    "so it cannot be used with --video"),
     (["--video", "formats"], "--video is given more than once"),   # one --video: download or list
@@ -743,13 +743,13 @@ def test_a_rebuild_finds_renamed_tracks(tmp_path, youtube):
     cli.main([URL, "-o", str(tmp_path), "--video", "audio:pl", "--json", "add"])
     old = page(tmp_path).stem
     rename_all(tmp_path, "02 ")
-    assert cli.main(["--json", "use", "TESTVIDEO01", "-o", str(tmp_path)]) == 0
+    assert cli.main(["--json", "use:given", "TESTVIDEO01", "-o", str(tmp_path)]) == 0
     html = page(tmp_path).read_text("utf-8")
     # the saved name stays as the last try; the file found by id and ending comes first
     assert f'data-audio="{old}.pl.dubbed.m4a" data-lang="pl" data-found="02 {old}.pl.dubbed.m4a"' in html
     # gone: nothing found, the page's own name and the saved one are still tried
     (tmp_path / f"02 {old}.pl.dubbed.m4a").unlink()
-    cli.main(["--json", "use", "TESTVIDEO01", "-o", str(tmp_path)])
+    cli.main(["--json", "use:given", "TESTVIDEO01", "-o", str(tmp_path)])
     assert f'data-audio="{old}.pl.dubbed.m4a" data-lang="pl" data-found="" ' in page(tmp_path).read_text("utf-8")
 
 
@@ -1350,7 +1350,7 @@ def test_another_track_keeps_the_ones_recorded_before(tmp_path, youtube, capsys)
 def test_a_refresh_with_video_keeps_the_tracks(tmp_path, youtube, capsys):
     youtube["fresh"] = DUBS
     assert cli.main([URL, "-o", str(tmp_path), "--video", "audio:pl", "--json", "add"]) == 0
-    assert cli.main(["TESTVIDEO01", "-o", str(tmp_path), "--json", "refresh",
+    assert cli.main(["TESTVIDEO01", "-o", str(tmp_path), "--json", "refresh:given",
                      "--video"]) == 0
     assert tracks_of(tmp_path) == [("pl", "dubbed")]
     assert 'data-audio="' in page(tmp_path).read_text("utf-8")
@@ -1621,7 +1621,7 @@ def test_a_video_skipped_does_not_make_the_page_again(tmp_path, youtube, capsys)
     data[common.VIDEO_KEY]["date"] = "2026-11-20"   # the run that downloaded it
     data_path.write_text(json.dumps(data), encoding="utf-8")
     capsys.readouterr()
-    assert cli.main([URL, "-o", str(tmp_path), "--json", "refresh", "--video"]) == 0
+    assert cli.main([URL, "-o", str(tmp_path), "--json", "refresh:given", "--video"]) == 0
     out = capsys.readouterr().out
     assert "Video skipped (file exists)" in out
     assert out.count("Replaced page: ") == 1 and "Updated page: " not in out

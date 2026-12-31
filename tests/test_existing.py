@@ -158,14 +158,14 @@ def test_skip_also_after_fetching_when_url_has_no_id(capsys, tmp_path, fake_fetc
     capsys.readouterr()
     assert cli.main(["https://example.test/unusual-link", "-o", str(tmp_path),
                      "--transcript", "srt"]) == 0
-    assert (f"Skipped (page exists): {page}; SRT files are made with the page (--json use "
-            "with saved data, --json add, or --page ovr)" in capsys.readouterr().out)
+    assert (f"Skipped (page exists): {page}; SRT files are made with the page (--json "
+            "use:given with saved data, --json add, or --page ovr)" in capsys.readouterr().out)
 
 
 def test_load_json_always_replaces(capsys, tmp_path, info_file):
     page = info_file.parent / "Renamed [TESTVIDEO01].html"
     page.write_text("old")
-    assert cli.main(["--json", "use", str(info_file), "-o", str(info_file.parent)]) == 0
+    assert cli.main(["--json", "use:given", str(info_file), "-o", str(info_file.parent)]) == 0
     assert page.read_text(encoding="utf-8").startswith("<!DOCTYPE html>")
 
 
@@ -241,7 +241,7 @@ def test_page_name_in_the_command():
 
 
 def test_page_name_is_not_changed_with_load_json():
-    args = cli.parse_args(["--json", "use", "Title [TESTVIDEO01].html"])
+    args = cli.parse_args(["--json", "use:given", "Title [TESTVIDEO01].html"])
     assert args.sources == ["Title [TESTVIDEO01].html"]
 
 
@@ -297,7 +297,7 @@ def picture(url):
 
 def load(capsys, saved, *more):
     from test_update import run
-    return run(capsys, str(saved), "-o", str(saved.parent), "--json", "use", *more)
+    return run(capsys, str(saved), "-o", str(saved.parent), "--json", "use:given", *more)
 
 
 def ovr(capsys, saved, monkeypatch):
@@ -335,7 +335,7 @@ def test_the_page_made_again_takes_its_images_from_the_old_page(capsys, pictured
 
 
 def test_offline_the_images_stay_instead_of_placeholders(capsys, pictured, monkeypatch):
-    """Review A5: a page made again without a connection (--json use --page  or
+    """Review A5: a page made again without a connection (--json use:given --page  or
     after a long --video) lost the avatars and the other images to
     placeholders; only the thumbnail and the cover came from the old page."""
     images_served(monkeypatch)
@@ -387,7 +387,7 @@ def test_a_refresh_asks_for_the_thumbnail_and_the_cover_again(capsys, pictured, 
     asked = images_served(monkeypatch)
     monkeypatch.setattr(cli, "fetch_info",
                         lambda url, args: json.loads(pictured.read_text(encoding="utf-8")))
-    code, out = run(capsys, "TESTVIDEO01", "-o", str(pictured.parent), "--json", "refresh")
+    code, out = run(capsys, "TESTVIDEO01", "-o", str(pictured.parent), "--json", "refresh:given")
     assert code == 0, out
     assert any("maxresdefault" in url for url in asked) and ELSEWHERE in asked
     assert fetching.resize_avatar_url(AVATAR) not in asked and PHOTO not in asked
@@ -407,7 +407,7 @@ def test_a_refresh_says_when_the_thumbnail_changed_on_youtube(capsys, pictured, 
                         lambda url, args: json.loads(pictured.read_text(encoding="utf-8")))
 
     def refresh():
-        code, out = run(capsys, "TESTVIDEO01", "-o", str(pictured.parent), "--json", "refresh")
+        code, out = run(capsys, "TESTVIDEO01", "-o", str(pictured.parent), "--json", "refresh:given")
         assert code == 0, out
         return out
 
@@ -454,7 +454,7 @@ def test_a_thumbnail_the_page_did_not_have_is_no_change(capsys, pictured, monkey
     images_served(monkeypatch)
     monkeypatch.setattr(cli, "fetch_info",
                         lambda url, args: json.loads(pictured.read_text(encoding="utf-8")))
-    code, out = run(capsys, "TESTVIDEO01", "-o", str(pictured.parent), "--json", "refresh")
+    code, out = run(capsys, "TESTVIDEO01", "-o", str(pictured.parent), "--json", "refresh:given")
     assert code == 0 and "Downloading thumbnail and cover..." in out
     assert "changed on YouTube" not in out
 

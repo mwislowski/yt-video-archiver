@@ -70,7 +70,7 @@ def test_merge_adds_the_translation_and_leaves_the_page(capsys, tmp_path, saved)
     assert f"Merging {srt.name} into {saved}" in out
     assert f"Updated metadata: {saved} (own translation into 'de', 3 lines)" in out
     assert (f'The page is unchanged; to show the translation: yt2html "{saved.name}" '
-            f'-o "{tmp_path}" --json use --transcript plain,dual:de') in out
+            f'-o "{tmp_path}" --json use:given --transcript plain,dual:de') in out
     # --json add then asks YouTube for nothing in that language, unless asked
     # for its translation by name
     args = argparse.Namespace(transcript=[("plain", None), ("dual", "de"), ("plain", "de")])
@@ -83,32 +83,32 @@ def test_the_hints_keep_the_page_as_it_is(capsys, tmp_path, saved):
     """After a merge without --transcript, the command that shows it keeps the
     page's --page and versions, as the hints of --json show (the user,
     27.12.2026); the new translation added once."""
-    assert run(capsys, saved.name, "-o", str(tmp_path), "--json", "use", "--page",
+    assert run(capsys, saved.name, "-o", str(tmp_path), "--json", "use:given", "--page",
                "theme:dark,cards:no", "--transcript", "plain,timed,toc")[0] == 0
     code, out = run(capsys, "--json", "merge", str(own_srt(tmp_path, "de")), "-o", str(tmp_path))
     assert code == 0
-    assert (f'to show the translation: yt2html "{saved.name}" -o "{tmp_path}" --json use '
+    assert (f'to show the translation: yt2html "{saved.name}" -o "{tmp_path}" --json use:given '
             f'--page cards:no,theme:dark --transcript plain,timed,toc,dual:de') in out
     # a version the page has already: not twice
-    assert run(capsys, saved.name, "-o", str(tmp_path), "--json", "use",
+    assert run(capsys, saved.name, "-o", str(tmp_path), "--json", "use:given",
                "--transcript", "plain,dual:de")[0] == 0
     code, out = run(capsys, "--json", "merge", str(own_srt(tmp_path, "de", texts=("A", "B", "C"))),
                     "-o", str(tmp_path))
-    assert out.rstrip().endswith("--json use --transcript plain,dual:de")
-    # corrections: the page again with its own options (use:kept, 28.12.2026)
+    assert out.rstrip().endswith("--json use:given --transcript plain,dual:de")
+    # corrections: the page again with its own options (--json use, 28.12.2026)
     fixed_srt(tmp_path)
     code, out = run(capsys, "--json", "merge", str(next(tmp_path.glob("*.fixed.srt"))),
                     "-o", str(tmp_path))
     assert code == 0
     assert out.rstrip().endswith(f'to show it: yt2html "{saved.name}" -o "{tmp_path}" '
-                                 f'--json use:kept')
+                                 f'--json use')
 
 
 def test_the_page_then_from_the_data(capsys, tmp_path, saved):
     # --json merge makes no page; --json use shows the translation
     srt = own_srt(tmp_path, "de")
     assert run(capsys, "--json", "merge", str(srt), "-o", str(tmp_path))[0] == 0
-    code, out = run(capsys, saved.name, "-o", str(tmp_path), "--json", "use",
+    code, out = run(capsys, saved.name, "-o", str(tmp_path), "--json", "use:given",
                     "--transcript", "plain,dual:de")
     assert code == 0 and "Saved page:" in out
     html = page(tmp_path)
@@ -122,7 +122,7 @@ def test_the_page_then_from_the_data(capsys, tmp_path, saved):
     assert command.endswith("--transcript")
     assert "bilingual" not in command
     # a page without dual:de does not show it
-    run(capsys, saved.name, "-o", str(tmp_path), "--json", "use",
+    run(capsys, saved.name, "-o", str(tmp_path), "--json", "use:given",
         "--transcript", "plain,dual:pl")
     html = page(tmp_path)
     assert "own translation" not in html and "Polish, auto-translated" in html
@@ -144,7 +144,7 @@ def test_merge_with_transcript_makes_the_page_too(capsys, tmp_path, saved):
     # the same page as merge, then use
     first = html
     (next(tmp_path.glob("*.html"))).unlink()
-    assert run(capsys, saved.name, "-o", str(tmp_path), "--json", "use", "--transcript",
+    assert run(capsys, saved.name, "-o", str(tmp_path), "--json", "use:given", "--transcript",
                "plain,dual:de", "--page", "cards:no,theme:dark")[0] == 0
     assert re.sub(r"\d\d:\d\d", "", page(tmp_path)) == re.sub(r"\d\d:\d\d", "", first)
 
@@ -358,7 +358,7 @@ def test_own_beside_youtube_s_translation(capsys, tmp_path, saved):
     assert code == 0
     transcript = data(saved)[common.TRANSCRIPT_KEY]
     assert "pl" in transcript["translations"] and "pl" in transcript["own"]
-    run(capsys, saved.name, "-o", str(tmp_path), "--json", "use", "--transcript",
+    run(capsys, saved.name, "-o", str(tmp_path), "--json", "use:given", "--transcript",
         "dual:pl,dual:pl.translated,plain:pl")
     html = page(tmp_path)
     # without a kind: one's own first; by name: YouTube's
@@ -388,9 +388,9 @@ def test_corrections_of_the_transcript(capsys, tmp_path, saved):
                                    "file": srt.name, "date": TODAY.isoformat()}
     assert data(saved)[common.UPDATES_KEY][-1]["added"] == ["own corrections of the transcript"]
     assert f"Updated metadata: {saved} (own corrections of the transcript, 3 lines)" in out
-    assert (f'to show it: yt2html "{saved.name}" -o "{tmp_path}" --json use --transcript'
+    assert (f'to show it: yt2html "{saved.name}" -o "{tmp_path}" --json use:given --transcript'
             in out) and not list(tmp_path.glob("*.html"))
-    run(capsys, saved.name, "-o", str(tmp_path), "--json", "use", "--transcript",
+    run(capsys, saved.name, "-o", str(tmp_path), "--json", "use:given", "--transcript",
         "plain,dual:pl,srt")
     html = page(tmp_path)
     # on the page: the corrected text everywhere the original is, with a note
@@ -527,11 +527,11 @@ def test_no_way_to_show_what_the_page_shows(capsys, tmp_path, saved):
     code, out = run(capsys, "--json", "merge", str(german), str(french), "-o", str(tmp_path))
     assert code == 0 and "The page is unchanged" not in out   # both sides of the pair
     # a page that shows only one of them: said for the other, with the page's versions
-    assert run(capsys, "TESTVIDEO01", "-o", str(tmp_path), "--json", "use",
+    assert run(capsys, "TESTVIDEO01", "-o", str(tmp_path), "--json", "use:given",
                "--transcript", "plain,dual:de")[0] == 0
     code, out = run(capsys, "--json", "merge", str(german), str(french), "-o", str(tmp_path))
     assert out.count("The page is unchanged; to show the translation: ") == 1
-    assert out.rstrip().splitlines()[-2].endswith("--json use --transcript plain,dual:de,dual:fr")
+    assert out.rstrip().splitlines()[-2].endswith("--json use:given --transcript plain,dual:de,dual:fr")
     # new lines: the page is behind its data, so it is said again
     own_srt(tmp_path, "de", texts=("Hallo", "Zeilen", "[Lied]"))
     code, out = run(capsys, "--json", "merge", str(german), "-o", str(tmp_path))
@@ -541,6 +541,6 @@ def test_no_way_to_show_what_the_page_shows(capsys, tmp_path, saved):
     fixed = fixed_srt(tmp_path)
     code, out = run(capsys, "--json", "merge", str(fixed), "-o", str(tmp_path))
     assert "The page is unchanged; to show it: " in out
-    assert run(capsys, "TESTVIDEO01", "-o", str(tmp_path), "--json", "use:kept")[0] == 0
+    assert run(capsys, "TESTVIDEO01", "-o", str(tmp_path), "--json", "use")[0] == 0
     code, out = run(capsys, "--json", "merge", str(fixed), "-o", str(tmp_path))
     assert "The same as the corrections" in out and "The page is unchanged" not in out

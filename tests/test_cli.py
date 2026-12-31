@@ -80,7 +80,7 @@ def test_once_leaves_nothing_behind():
 def test_load_json_saves_in_current_folder(capsys, info_file, tmp_path, monkeypatch):
     work = info_file.parent
     monkeypatch.chdir(work)
-    code, out = run(capsys, "--json", "use", info_file.name)
+    code, out = run(capsys, "--json", "use:given", info_file.name)
     assert code == 0
     pages = list(work.glob("*.html"))
     assert len(pages) == 1 and pages[0].name.endswith("[TESTVIDEO01].html")
@@ -98,7 +98,7 @@ def test_output_the_code_page_cannot_show(info, tmp_path, monkeypatch):
     data.write_text(json.dumps(info, ensure_ascii=False), encoding="utf-8")
     raw = io.BytesIO()
     monkeypatch.setattr(sys, "stdout", io.TextIOWrapper(raw, encoding="cp1252"))
-    code = cli.main(["--json", "use", str(data), "-o", str(tmp_path / "pages")])
+    code = cli.main(["--json", "use:given", str(data), "-o", str(tmp_path / "pages")])
     sys.stdout.flush()
     out = raw.getvalue().decode("cp1252")
     assert code == 0 and "Saved page: " in out and "War ?? Ring" in out
@@ -112,7 +112,7 @@ def test_no_output_stream(monkeypatch):
 
 def test_output_folder_option(capsys, info_file, tmp_path):
     out_dir = tmp_path / "pages"
-    code, _ = run(capsys, "--json", "use", str(info_file), "-o", str(out_dir))
+    code, _ = run(capsys, "--json", "use:given", str(info_file), "-o", str(out_dir))
     assert code == 0 and len(list(out_dir.glob("*.html"))) == 1
 
 
@@ -122,7 +122,7 @@ def test_a_version_not_in_the_data_is_left_out_with_a_note(capsys, info_file, tm
     # so the original stays as timed (the user, 09.12.2026: review B5's
     # "the original shown instead" is gone)
     out_dir = tmp_path / "pages"
-    code, out = run(capsys, "--json", "use", str(info_file), "-o", str(out_dir),
+    code, out = run(capsys, "--json", "use:given", str(info_file), "-o", str(out_dir),
                     "--transcript", "dual:de")
     assert code == 0
     assert "Note: no dual:de in the saved data; the page is made without it." in out
@@ -135,10 +135,10 @@ def test_a_version_not_in_the_data_is_left_out_with_a_note(capsys, info_file, tm
 def test_no_transcript_without_the_option(capsys, info_file, tmp_path):
     # saved in the data, but not asked for: not on the page
     out_dir = tmp_path / "pages"
-    run(capsys, "--json", "use", str(info_file), "-o", str(out_dir))
+    run(capsys, "--json", "use:given", str(info_file), "-o", str(out_dir))
     html = next(out_dir.glob("*.html")).read_text("utf-8")
     assert 'class="transcript' not in html and "<dt>Transcript</dt><dd>left out</dd>" in html
-    run(capsys, "--json", "use", str(info_file), "-o", str(out_dir), "--transcript")
+    run(capsys, "--json", "use:given", str(info_file), "-o", str(out_dir), "--transcript")
     assert '<section class="transcript original"' in next(out_dir.glob("*.html")).read_text("utf-8")
 
 
@@ -151,7 +151,7 @@ def test_bilingual_missing_at_download_is_a_note(capsys, info, tmp_path):
     out_dir.mkdir()
     saved = out_dir / "x.info.json"
     saved.write_text(json.dumps(info), encoding="utf-8")
-    code, out = run(capsys, "--json", "use", str(saved), "-o", str(out_dir),
+    code, out = run(capsys, "--json", "use:given", str(saved), "-o", str(out_dir),
                     "--transcript", "dual:de,dual:pl")
     assert "in the saved data" not in out   # its note says why, no other word
     html = next(out_dir.glob("*.html")).read_text("utf-8")
@@ -179,7 +179,7 @@ def test_bilingual_for_a_video_without_captions(capsys, info, tmp_path, monkeypa
 
 def test_bilingual_with_saved_translation(capsys, info_file, tmp_path):
     out_dir = tmp_path / "pages"
-    code, _ = run(capsys, "--json", "use", str(info_file), "-o", str(out_dir),
+    code, _ = run(capsys, "--json", "use:given", str(info_file), "-o", str(out_dir),
                   "--transcript", "plain,dual:pl")
     html = next(out_dir.glob("*.html")).read_text(encoding="utf-8")
     assert code == 0 and "transcript bilingual" in html
@@ -188,14 +188,14 @@ def test_bilingual_with_saved_translation(capsys, info_file, tmp_path):
 def test_page_is_self_contained(capsys, info_file, tmp_path, monkeypatch):
     monkeypatch.setattr(fetching, "fetch_image", lambda url: "data:image/png;base64,AAAA")
     out_dir = tmp_path / "pages"
-    run(capsys, "--json", "use", str(info_file), "-o", str(out_dir))
+    run(capsys, "--json", "use:given", str(info_file), "-o", str(out_dir))
     html = next(out_dir.glob("*.html")).read_text(encoding="utf-8")
     assert html.count("<script") == 1 and "<script src" not in html  # only the built-in player
     assert 'src="http' not in html and "url(http" not in html  # no external images
 
 
 def test_failure_of_one_source_does_not_stop_others(capsys, info_file, tmp_path):
-    code, out = run(capsys, "--json", "use", str(info_file.parent / "missing.json"),
+    code, out = run(capsys, "--json", "use:given", str(info_file.parent / "missing.json"),
                     str(info_file), "-o", str(info_file.parent))
     assert code == 1
     assert "FAILED" in out and "Done: 1 saved, 0 skipped (page exists), 1 failed." in out
@@ -214,9 +214,9 @@ def test_load_json_pattern_is_expanded_with_literal_brackets(capsys, tmp_path, m
     monkeypatch.chdir(tmp_path)
     saved(tmp_path / "data")
     saved(tmp_path / "data", "Other [TESTVIDEO02].info.json", {"id": "TESTVIDEO02", "title": "O"})
-    code, out = run(capsys, "--json", "use", "data/*[TESTVIDEO01]*", "-o", "data")
+    code, out = run(capsys, "--json", "use:given", "data/*[TESTVIDEO01]*", "-o", "data")
     assert code == 0 and len(list((tmp_path / "data").glob("*.html"))) == 1
-    code, out = run(capsys, "--json", "use", "*.info.json", "-o", "data")   # in -o
+    code, out = run(capsys, "--json", "use:given", "*.info.json", "-o", "data")   # in -o
     assert code == 0 and len(list((tmp_path / "data").glob("*.html"))) == 2
 
 
@@ -227,7 +227,7 @@ def test_the_files_of_one_video_count_once(capsys, tmp_path, monkeypatch):
     saved(tmp_path)
     for name in ("Title [TESTVIDEO01].mp4", "Title [TESTVIDEO01].en.srt"):
         (tmp_path / name).write_bytes(b"1")
-    code, out = run(capsys, "--json", "use", "*")
+    code, out = run(capsys, "--json", "use:given", "*")
     assert code == 0 and out.count("Reading ") == 1
     assert "Ignored 2 duplicate files given on the command line." in out
     code, out = run(capsys, "*", "--json", "show")   # the page made above as well
@@ -243,7 +243,7 @@ def test_the_files_of_one_video_count_once(capsys, tmp_path, monkeypatch):
 
 def test_load_json_pattern_without_matches(capsys, tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
-    code, out = run(capsys, "--json", "use", "*nothing*.info.json")
+    code, out = run(capsys, "--json", "use:given", "*nothing*.info.json")
     assert code == 1 and "FAILED: *nothing*.info.json: no file matches" in out
 
 
@@ -252,7 +252,7 @@ def test_load_json_by_video_id_or_name_in_the_output_folder(capsys, tmp_path, mo
     saved(tmp_path / "out")
     for source in ("TESTVIDEO01", "[TESTVIDEO01]", "Title [TESTVIDEO01].html",
                    "Title [TESTVIDEO01].info.json", "out/Title [TESTVIDEO01]"):
-        code, out = run(capsys, "--json", "use", source, "-o", "out")
+        code, out = run(capsys, "--json", "use:given", source, "-o", "out")
         assert code == 0, (source, out)
         assert f"Reading {Path('out') / 'Title [TESTVIDEO01].info.json'}" in out
     assert (tmp_path / "out" / "Title [TESTVIDEO01].html").exists()
@@ -260,10 +260,10 @@ def test_load_json_by_video_id_or_name_in_the_output_folder(capsys, tmp_path, mo
 
 def test_load_json_explains_what_was_looked_for(capsys, tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
-    code, out = run(capsys, "--json", "use", "TESTVIDEO09", "-o", "out")
+    code, out = run(capsys, "--json", "use:given", "TESTVIDEO09", "-o", "out")
     assert code == 1
     assert "no saved data for TESTVIDEO09 in out (looked for *[TESTVIDEO09]*.info.json)" in out
-    code, out = run(capsys, "--json", "use", "missing.json")
+    code, out = run(capsys, "--json", "use:given", "missing.json")
     assert "FAILED: missing.json: no such file: missing.json" in out
 
 
@@ -272,7 +272,7 @@ def test_an_id_is_looked_up_in_the_output_folder(capsys, tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     saved(tmp_path, "TESTVIDEO01", {"id": "TESTVIDEO01", "title": "From the file"})
     saved(tmp_path / "out", "Lookup [TESTVIDEO01].info.json", {"id": "TESTVIDEO01", "title": "L"})
-    code, out = run(capsys, "--json", "use", "TESTVIDEO01", "-o", "out")
+    code, out = run(capsys, "--json", "use:given", "TESTVIDEO01", "-o", "out")
     assert code == 0 and f"Reading {Path('out') / 'Lookup [TESTVIDEO01].info.json'}\n" in out
 
 
@@ -281,23 +281,23 @@ def test_load_json_finds_saved_data_with_the_id_anywhere(capsys, tmp_path, monke
     monkeypatch.chdir(tmp_path)
     saved(tmp_path / "out", "Title [TESTVIDEO01] (copy).INFO.JSON")
     for source in ("TESTVIDEO01", "My video [TESTVIDEO01].mp4", "Renamed [TESTVIDEO01] x.html"):
-        code, out = run(capsys, "--json", "use", source, "-o", "out")
+        code, out = run(capsys, "--json", "use:given", source, "-o", "out")
         assert code == 0, (source, out)
 
 
 def test_load_json_takes_no_playlist_ids(capsys, tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
-    code, out = run(capsys, "--json", "use", "Kurs [PLeBgIYTbh-CzUlJnPXenyingrNSXQgFoa].html")
+    code, out = run(capsys, "--json", "use:given", "Kurs [PLeBgIYTbh-CzUlJnPXenyingrNSXQgFoa].html")
     assert code == 1 and "no such file: Kurs [PLeBgIYTbh-CzUlJnPXenyingrNSXQgFoa].html" in out
 
 
 
 @pytest.mark.parametrize("options, message", [
     # one --json, so --json use never with add or refresh (the user, 27.12.2026)
-    (["--json", "use", "--json", "add"], "--json is given more than once\n"),
-    (["--json", "use", "--take", "2"], "--take counts the videos that need YouTube, and "
+    (["--json", "use:given", "--json", "add"], "--json is given more than once\n"),
+    (["--json", "use:given", "--take", "2"], "--take counts the videos that need YouTube, and "
      "--json use asks YouTube for nothing; leave --take out"),
-    (["--json", "use", "--olang", "pl"], "--olang chooses what is downloaded, so it cannot be "
+    (["--json", "use:given", "--olang", "pl"], "--olang chooses what is downloaded, so it cannot be "
      "used with --json use"),
     (["--json"], "argument --json: expected one argument"),
     (["--json", "update"], "'update' is not a parameter (use add, refresh, merge, use or show)"),
@@ -311,11 +311,11 @@ def test_load_json_takes_no_playlist_ids(capsys, tmp_path, monkeypatch):
     (["--json", "merge", "--index-only", "list.txt"], "so it cannot be used with --index-only"),
     (["--json", "merge", "--video", "formats"], "--video formats makes no page, so it cannot be "
      "used with --json merge"),
-    (["--json", "refresh", "--page", "ovr"], "--page ovr downloads everything again from YouTube "
+    (["--json", "refresh:given", "--page", "ovr"], "--page ovr downloads everything again from YouTube "
      "and --json refresh uses the saved data; use one of them"),
-    (["--json", "use", "--page", "ovr"], "--page ovr downloads everything again from YouTube "
+    (["--json", "use:given", "--page", "ovr"], "--page ovr downloads everything again from YouTube "
      "and --json use makes the page from the saved data; use one of them"),
-    (["--json", "use", "--video"], "--video needs YouTube, so it cannot be used with --json use"),
+    (["--json", "use:given", "--video"], "--video needs YouTube, so it cannot be used with --json use"),
 ])
 def test_one_json_option_at_a_time(capsys, options, message):
     with pytest.raises(SystemExit):
@@ -345,10 +345,10 @@ def test_load_takes_an_address_as_add_does(capsys, tmp_path, monkeypatch):
     saved(tmp_path / "out")
     for source in ("https://www.youtube.com/watch?v=TESTVIDEO01&t=5",
                    "youtu.be/TESTVIDEO01", "www.youtube.com/watch?v=TESTVIDEO01"):
-        code, out = run(capsys, "--json", "use", source, "-o", "out")
+        code, out = run(capsys, "--json", "use:given", source, "-o", "out")
         assert code == 0, (source, out)
         assert f"Reading {Path('out') / 'Title [TESTVIDEO01].info.json'}" in out
-    code, out = run(capsys, "--json", "use", "https://www.youtube.com/@someone", "-o", "out")
+    code, out = run(capsys, "--json", "use:given", "https://www.youtube.com/@someone", "-o", "out")
     assert code == 1 and "not the address of a YouTube video: https://www.youtube.com/@" in out
     assert common.with_scheme("YouTube.Rewind.2018.mp4") == "YouTube.Rewind.2018.mp4"
     assert common.with_scheme("m.youtube.com/watch?v=x") == "https://m.youtube.com/watch?v=x"
@@ -370,10 +370,10 @@ def test_a_name_with_its_folder_dot_is_in_the_current_folder(capsys, tmp_path, m
     monkeypatch.chdir(tmp_path)
     for source in ("./x [TESTVIDEO01].info.json", ".\\x [TESTVIDEO01].info.json"):
         with pytest.raises(SystemExit):
-            cli.parse_args([source, "--json", "use", "-o", "out"])
+            cli.parse_args([source, "--json", "use:given", "-o", "out"])
         assert ('is not in the output folder (out); the pages, their data and files stay in '
                 'one folder: add -o "." or give the name only') in capsys.readouterr().err
-        args = cli.parse_args([source, "--json", "use"])
+        args = cli.parse_args([source, "--json", "use:given"])
         assert args.sources == [source]
-    args = cli.parse_args(["x [TESTVIDEO01].info.json", "--json", "use", "-o", "out"])
+    args = cli.parse_args(["x [TESTVIDEO01].info.json", "--json", "use:given", "-o", "out"])
     assert args.sources == [str(Path("out") / "x [TESTVIDEO01].info.json")]

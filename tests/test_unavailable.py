@@ -130,7 +130,7 @@ def gone_on_refresh(monkeypatch, video_id="fwjg1F_zdCk"):
 def test_refresh_records_it_and_changes_nothing_else(capsys, saved, youtube, monkeypatch):
     before = json.loads(saved.read_text("utf-8"))
     gone_on_refresh(monkeypatch)
-    code, out = run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "refresh",
+    code, out = run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "refresh:given",
                     "--transcript", "dual:pl")
     assert code == 0, out
     assert f"No longer on YouTube: {TERMINATED} (recorded)" in out
@@ -152,7 +152,7 @@ def test_refresh_records_it_and_changes_nothing_else(capsys, saved, youtube, mon
     assert f'<meta name="yt2html:unavailable" content="{TODAY.isoformat()}T{time}">' in html
     assert "<title>" + common.esc(before["title"]) in html
     # --no-snapshot: no tiles, so nothing there
-    run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "use", "--page", "snap:no")
+    run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "use:given", "--page", "snap:no")
     assert '"label">Refreshed<' not in page(saved.parent).read_text("utf-8")
 
 
@@ -161,7 +161,7 @@ def test_another_refusal_on_refresh_fails_and_saves_nothing(capsys, saved, youtu
     before = saved.read_bytes()
     monkeypatch.setattr(cli, "fetch_info", lambda s, a: (_ for _ in ()).throw(
         fetching.VideoUnavailable("LOGIN_REQUIRED", "Sign in to confirm you’re not a bot")))
-    code, out = run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "refresh")
+    code, out = run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "refresh:given")
     assert code == 1 and "FAILED: TESTVIDEO01: Sign in to confirm you’re not a bot" in out
     assert saved.read_bytes() == before
     assert not list(saved.parent.glob("*.html"))
@@ -173,7 +173,7 @@ def test_the_video_comes_back(capsys, saved, youtube, monkeypatch, refreshed):
     data[common.UPDATES_KEY] = [{"date": "2026-12-03", "time": "14:05", "yt2html": "x",
                                  "added": [], "unavailable": True}]
     saved.write_text(json.dumps(data), encoding="utf-8")
-    code, out = run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "refresh")
+    code, out = run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "refresh:given")
     assert code == 0, out
     data = json.loads(saved.read_text("utf-8"))
     assert common.UNAVAILABLE_KEY not in data and data["view_count"] == 30_000_000
@@ -213,15 +213,15 @@ def test_a_refresh_keeps_the_thumbnail_youtube_no_longer_gives(capsys, saved, yo
     gone_on_refresh(monkeypatch)
     old = saved.parent / "Renamed by me [TESTVIDEO01].html"
     old.write_text(f'<main><img class="thumbnail" src="{THUMB}" alt=""></main>', "utf-8")
-    code, out = run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "refresh")
+    code, out = run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "refresh:given")
     assert code == 0, out
     assert "Thumbnail could not be downloaded; kept from the existing page." in out
     assert f'<img class="thumbnail" src="{THUMB}" alt="">' in old.read_text("utf-8")
     # --json use takes it from the page, without asking; a refresh asks YouTube first
     monkeypatch.setattr(fetching, "fetch_image", lambda url: "data:image/jpeg;base64,TkVX")
-    run(capsys, "--json", "use", "TESTVIDEO01", "-o", str(saved.parent))
+    run(capsys, "--json", "use:given", "TESTVIDEO01", "-o", str(saved.parent))
     assert f'<img class="thumbnail" src="{THUMB}" alt="">' in old.read_text("utf-8")
-    run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "refresh")
+    run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "refresh:given")
     assert '<img class="thumbnail" src="data:image/jpeg;base64,TkVX" alt="">' in old.read_text("utf-8")
 
 
@@ -229,7 +229,7 @@ def test_without_a_thumbnail_anywhere_the_placeholder(capsys, saved, youtube, mo
                                                       tmp_path):
     gone_on_refresh(monkeypatch)
     (saved.parent / "Old [TESTVIDEO01].html").write_text("<main>no image</main>", "utf-8")
-    code, out = run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "refresh")
+    code, out = run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "refresh:given")
     assert code == 0 and "Thumbnail could not be downloaded." in out
     assert "Thumbnail not available" in page(saved.parent).read_text("utf-8")
     assert render.images_of_page(None) == {}

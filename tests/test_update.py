@@ -63,7 +63,7 @@ def test_a_refused_translation_is_added(capsys, saved, youtube):
     # leave the transcript out (the user, 30.12.2026)
     assert "Nothing missing in the saved data; the page stays as it is: " in out
     assert (f'(to make it again with these options: yt2html TESTVIDEO01 -o "{saved.parent}" '
-            f"--json use --transcript dual:pl,dual:fr)") in out
+            f"--json use:given --transcript dual:pl,dual:fr)") in out
 
 
 def test_refused_again(capsys, saved, youtube):
@@ -219,7 +219,7 @@ def test_files_outside_the_output_folder_are_an_error(capsys, saved, tmp_path):
     elsewhere = tmp_path / "data"
     elsewhere.mkdir()
     for argv in ([str(elsewhere / "x [TESTVIDEO01].info.json"), "--json", "add"],
-                 [str(elsewhere / "*.info.json"), "--json", "use"],
+                 [str(elsewhere / "*.info.json"), "--json", "use:given"],
                  [str(elsewhere / "Title [TESTVIDEO01].html")],
                  [str(elsewhere / "Title [TESTVIDEO01].pl.own.srt"), "--json", "merge"]):
         with pytest.raises(SystemExit) as stop:
@@ -228,11 +228,11 @@ def test_files_outside_the_output_folder_are_an_error(capsys, saved, tmp_path):
         assert (f"is not in the output folder ({saved.parent}); the pages, their data and "
                 f'files stay in one folder: add -o "{elsewhere}" or give the name only'
                 in capsys.readouterr().err)
-    args = cli.parse_args([saved.name, "-o", str(saved.parent), "--json", "use"])
+    args = cli.parse_args([saved.name, "-o", str(saved.parent), "--json", "use:given"])
     assert args.sources == [str(saved)]
     # the same folder written another way is the same folder
     args = cli.parse_args([str(saved.parent / "." / saved.name), "-o",
-                           str(saved.parent / "sub" / ".."), "--json", "use"])
+                           str(saved.parent / "sub" / ".."), "--json", "use:given"])
     assert args.sources == [str(saved.parent / "." / saved.name)]
 
 
@@ -472,7 +472,7 @@ def test_a_refresh_without_a_limit_completes_limited_comments(info):
 
 
 def test_refresh(capsys, saved, youtube, refreshed):
-    code, out = run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "refresh",
+    code, out = run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "refresh:given",
                     "--transcript", "dual:pl")
     assert code == 0, out
     assert "Fetching TESTVIDEO01 (to refresh the saved data)" in out
@@ -515,13 +515,13 @@ def test_refresh(capsys, saved, youtube, refreshed):
             '<div class="label">Refreshed</div>') in html
     assert f'<div class="value">{common.format_int(30_000_000)}</div>' in html
     # --no-snapshot: neither tile
-    run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "use", "--page", "snap:no")
+    run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "use:given", "--page", "snap:no")
     html = page(saved.parent).read_text("utf-8")
     assert '"label">Snapshot<' not in html and '"label">Refreshed<' not in html
     # refreshed the day of the download: no second tile with the same date
     data[common.ARCHIVED_KEY] = dt.date.today().isoformat()
     saved.write_text(json.dumps(data), encoding="utf-8")
-    run(capsys, "--json", "use", "TESTVIDEO01", "-o", str(saved.parent))
+    run(capsys, "--json", "use:given", "TESTVIDEO01", "-o", str(saved.parent))
     html = page(saved.parent).read_text("utf-8")
     assert '"label">Snapshot<' in html and '"label">Refreshed<' not in html
 
@@ -530,7 +530,7 @@ def test_refresh_without_comments_now(capsys, saved, youtube, refreshed, monkeyp
     monkeypatch.setattr(cli, "fetch_info",
                         lambda s, a: {**json.loads(json.dumps(info)), "comments": None,
                                       "view_count": 5})
-    code, out = run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "refresh")
+    code, out = run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "refresh:given")
     data = json.loads(saved.read_text("utf-8"))
     assert code == 0 and "Nothing to add" not in out
     assert len(data["comments"]) == 7 and data["view_count"] == 5
@@ -544,14 +544,14 @@ def test_refresh_without_comments_now(capsys, saved, youtube, refreshed, monkeyp
 def test_refresh_interrupted_stops_the_run(capsys, saved, youtube, monkeypatch, info):
     monkeypatch.setattr(cli, "fetch_info",
                         lambda s, a: {**json.loads(json.dumps(info)), "comment_count": None})
-    code, out = run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "refresh")
+    code, out = run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "refresh:given")
     assert code == 130 and "Comments were interrupted (Ctrl+C)" in out
     assert page(saved.parent).exists()
 
 
 def test_refresh_without_saved_data(capsys, tmp_path, youtube, info, monkeypatch):
     monkeypatch.setattr(cli, "fetch_info", lambda s, a: json.loads(json.dumps(info)))
-    code, out = run(capsys, URL, "-o", str(tmp_path), "--json", "refresh")
+    code, out = run(capsys, URL, "-o", str(tmp_path), "--json", "refresh:given")
     assert code == 0 and "downloading everything." in out
     assert page(tmp_path).with_suffix(".info.json").exists()
 
@@ -632,7 +632,7 @@ def test_comments_turned_off_after_the_download(capsys, saved, youtube, monkeypa
         return {**json.loads(json.dumps(info)), "comments": None,
                 common.COMMENTS_MESSAGE_KEY: "Comments are turned off."}
     monkeypatch.setattr(cli, "fetch_info", turned_off)
-    assert run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "refresh")[0] == 0
+    assert run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "refresh:given")[0] == 0
     data = json.loads(saved.read_text("utf-8"))
     today = dt.date.today().isoformat()
     assert len(data["comments"]) == 7          # kept, none marked as gone
@@ -645,12 +645,12 @@ def test_comments_turned_off_after_the_download(capsys, saved, youtube, monkeypa
     # still off at the next refresh: the first day stays
     data[common.COMMENTS_CLOSED_KEY][0]["from"] = "2026-11-20"
     saved.write_text(json.dumps(data), encoding="utf-8")
-    run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "refresh")
+    run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "refresh:given")
     data = json.loads(saved.read_text("utf-8"))
     assert data[common.COMMENTS_CLOSED_KEY] == [{"from": "2026-11-20", "turned_off": True}]
     # on again: the note goes, the data keep when they were off
     monkeypatch.setattr(cli, "fetch_info", lambda s, a: json.loads(json.dumps(info)))
-    run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "refresh")
+    run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "refresh:given")
     data = json.loads(saved.read_text("utf-8"))
     assert data[common.COMMENTS_CLOSED_KEY] == [
         {"from": "2026-11-20", "turned_off": True, "until": today}]
@@ -658,7 +658,7 @@ def test_comments_turned_off_after_the_download(capsys, saved, youtube, monkeypa
     assert "can no longer be seen there" not in html and "as of" not in row(html, "Comments")
     # off once more: a new entry
     monkeypatch.setattr(cli, "fetch_info", turned_off)
-    run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "refresh")
+    run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "refresh:given")
     closed = json.loads(saved.read_text("utf-8"))[common.COMMENTS_CLOSED_KEY]
     assert closed[-1] == {"from": today, "turned_off": True} and len(closed) == 2
 
@@ -763,11 +763,11 @@ def test_a_copy_made_again_keeps_the_earlier_timestamps(info, capsys):
 
 def test_refresh_sources_as_for_update(capsys, saved, youtube, refreshed, tmp_path):
     code, out = run(capsys, str(saved.parent / "*.info.json"), "-o", str(saved.parent),
-                    "--json", "refresh")
+                    "--json", "refresh:given")
     assert code == 0 and f"Reading {saved}" in out
     (tmp_path / "list.txt").write_text("Title [TESTVIDEO01].html\n", encoding="utf-8")
     code, out = run(capsys, "--index", str(tmp_path / "list.txt"), "-o", str(saved.parent),
-                    "--json", "refresh")
+                    "--json", "refresh:given")
     assert code == 0 and f"Reading {saved}" in out
 
 
@@ -785,8 +785,8 @@ def test_saved_data_survive_an_interrupted_save(capsys, saved, youtube, monkeypa
 def test_refresh_interrupted_does_not_advise_overwrite(capsys, saved, youtube, monkeypatch, info):
     monkeypatch.setattr(cli, "fetch_info",
                         lambda s, a: {**json.loads(json.dumps(info)), "comment_count": None})
-    code, out = run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "refresh")
-    assert code == 130 and ("use --json refresh again for this video to get the rest "
+    code, out = run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "refresh:given")
+    assert code == 130 and ("use --json refresh:given again for this video to get the rest "
                             "(--page ovr would replace the saved comments).") in out
 
 
@@ -913,7 +913,7 @@ def test_an_interrupted_run_leaves_the_data_and_the_page_as_they_were(capsys, sa
     """Ctrl+C while the page's images were downloaded, after a translation
     came: the data were saved without the page, and every later --json add
     found nothing missing, so the page never showed it (review B1)."""
-    assert run(capsys, str(saved), "-o", str(saved.parent), "--json", "use",
+    assert run(capsys, str(saved), "-o", str(saved.parent), "--json", "use:given",
                "--transcript", "plain")[0] == 0
     data, html = saved.read_bytes(), page(saved.parent).read_bytes()
 
@@ -933,7 +933,7 @@ def test_an_interrupted_run_leaves_the_data_and_the_page_as_they_were(capsys, sa
 
 
 def test_the_page_keeps_the_mark_of_its_data(capsys, saved, youtube):
-    assert run(capsys, str(saved), "-o", str(saved.parent), "--json", "use",
+    assert run(capsys, str(saved), "-o", str(saved.parent), "--json", "use:given",
                "--transcript", "plain")[0] == 0
     assert mark_of(page(saved.parent)) == render.data_mark(saved.read_bytes())
     code, out = run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "add",
@@ -1144,7 +1144,7 @@ def test_fresh_player_data_name_the_bot_check(saved, youtube, monkeypatch, capsy
             "be missing; try later or with --cookies BROWSER") in capsys.readouterr().out
 
 
-@pytest.mark.parametrize("mode", ["add", "refresh:kept"])
+@pytest.mark.parametrize("mode", ["add", "refresh"])
 def test_an_html_file_that_is_not_a_page_is_not_read_as_data(capsys, saved, youtube, mode):
     """--json add and refresh took any file without an id for saved data (an
     index: a JSON error); the user, 30.12.2026."""
@@ -1164,21 +1164,21 @@ def test_an_html_file_that_is_not_a_page_is_not_read_as_data(capsys, saved, yout
         cli.main(["*.html", "-o", str(folder), "--json", mode])
     captured = capsys.readouterr()
     assert f"Skipped (an index, not a video's page): {folder / 'list.html'}" in captured.out
-    assert "nothing to do: none of the files given is a video's page" in captured.err
+    assert "nothing to do: none of the files given is a video's" in captured.err
     assert youtube["extracted"] == 0
 
 
 def test_the_page_stays_with_the_way_to_make_it_again(capsys, saved, youtube):
     """Nothing missing for the command: the page stays, and the command that
     makes it with this one's options is given whole (the user, 30.12.2026)."""
-    assert run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "use")[0] == 0
+    assert run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "use:given")[0] == 0
     code, out = run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "add",
                     "--page", "cards:no,theme:dark", "--transcript", "plain,dual:fr,toc")
     assert code == 0 and youtube["extracted"] == 0
     assert "Nothing missing in the saved data; the page stays as it is: " in out
     assert ("[TESTVIDEO01].html (to make it again with these options: "
-            f'yt2html TESTVIDEO01 -o "{saved.parent}" --json use --page cards:no,theme:dark '
+            f'yt2html TESTVIDEO01 -o "{saved.parent}" --json use:given --page cards:no,theme:dark '
             "--transcript plain,dual:fr,toc)") in out
     # without options: the command alone
     code, out = run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "add")
-    assert f'(to make it again with these options: yt2html TESTVIDEO01 -o "{saved.parent}" --json use)' in out
+    assert f'(to make it again with these options: yt2html TESTVIDEO01 -o "{saved.parent}" --json use:given)' in out

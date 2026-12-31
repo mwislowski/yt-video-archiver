@@ -93,10 +93,10 @@ Four options say what to make, one for each kind of file next to the page:
 | List the qualities and tracks a download can take, without making a page | `yt2html "URL" --video formats` |
 | Also save the data the page is made from | `yt2html "URL" --json add` |
 | Add to saved data what is missing, e.g. a translation YouTube refused before | `yt2html VIDEO_ID --json add --transcript dual:pl` |
-| Refresh counts and comments in the saved data | `yt2html VIDEO_ID --json refresh --transcript` |
-| Refresh only the top of the pages (counts, title, description), as they were otherwise | `yt2html "*.html" --json refresh:kept` |
-| Make a page again from saved data only, offline | `yt2html VIDEO_ID --json use --transcript` |
-| Make pages again as they were, e.g. with a new version of yt2html | `yt2html "*.html" --json use:kept` |
+| Refresh the top of the pages (counts, title, description), as they were otherwise | `yt2html "*" --json refresh` |
+| Refresh the comments too, with the options of the command | `yt2html VIDEO_ID --json refresh:given --transcript` |
+| Make pages again as they were, offline, e.g. with a new version of yt2html | `yt2html "*" --json use` |
+| Make a page again from its saved data with other options, offline | `yt2html VIDEO_ID --json use:given --transcript plain,dual:pl` |
 | Merge a translation of your own into the saved data | `yt2html --json merge "Title [id].pl.own.srt"` |
 | See what the saved data hold and what they lack, offline | `yt2html "*.info.json" --json show` |
 | When YouTube asks to sign in or to confirm you are not a bot | `yt2html "URL" --cookies firefox` |
@@ -155,9 +155,9 @@ The data a page is made from can be saved next to it as `Title [id].info.json`. 
 | Parameter | What happens to the data | Asks YouTube |
 |---|---|---|
 | `add` | added to: what the options ask for and they lack (for a new video, all of it: downloaded and saved with its page; nothing missing: nothing changes) | for what is new or missing |
-| `use` | used as they are: the page made from them alone (a newer look after an update, other versions, fewer comments) | no |
-| `refresh` | as `add`, and refreshed: counts, title, description and comments (new ones added, removed ones kept and marked) | yes |
-| `merge` | a translation or corrections of your own (an SRT file) merged into them; with `--transcript` also the page, as `use` makes it | no |
+| `use` | used as they are: the page made again from them alone, as it was made (a newer look after an update); `use:given` makes it with the `--page` and `--transcript` of the command (other versions, fewer comments) | no |
+| `refresh` | refreshed at the top: counts, title and description, the page otherwise as it was made; `refresh:given` does what `add` does with the options of the command and refreshes the comments too (new ones added, removed ones kept and marked) | yes |
+| `merge` | a translation or corrections of your own (an SRT file) merged into them; with `--transcript` also the page, as `use:given` makes it | no |
 | `show` | shown: what they hold and what they lack; nothing changes (`show:brief`: one line per video) | no |
 
 What you save is not lost by accident: a refresh keeps comments YouTube no longer shows, earlier titles, descriptions and chapters, and your own translations (only `--transcript ovr` replaces them with YouTube's, and says so). Only `--page ovr --json add` starts again from YouTube, and the console names what it replaces.
@@ -167,7 +167,7 @@ What you save is not lost by accident: a refresh keeps comments YouTube no longe
 1. `yt2html "URL" --json add --transcript srt` saves the data and the original's subtitles, e.g. `Title [id].en.auto-generated.srt`.
 2. Translate that file (by hand or with a tool), keeping its lines and times, and save it as `Title [id].pl.own.srt`.
 3. `yt2html --json merge "Title [id].pl.own.srt"` adds it to the data.
-4. `yt2html VIDEO_ID --json use --transcript plain,dual:pl` shows it on the page (or 3 and 4 at once: add `--transcript plain,dual:pl` to the merge).
+4. `yt2html VIDEO_ID --json use:given --transcript plain,dual:pl` shows it on the page (or 3 and 4 at once: add `--transcript plain,dual:pl` to the merge).
 
 Corrections of the original's text go the same way, as `Title [id].en.fixed.srt`.
 

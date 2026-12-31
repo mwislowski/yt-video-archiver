@@ -142,10 +142,10 @@ def test_no_cards_option_hides_saved_cards(capsys, tmp_path, info, monkeypatch):
     images = []
     monkeypatch.setattr(fetching, "fetch_images",
                         lambda urls, what, **kwargs: images.append(set(urls)) or {})
-    cli.main(["--json", "use", "x.info.json", "-o", str(tmp_path / "a")])
+    cli.main(["--json", "use:given", "x.info.json", "-o", str(tmp_path / "a")])
     assert any(info[common.CARDS_KEY][0]["image"] in urls for urls in images)
     images.clear()
-    cli.main(["x.info.json", "-o", str(tmp_path / "b"), "--json", "use", "--page", "cards:no"])
+    cli.main(["x.info.json", "-o", str(tmp_path / "b"), "--json", "use:given", "--page", "cards:no"])
     assert not any(info[common.CARDS_KEY][0]["image"] in urls for urls in images)  # not fetched
     assert 'id="info-cards"' in next((tmp_path / "a").glob("*.html")).read_text("utf-8")
     assert 'id="info-cards"' not in next((tmp_path / "b").glob("*.html")).read_text("utf-8")

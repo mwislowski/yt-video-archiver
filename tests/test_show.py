@@ -124,7 +124,7 @@ def test_a_plain_block_and_what_is_not_there(capsys, tmp_path, saved, info):
         "              comments            saved: 7 of 9",
         "  Transcript: possible: plain, timed, dual:pl",
         "  Next to it: no page",
-        f'  (to make the page: yt2html "{saved.name}" -o "{tmp_path}" --json use --transcript)']
+        f'  (to make the page: yt2html "{saved.name}" -o "{tmp_path}" --json use:given --transcript)']
     # a video file the data do not describe; files the data name that are gone
     data = json.loads(saved.read_text(encoding="utf-8"))
     data[common.VIDEO_KEY] = {"parameters": "", "video": {"file": f"Title [{ID}].mp4", "size": 4}}
@@ -306,7 +306,7 @@ def test_the_hints_keep_the_page_as_it_is(capsys, tmp_path, saved, youtube):
     """A page with its options (yt2html:options): the commands that ask again
     make it again with its --transcript and --page, so it keeps its sections
     (the user, 17.12.2026); the refused version is added once."""
-    code, _ = run(capsys, ID, "-o", str(tmp_path), "--json", "use", "--page", "cards:no",
+    code, _ = run(capsys, ID, "-o", str(tmp_path), "--json", "use:given", "--page", "cards:no",
                   "--transcript", "plain,dual:pl,toc")
     assert code == 0
     data = json.loads(saved.read_text(encoding="utf-8"))
@@ -322,9 +322,9 @@ def test_the_hints_keep_the_page_as_it_is(capsys, tmp_path, saved, youtube):
     hint = (f"yt2html {ID} {folder} --json add --page cards:no "
             f"--transcript plain,dual:pl,toc,dual:fr")
     assert f"(to try again: {hint})" in out
-    # the data changed since: the page again from them, as it is (use:kept, 28.12.2026)
+    # the data changed since: the page again from them, as it is (--json use, 28.12.2026)
     assert (f'(to make the page from these data: yt2html "{saved.name}" {folder} '
-            f"--json use:kept)") in out
+            f"--json use)") in out
     # asked again: the page keeps its sections and gets the new one
     code, _ = run(capsys, *shlex.split(hint)[1:])
     assert code == 0
@@ -344,8 +344,8 @@ def test_the_hints_for_a_page_without_a_transcript(tmp_path, info):
     options = {"schema": 1, "transcript": "", "sections": "", "page": "", "original": {}}
     assert common.kept_page(options, "dual:fr") == " --transcript plain,dual:fr"
     assert common.kept_page(options) == ""
-    assert common.kept_page(options, load=True) == " --json use"
-    assert common.kept_page(None, load=True) == " --json use --transcript"   # as before
+    assert common.kept_page(options, load=True) == " --json use:given"
+    assert common.kept_page(None, load=True) == " --json use:given --transcript"   # as before
 
 
 def test_a_page_not_made_from_its_data(capsys, tmp_path, saved):
@@ -354,7 +354,7 @@ def test_a_page_not_made_from_its_data(capsys, tmp_path, saved):
     code, out = run(capsys, ID, "-o", str(tmp_path), "--json", "show")
     assert "  Next to it: page (not made from these data)\n" in out
     assert (f'(to make the page from these data: yt2html "{saved.name}" -o "{tmp_path}" '
-            f'--json use:kept)') in out
+            f'--json use)') in out
     mark = render.data_mark(saved.read_bytes())
     (tmp_path / f"Title [{ID}].html").write_text(
         f'<meta name="yt2html:data" content="{mark}"><title>x</title>', encoding="utf-8")
@@ -363,7 +363,7 @@ def test_a_page_not_made_from_its_data(capsys, tmp_path, saved):
     # no page: the page with the transcript
     (tmp_path / f"Title [{ID}].html").unlink()
     code, out = run(capsys, ID, "-o", str(tmp_path), "--json", "show")
-    assert (f'(to make the page: yt2html "{saved.name}" -o "{tmp_path}" --json use '
+    assert (f'(to make the page: yt2html "{saved.name}" -o "{tmp_path}" --json use:given '
             f'--transcript)') in out
     (tmp_path / f"Title [{ID}].html").write_text(
         f'<meta name="yt2html:data" content="{mark}"><title>x</title>', encoding="utf-8")
@@ -483,9 +483,9 @@ def test_the_full_map_has_the_formats_as_saved(capsys, tmp_path, saved):
               ["the video page was not read, 23.11.2026 (not asked for again)"])),
     ({common.CARDS_KEY: []}, ("info cards", "saved", ["none"])),
     ({"comments": None}, ("comments", "not saved", ["none came, reason unknown",
-                                                     "(--json refresh asks again)"])),
+                                                     "(--json refresh:given asks again)"])),
     ({"comment_count": None}, ("comments", "partly saved", ["7 of 9, interrupted (Ctrl+C)",
-                                                            "(--json refresh gets the rest)"])),
+                                                            "(--json refresh:given gets the rest)"])),
     ({common.PLAYLIST_KEY: None}, ("playlist", "not asked for", ["downloaded on its own"])),
     ({common.MARKERS_KEY: [], "chapters": None}, ("markers", "saved", ["none"])),
     ({common.NOT_SAVED_KEY: {"video": {"reason": "HTTP Error 403: Forbidden", "date": "2026-11-23",
@@ -537,7 +537,7 @@ def test_json_that_is_no_saved_data(capsys, tmp_path, text, kind):
     assert code == 1 and (f"FAILED: {path}: not saved data of yt2html (a JSON {kind}, not an "
                           f"object): {path}") in out
     # the same for --json use
-    assert cli.main([str(path), "-o", str(tmp_path), "--json", "use"]) == 1
+    assert cli.main([str(path), "-o", str(tmp_path), "--json", "use:given"]) == 1
 
 
 def test_brief(capsys, tmp_path, saved, info):
@@ -644,16 +644,16 @@ def test_comments_not_all_there_with_the_day(info):
     info[common.NOT_SAVED_KEY] = {"comments": {"reason": "Comments are turned off.",
                                                "date": "2026-11-20", "again": False}}
     assert ("comments", "not saved", ["Comments are turned off, 20.11.2026",
-                                      "(--json refresh asks again)"]) in show.show_contents(info)
+                                      "(--json refresh:given asks again)"]) in show.show_contents(info)
     del info[common.NOT_SAVED_KEY]   # no day (data saved before): YouTube's text as it is
     assert ("comments", "not saved", ["Comments are turned off.",
-                                      "(--json refresh asks again)"]) in show.show_contents(info)
+                                      "(--json refresh:given asks again)"]) in show.show_contents(info)
     info.update(comments=info["comments"] or [{"id": "a", "text": "x"}], comment_count=None)
     info[common.NOT_SAVED_KEY] = {"comments": {"reason": "interrupted (Ctrl+C)",
                                                "date": "2026-11-21", "again": True}}
     rows = show.show_contents(info)
     assert ("comments", "partly saved", ["1 of 9, interrupted (Ctrl+C), 21.11.2026",
-                                         "(--json refresh gets the rest)"]) in rows
+                                         "(--json refresh:given gets the rest)"]) in rows
 
 
 # The images: notes in the page (commit 6 of the series; the user's decisions 26-27.11.2026)
@@ -764,7 +764,7 @@ def test_the_hints_in_the_current_folder(capsys, tmp_path, saved, monkeypatch):
     saved.write_text(json.dumps(data), encoding="utf-8")
     code, out = run(capsys, saved.name, "--json", "show")
     assert f"(to try again: yt2html {ID} --json add --video audio:de)" in out
-    assert f'(to make the page: yt2html "{saved.name}" --json use --transcript)' in out
+    assert f'(to make the page: yt2html "{saved.name}" --json use:given --transcript)' in out
     assert show.show_hints(dict(data, id="-abcdefghij"), tmp_path) == [
         f'to try again: yt2html https://www.youtube.com/watch?v=-abcdefghij -o "{tmp_path}" '
         f'--json add --video audio:de']

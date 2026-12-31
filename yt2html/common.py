@@ -691,23 +691,23 @@ def kept_page(options: dict | None, version: str | None = None, load: bool = Fal
     """The --page and --transcript that make the page again as it is, from
     its options (read_page_options(); the user, 17.12.2026: a command that
     asks again must not take the page's sections away), with `version` added
-    to its versions and, with `load`, --json use first. For a page without
+    to its versions and, with `load`, --json use:given first. For a page without
     options (or none): as before, `version` beside the original, or the
     transcript with load."""
     if options is None:
-        return ((" --json use" if load else "")
+        return ((" --json use:given" if load else "")
                 + (f" --transcript plain,{version}" if version else
                    " --transcript" if load else ""))
     versions = [item for item in (options.get("transcript") or "").split(",") if item]
     if version and version not in versions:
         versions = (versions or ["plain"]) + [version]
-    return ((" --json use" if load else "")
+    return ((" --json use:given" if load else "")
             + (f" --page {options['page']}" if options.get("page") else "")
             + (f" --transcript {','.join(versions)}" if versions else ""))
 
 
 def again_as_it_is(page: Path | None) -> str:
     """The --json use that makes a page from its data again as it is: with
-    the page's own options (use:kept; the user, 28.12.2026), else (no page)
-    with the transcript."""
-    return " --json use:kept" if page else kept_page(None, load=True)
+    the page's own options (--json use alone; the user, 28.12 and 31.12.2026),
+    else (no page) with the transcript."""
+    return " --json use" if page else kept_page(None, load=True)

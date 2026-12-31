@@ -1,6 +1,6 @@
-"""--json use:kept: the page made again from its data with the --page and
+"""--json use: the page made again from its data with the --page and
 --transcript it was made with, from its yt2html:options (the user, 28.12.2026);
---json use is use:given."""
+--json use alone is use:kept (the default since 0.18.1; the user, 31.12.2026)."""
 
 import json
 import re
@@ -27,7 +27,7 @@ def options(tmp_path, video_id=ID):
 
 
 def test_the_page_again_as_it_was(capsys, tmp_path, data):
-    code, _ = run(capsys, ID, "-o", str(tmp_path), "--json", "use", "--page",
+    code, _ = run(capsys, ID, "-o", str(tmp_path), "--json", "use:given", "--page",
                   "cards:no,comments:1", "--transcript", "plain,dual:pl,toc,srt")
     assert code == 0
     before = options(tmp_path)
@@ -35,7 +35,7 @@ def test_the_page_again_as_it_was(capsys, tmp_path, data):
     assert list(tmp_path.glob("*.srt"))
     for srt in tmp_path.glob("*.srt"):
         srt.unlink()
-    code, out = run(capsys, ID, "-o", str(tmp_path), "--json", "use:kept")
+    code, out = run(capsys, ID, "-o", str(tmp_path), "--json", "use")
     assert code == 0, out
     after = options(tmp_path)
     # srt is a file next to the page, not part of it: not written; but the page
@@ -50,13 +50,13 @@ def test_the_page_again_as_it_was(capsys, tmp_path, data):
     row = re.search(r"<dt>Transcript</dt><dd>(.*?)</dd>", html, re.S).group(1)
     assert "srt" not in row and "×1" in row
     # and again: the same page
-    assert run(capsys, f"Title [{ID}].html", "-o", str(tmp_path), "--json", "use:kept")[0] == 0
+    assert run(capsys, f"Title [{ID}].html", "-o", str(tmp_path), "--json", "use")[0] == 0
     assert options(tmp_path) == after
 
 
 def test_a_page_with_the_defaults(capsys, tmp_path, data):
+    assert run(capsys, ID, "-o", str(tmp_path), "--json", "use:given")[0] == 0
     assert run(capsys, ID, "-o", str(tmp_path), "--json", "use")[0] == 0
-    assert run(capsys, ID, "-o", str(tmp_path), "--json", "use:kept")[0] == 0
     kept = options(tmp_path)
     assert (kept["transcript"], kept["page"], kept["sections"]) == ("", "", "")
 
@@ -65,10 +65,10 @@ def test_each_page_keeps_its_own(capsys, tmp_path, data):
     other = json.loads(data.read_text(encoding="utf-8"))
     other.update(id=OTHER, title="Other")
     (tmp_path / f"Other [{OTHER}].info.json").write_text(json.dumps(other), encoding="utf-8")
-    assert run(capsys, ID, "-o", str(tmp_path), "--json", "use",
+    assert run(capsys, ID, "-o", str(tmp_path), "--json", "use:given",
                "--transcript", "plain,dual:pl")[0] == 0
-    assert run(capsys, OTHER, "-o", str(tmp_path), "--json", "use", "--page", "snap:no")[0] == 0
-    code, out = run(capsys, "*.info.json", "-o", str(tmp_path), "--json", "use:kept")
+    assert run(capsys, OTHER, "-o", str(tmp_path), "--json", "use:given", "--page", "snap:no")[0] == 0
+    code, out = run(capsys, "*.info.json", "-o", str(tmp_path), "--json", "use")
     assert code == 0, out
     assert (options(tmp_path)["transcript"], options(tmp_path)["page"]) == ("plain,dual:pl", "")
     assert (options(tmp_path, OTHER)["transcript"],
@@ -76,9 +76,10 @@ def test_each_page_keeps_its_own(capsys, tmp_path, data):
 
 
 def test_no_page_to_keep(capsys, tmp_path, data):
-    code, out = run(capsys, ID, "-o", str(tmp_path), "--json", "use:kept")
+    code, out = run(capsys, ID, "-o", str(tmp_path), "--json", "use")
     assert code == 1
-    assert f"FAILED: {ID}: {cli.KEPT_MISSING}" in out
+    assert (f"FAILED: {ID}: no existing page to take --page and --transcript from; give them "
+            "with --json use:given") in out
     assert not list(tmp_path.glob("*.html"))
 
 
@@ -86,41 +87,42 @@ def test_no_page_to_keep(capsys, tmp_path, data):
                                    ["--transcript", "plain,dual:pl"]])
 def test_kept_with_page_or_transcript_is_an_error(capsys, given):
     with pytest.raises(SystemExit):
-        cli.main([ID, "--json", "use:kept", *given])
-    assert ("--json use:kept takes --page and --transcript from the existing page; leave "
-            "them out") in capsys.readouterr().err
+        cli.main([ID, "--json", "use", *given])
+    assert ("--json use takes --page and --transcript from the existing page; leave them "
+            "out, or write --json use:given to give them here") in capsys.readouterr().err
+    cli.parse_args([ID, "--json", "use:given", *given])
 
 
-def test_use_is_use_given():
+def test_use_is_use_kept():
     assert cli.json_parameter("Use:Kept") == "use:kept"
-    for text in ("use", "use:given"):
+    for text in ("use", "use:kept"):
         args = cli.parse_args([ID, "--json", text])
-        assert (args.json, args.load_page, args.page_kept) == ("use", True, False)
-    args = cli.parse_args([ID, "--json", "use:kept"])
-    assert (args.json, args.load_page, args.page_kept) == ("use", True, True)
+        assert (args.json, args.load_page, args.page_kept) == ("use", True, True)
+    args = cli.parse_args([ID, "--json", "use:given"])
+    assert (args.json, args.load_page, args.page_kept) == ("use", True, False)
     assert cli.parse_args([ID, "--json", "show:full"]).page_kept is False
-    with pytest.raises(Exception, match="use takes given .the default. or kept after the colon"):
+    with pytest.raises(Exception, match="use takes kept .the default. or given after the colon"):
         cli.json_parameter("use:all")
 
 
 def test_a_command_made_from_a_kept_page_still_asks_for_srt(capsys, tmp_path, data):
     """After use:kept the page's options still hold srt, so the files come
     with the next command that gives them (the user, 30.12.2026)."""
-    assert run(capsys, ID, "-o", str(tmp_path), "--json", "use", "--transcript",
+    assert run(capsys, ID, "-o", str(tmp_path), "--json", "use:given", "--transcript",
                "plain,dual:pl,srt")[0] == 0
     for srt in tmp_path.glob("*.srt"):
         srt.unlink()
-    assert run(capsys, ID, "-o", str(tmp_path), "--json", "use:kept")[0] == 0
+    assert run(capsys, ID, "-o", str(tmp_path), "--json", "use")[0] == 0
     kept = options(tmp_path)["transcript"]
     assert kept == "plain,dual:pl,srt" and not list(tmp_path.glob("*.srt"))
     assert common.kept_page(options(tmp_path), "dual:fr") == " --transcript plain,dual:pl,srt,dual:fr"
     # given in a command, they are written; the row names them
-    assert run(capsys, ID, "-o", str(tmp_path), "--json", "use", "--transcript", kept)[0] == 0
+    assert run(capsys, ID, "-o", str(tmp_path), "--json", "use:given", "--transcript", kept)[0] == 0
     assert len(list(tmp_path.glob("*.srt"))) == 2
     html = common.existing_page(tmp_path, ID).read_text(encoding="utf-8")
     assert "(srt, ×2)" in re.search(r"<dt>Transcript</dt><dd>(.*?)</dd>", html, re.S).group(1)
     # and use:kept with the files there: the row as it was
-    assert run(capsys, ID, "-o", str(tmp_path), "--json", "use:kept")[0] == 0
+    assert run(capsys, ID, "-o", str(tmp_path), "--json", "use")[0] == 0
     again = common.existing_page(tmp_path, ID).read_text(encoding="utf-8")
     assert "(srt, ×2)" in re.search(r"<dt>Transcript</dt><dd>(.*?)</dd>", again, re.S).group(1)
 
@@ -133,15 +135,15 @@ def index_in(folder, name="index.html"):
     return made.rename(folder / name)
 
 
-@pytest.mark.parametrize("mode", ["use:kept", "use", "show"])
+@pytest.mark.parametrize("mode", ["use", "use:given", "show"])
 def test_a_pattern_passes_over_what_is_not_a_video_s_page(capsys, tmp_path, data, mode):
     """"*.html" in a folder with an index (the user, 30.12.2026): the index is
     told by its mark, whatever its name; another .html file by its name
     without a video's id. Said once each, not failures."""
-    assert run(capsys, ID, "-o", str(tmp_path), "--json", "use", "--transcript")[0] == 0
+    assert run(capsys, ID, "-o", str(tmp_path), "--json", "use:given", "--transcript")[0] == 0
     index_in(tmp_path, f"Series [{OTHER}].html")   # (a name like a page's: the mark decides)
     (tmp_path / "notes.html").write_text("<html><title>Mine</title></html>", encoding="utf-8")
-    given = [] if mode != "use" else ["--transcript"]
+    given = [] if mode != "use:given" else ["--transcript"]
     code, out = run(capsys, "*.html", "-o", str(tmp_path), "--json", mode, *given)
     assert code == 0, out
     assert f"Skipped (an index, not a video's page): {tmp_path / f'Series [{OTHER}].html'}" in out
@@ -154,15 +156,15 @@ def test_a_pattern_passes_over_what_is_not_a_video_s_page(capsys, tmp_path, data
 def test_a_pattern_with_no_page_at_all(capsys, tmp_path, data):
     index_in(tmp_path)
     with pytest.raises(SystemExit):
-        cli.main(["*.html", "-o", str(tmp_path), "--json", "use:kept"])
+        cli.main(["*.html", "-o", str(tmp_path), "--json", "use"])
     captured = capsys.readouterr()
     assert "Skipped (an index, not a video's page)" in captured.out
-    assert "nothing to do: none of the files given is a video's page" in captured.err
+    assert "nothing to do: none of the files given is a video's" in captured.err
 
 
-@pytest.mark.parametrize("mode", ["use:kept", "use", "show"])
+@pytest.mark.parametrize("mode", ["use", "use:given", "show"])
 def test_an_index_named_as_it_is_fails_with_the_reason(capsys, tmp_path, data, mode):
-    assert run(capsys, ID, "-o", str(tmp_path), "--json", "use")[0] == 0
+    assert run(capsys, ID, "-o", str(tmp_path), "--json", "use:given")[0] == 0
     index_in(tmp_path)
     (tmp_path / "notes.html").write_text("<html><title>Mine</title></html>", encoding="utf-8")
     code, out = run(capsys, "index.html", "notes.html", "-o", str(tmp_path), "--json", mode)
@@ -170,6 +172,37 @@ def test_an_index_named_as_it_is_fails_with_the_reason(capsys, tmp_path, data, m
     assert "FAILED: " in out and "index.html: an index, not a video's page" in out
     assert "notes.html: not a video's page: no [VIDEO_ID] in its name" in out
     assert "no such file" not in out and "Expecting value" not in out
+
+
+@pytest.mark.parametrize("mode", ["use", "show", "add", "refresh"])
+def test_a_bare_pattern_takes_only_a_video_s_files(capsys, tmp_path, data, info, mode,
+                                                   monkeypatch):
+    """"*" in a folder with other things (the user, 31.12.2026): a list file
+    and a folder are passed over, said once each, and are no failures."""
+    assert run(capsys, ID, "-o", str(tmp_path), "--json", "use:given")[0] == 0
+    monkeypatch.setattr(cli, "fetch_info", lambda source, args: json.loads(json.dumps(info)))
+    (tmp_path / "list.txt").write_text("# Series\n", encoding="utf-8")
+    (tmp_path / "more").mkdir()
+    monkeypatch.chdir(tmp_path)
+    code, out = run(capsys, "*", "--json", mode)
+    assert code == 0, out
+    assert "Skipped (not a video's file: no [VIDEO_ID] in its name): list.txt" in out
+    assert "Skipped (a folder, not a video's file): more" in out
+    assert "FAILED" not in out and "Ignored 1 duplicate " in out   # its page and its data
+    assert ("Replaced page:" in out) == (mode in ("use", "refresh"))
+
+
+@pytest.mark.parametrize("mode", ["use", "show", "add", "refresh"])
+def test_a_file_of_no_video_named_as_it_is_fails_with_the_reason(capsys, tmp_path, monkeypatch,
+                                                                 mode):
+    (tmp_path / "list.txt").write_text("# Series\n", encoding="utf-8")
+    (tmp_path / "more").mkdir()
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(cli, "fetch_info", lambda source, args: pytest.fail("YouTube asked"))
+    code, out = run(capsys, "list.txt", "more", "--json", mode)
+    assert code == 1
+    assert "FAILED: list.txt: not a video's file: no [VIDEO_ID] in its name" in out
+    assert "FAILED: more: a folder, not a video's file" in out
 
 
 def test_not_a_page(tmp_path):

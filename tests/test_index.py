@@ -1346,7 +1346,7 @@ def test_an_index_that_cannot_be_written(tmp_path, youtube, capsys):
 def test_load_json_with_a_list(tmp_path, youtube, capsys, saved):
     folder = saved.parent
     listing = write_list(tmp_path, "TESTVIDEO01\nTESTVIDEO02\n")
-    assert cli.main(["--json", "use", "--index", listing, "-o", str(folder)]) == 0
+    assert cli.main(["--json", "use:given", "--index", listing, "-o", str(folder)]) == 0
     out = capsys.readouterr().out
     assert youtube.fetched == [] and f"Reading {saved}" in out
     assert "No saved data for TESTVIDEO02; skipped." in out
@@ -1367,7 +1367,7 @@ def test_load_json_with_a_list(tmp_path, youtube, capsys, saved):
     (["--index-only", "a.txt", "--transcript"], "cannot be used with --transcript"),
     (["--index-only", "a.txt", "--page", "comments:0"], "cannot be used with --page"),
     (["--index-only", "a.txt", "--page", "theme:dark"], "cannot be used with --page"),
-    (["--index-only", "a.txt", "--json", "refresh"], "cannot be used with --json ("),
+    (["--index-only", "a.txt", "--json", "refresh:given"], "cannot be used with --json ("),
     (["--index-only", "a.txt", "--take", "all"], "cannot be used with --take ("),
     (["--index"], "argument --index: expected one argument"),
 ])

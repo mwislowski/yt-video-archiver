@@ -367,7 +367,7 @@ def test_videos_with_the_id_are_found_when_the_page_is_built(capsys, info, tmp_p
     (out / "Notes [TESTVIDEO01].txt").write_text("x")
     saved = out / "x.info.json"
     saved.write_text(json.dumps(info), encoding="utf-8")
-    cli.main(["--json", "use", str(saved), "-o", str(out)])
+    cli.main(["--json", "use:given", str(saved), "-o", str(out)])
     html = next(out.glob("*.html")).read_text("utf-8")
     assert 'data-files="[&quot;042 renamed [TESTVIDEO01].MP4&quot;]"' in html
     (out / "Second [TESTVIDEO01].webm").write_text("x")
@@ -585,12 +585,12 @@ def test_channel_avatar_is_downloaded_small_also_with_no_avatars(capsys, info, t
     requested = []
     monkeypatch.setattr(fetching, "fetch_image",
                         lambda url: requested.append(url) or "data:image/png;base64,AAAA")
-    cli.main(["--json", "use", "x.info.json", "-o", str(tmp_path / "a")])
+    cli.main(["--json", "use:given", "x.info.json", "-o", str(tmp_path / "a")])
     assert f"https://yt3.ggpht.test/owner=s{common.AVATAR_SIZE}" in requested
     assert any("@newest" in url for url in requested)
     requested.clear()
     # --no-avatars leaves out the comment authors' avatars, not the channel's
-    cli.main(["x.info.json", "-o", str(tmp_path / "b"), "--json", "use", "--page", "avatars:no"])
+    cli.main(["x.info.json", "-o", str(tmp_path / "b"), "--json", "use:given", "--page", "avatars:no"])
     avatars = [url for url in requested if "yt3.ggpht" in url]   # not the thumbnail
     assert avatars == [f"https://yt3.ggpht.test/owner=s{common.AVATAR_SIZE}",
                        "https://yt3.ggpht.test/owner=s0"]       # and at full size
@@ -674,7 +674,7 @@ def test_the_full_avatar_is_kept_in_the_page_and_taken_from_it(capsys, info, tmp
     requested = []
     monkeypatch.setattr(fetching, "fetch_image",
                         lambda url: requested.append(url) or "data:image/png;base64,AAAA")
-    cli.main(["x.info.json", "-o", str(tmp_path), "--json", "use"])
+    cli.main(["x.info.json", "-o", str(tmp_path), "--json", "use:given"])
     assert "https://yt3.ggpht.com/owner=s0" in requested
     page = next(tmp_path.glob("*.html"))
     html = page.read_text("utf-8")
@@ -687,14 +687,14 @@ def test_the_full_avatar_is_kept_in_the_page_and_taken_from_it(capsys, info, tmp
     assert player.PAGE_PLAYER_JS + render.AVATAR_JS in html     # one script
     # made again: taken from the page, YouTube not asked
     requested.clear()
-    cli.main(["x.info.json", "-o", str(tmp_path), "--json", "use"])
+    cli.main(["x.info.json", "-o", str(tmp_path), "--json", "use:given"])
     assert not [url for url in requested if "owner" in url]
     assert f'data-key="{key}"' in page.read_text("utf-8")
     # not downloaded: the small one only, no click, a note
     page.unlink()
     monkeypatch.setattr(fetching, "fetch_image",
                         lambda url: None if "=s0" in url else "data:image/png;base64,AAAA")
-    cli.main(["x.info.json", "-o", str(tmp_path), "--json", "use"])
+    cli.main(["x.info.json", "-o", str(tmp_path), "--json", "use:given"])
     html = page.read_text("utf-8")
     before_script = html.split("<script>")[0]
     assert "data-full" not in before_script and "full-avatar" not in before_script
@@ -904,7 +904,7 @@ def made(capsys, tmp_path, monkeypatch, info, folder, *page):
     requested = []
     monkeypatch.setattr(fetching, "fetch_image",
                         lambda url: requested.append(url) or "data:image/png;base64,AAAA")
-    assert cli.main(["x.info.json", "-o", str(tmp_path / folder), "--json", "use",
+    assert cli.main(["x.info.json", "-o", str(tmp_path / folder), "--json", "use:given",
                      *(["--page", *page] if page else [])]) == 0
     html = next((tmp_path / folder).glob("*.html")).read_text("utf-8")
     command = re.search(r'<code class="command">(.*?)</code>', html).group(1)

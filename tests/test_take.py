@@ -16,7 +16,7 @@ def exhausted(*argv: str) -> "argparse.Namespace":
 
 def test_json_refresh_counts(saved, youtube):
     before = saved.read_text("utf-8")
-    args = exhausted("TESTVIDEO01", "-o", str(saved.parent), "--json", "refresh")
+    args = exhausted("TESTVIDEO01", "-o", str(saved.parent), "--json", "refresh:given")
     with pytest.raises(fetching.TakeReached):
         cli.archive("TESTVIDEO01", args)
     assert saved.read_text("utf-8") == before and youtube["extracted"] == 0
@@ -67,7 +67,7 @@ def test_main_leaves_a_video_file_for_the_next_run(tmp_path, capsys, monkeypatch
 
 
 def test_the_note_for_json_refresh():
-    args = cli.parse_args(["u", "--json", "refresh", "--take", "1"])
+    args = cli.parse_args(["u", "--json", "refresh:given", "--take", "1"])
     args.taken = {"A"}
     assert cli.take_note(args, 4) == (
         "--take 1: 1 of 5 videos that need YouTube were taken; --json refresh asks YouTube "

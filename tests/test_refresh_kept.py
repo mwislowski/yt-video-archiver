@@ -40,10 +40,10 @@ def fresh(monkeypatch, info):
 
 def test_the_top_of_the_page_only(capsys, saved, youtube, fresh):
     folder = saved.parent
-    assert run(capsys, ID, "-o", str(folder), "--json", "use", "--page", "cards:no,comments:3",
+    assert run(capsys, ID, "-o", str(folder), "--json", "use:given", "--page", "cards:no,comments:3",
                "--transcript", "plain,dual:pl,toc")[0] == 0     # pl refused before: not shown
     before, data_before = options(folder), json.loads(saved.read_text("utf-8"))
-    code, out = run(capsys, ID, "-o", str(folder), "--json", "refresh:kept")
+    code, out = run(capsys, ID, "-o", str(folder), "--json", "refresh")
     assert code == 0, out
     # one request for the video's data, without comments; nothing for the transcript
     (args,), = [fresh]
@@ -70,47 +70,51 @@ def test_refresh_is_refresh_given(capsys, saved, youtube, fresh):
     assert "NEW" in {c["id"] for c in data["comments"]}
 
 
+MISSING = ("no existing page to take --page and --transcript from; give them with "
+           "--json refresh:given")
+
+
 def test_nothing_to_keep(capsys, saved, youtube, fresh, tmp_path):
     # data without a page
-    code, out = run(capsys, ID, "-o", str(saved.parent), "--json", "refresh:kept")
-    assert code == 1 and f"FAILED: {ID}: {cli.KEPT_MISSING}" in out and fresh == []
+    code, out = run(capsys, ID, "-o", str(saved.parent), "--json", "refresh")
+    assert code == 1 and f"FAILED: {ID}: {MISSING}" in out and fresh == []
     # neither data nor page: nothing is downloaded
     empty = tmp_path / "empty"
     empty.mkdir()
-    code, out = run(capsys, ID, "-o", str(empty), "--json", "refresh:kept")
-    assert code == 1 and f"FAILED: {ID}: {cli.KEPT_MISSING}" in out and fresh == []
+    code, out = run(capsys, ID, "-o", str(empty), "--json", "refresh")
+    assert code == 1 and f"FAILED: {ID}: {MISSING}" in out and fresh == []
     assert not list(empty.iterdir())
 
 
 @pytest.mark.parametrize("given", [["--page", "cards:no"], ["--transcript"]])
 def test_refresh_kept_with_page_or_transcript_is_an_error(capsys, given):
     with pytest.raises(SystemExit):
-        cli.main([ID, "--json", "refresh:kept", *given])
-    assert ("--json refresh:kept takes --page and --transcript from the existing page; leave "
-            "them out") in capsys.readouterr().err
+        cli.main([ID, "--json", "refresh", *given])
+    assert ("--json refresh takes --page and --transcript from the existing page; leave them "
+            "out, or write --json refresh:given to give them here") in capsys.readouterr().err
 
 
 @pytest.mark.parametrize("given", [["--video"], ["--olang", "pl"]])
 def test_refresh_kept_with_video_or_olang_is_an_error(capsys, given):
     with pytest.raises(SystemExit):
-        cli.main([ID, "--json", "refresh:kept", *given])
-    assert ("--json refresh:kept refreshes only the top of the page, so it cannot be used "
-            "with --video or --olang (they go with --json refresh)") in capsys.readouterr().err
-    cli.parse_args([ID, "--json", "refresh", *given])   # with refresh: fine
+        cli.main([ID, "--json", "refresh", *given])
+    assert ("--json refresh refreshes only the top of the page, so it cannot be used with "
+            "--video or --olang (they go with --json refresh:given)") in capsys.readouterr().err
+    cli.parse_args([ID, "--json", "refresh:given", *given])   # with refresh: fine
     with pytest.raises(SystemExit):                          # with use: its own reason
-        cli.main([ID, "--json", "use:kept", *given])
-    assert "refresh:kept" not in capsys.readouterr().err
+        cli.main([ID, "--json", "use", *given])
+    assert "refreshes only the top" not in capsys.readouterr().err
 
 
 def test_the_parameter():
     assert cli.json_parameter("Refresh:Kept") == "refresh:kept"
-    for text in ("refresh", "refresh:given"):
+    for text in ("refresh", "refresh:kept"):
         args = cli.parse_args([ID, "--json", text])
-        assert (args.json, args.refresh_json, args.page_kept) == ("refresh", True, False)
-    args = cli.parse_args([ID, "--json", "refresh:kept"])
-    assert (args.json, args.refresh_json, args.page_kept) == ("refresh", True, True)
+        assert (args.json, args.refresh_json, args.page_kept) == ("refresh", True, True)
+    args = cli.parse_args([ID, "--json", "refresh:given"])
+    assert (args.json, args.refresh_json, args.page_kept) == ("refresh", True, False)
     for text in ("add:kept", "merge:kept"):
         with pytest.raises(Exception):
             cli.json_parameter(text)
-    with pytest.raises(Exception, match="refresh takes given .the default. or kept after the colon"):
+    with pytest.raises(Exception, match="refresh takes kept .the default. or given after the colon"):
         cli.json_parameter("refresh:all")

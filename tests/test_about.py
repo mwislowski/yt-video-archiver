@@ -303,7 +303,7 @@ def test_command_of_a_page_built_from_saved_data(capsys, tmp_path, info):
     saved = tmp_path / "p" / "x.info.json"
     saved.write_text(json.dumps(info), encoding="utf-8")
     cli.main([str(saved), "-o", str(tmp_path / "p"), "--transcript",
-              "timed", "--json", "use", "--page", "theme:dark,cards:no"])
+              "timed", "--json", "use:given", "--page", "theme:dark,cards:no"])
     html = next((tmp_path / "p").glob("*.html")).read_text("utf-8")
     assert command(html) == ("yt2html TESTVIDEO01 --page comments:50,cards:no,avatars:yes,theme:dark "
                              "--transcript timed")
@@ -649,7 +649,7 @@ def rebuild(capsys, tmp_path, info, *options):
     saved = out_dir / "x.info.json"   # data and page in one folder
     saved.write_text(json.dumps(info), encoding="utf-8")
     options = list(options)
-    options = ["--json", "use"] + options
+    options = ["--json", "use:given"] + options
     code = cli.main([str(saved), "-o", str(out_dir), *options])
     out = capsys.readouterr().out
     return code, out, next(out_dir.glob("*.html")).read_text("utf-8")
@@ -673,7 +673,7 @@ def test_a_cut_after_ctrl_c_counts_as_limited(capsys, tmp_path, info):
     assert row(html, "Comments").endswith("; limited to 5")
     code, out, html = rebuild(capsys, tmp_path, info, "--page", "comments:100")
     assert row(html, "Comments").endswith("; interrupted (Ctrl+C)")
-    assert ("The saved data has only 7 comments; --json refresh --page comments:all adds "
+    assert ("The saved data has only 7 comments; --json refresh:given --page comments:all adds "
             "the rest.") in out
 
 
@@ -681,7 +681,7 @@ def test_a_larger_limit_cannot_widen_the_saved_data(capsys, tmp_path, info):
     info["comments"] = info["comments"][:5]
     info[common.LIMIT_KEY] = 5
     _, out, html = rebuild(capsys, tmp_path, info, "--page", "comments:50")
-    assert ("The saved data has only 5 comments; --json refresh --page comments:all adds "
+    assert ("The saved data has only 5 comments; --json refresh:given --page comments:all adds "
             "the rest.") in out
     assert row(html, "Comments").endswith("; limited to 5")
     assert "--page comments:5" in command(html)
@@ -1225,7 +1225,7 @@ def test_video_file_row_with_a_video_next_to_the_page(capsys, tmp_path, info):
     saved = tmp_path / "x.info.json"
     saved.write_text(json.dumps(info), encoding="utf-8")
     (tmp_path / "Renamed [TESTVIDEO01].mp4").write_bytes(b"x" * 2_500_000)
-    assert cli.main(["--json", "use", str(saved), "-o", str(tmp_path)]) == 0
+    assert cli.main(["--json", "use:given", str(saved), "-o", str(tmp_path)]) == 0
     html = next(tmp_path.glob("*.html")).read_text("utf-8")
     assert row(html, "Video file").startswith(
         "next to the page: video Renamed [TESTVIDEO01].mp4, 2 MB; Deno at download:")
@@ -1323,7 +1323,7 @@ def test_video_formats_is_for_youtube_only(capsys):
     0.15.2) they are not listed any more (the user, 01.12.2026: an idea for
     --json show)."""
     with pytest.raises(SystemExit):
-        cli.parse_args(["x.info.json", "--video", "formats", "--json", "use"])
+        cli.parse_args(["x.info.json", "--video", "formats", "--json", "use:given"])
     assert ("--video formats makes no page, so it cannot be used with --json use"
             in capsys.readouterr().err)
 

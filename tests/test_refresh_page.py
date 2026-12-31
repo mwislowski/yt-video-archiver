@@ -69,7 +69,7 @@ def test_the_page_after_a_refresh_shows_them(capsys, saved, youtube, monkeypatch
         fresh[common.ARCHIVED_KEY] = dt.date.today().isoformat()
         return fresh
     monkeypatch.setattr(cli, "fetch_info", fetch_info)
-    code, out = run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "refresh",
+    code, out = run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "refresh:given",
                     "--transcript")
     assert code == 0, out
     data = json.loads(saved.read_text("utf-8"))

@@ -112,7 +112,7 @@ def test_dual_into_the_original_and_the_row(info):
 def test_the_console_names_what_changed(capsys, tmp_path, info):
     data = tmp_path / "Title [TESTVIDEO01].info.json"
     data.write_text(json.dumps(info), encoding="utf-8")
-    assert cli.main([data.name, "-o", str(tmp_path), "--json", "use",
+    assert cli.main([data.name, "-o", str(tmp_path), "--json", "use:given",
                      "--transcript", "timed,dual:en"]) == 0
     out = capsys.readouterr().out
     assert "  Transcript: dual:en: the original is English; shown as timed." in out
@@ -165,7 +165,7 @@ def test_in_the_browser(info, chromium, tmp_path):
 
 # --transcript ovr ---------------------------------------------------------------------------
 
-@pytest.mark.parametrize("argv", [[], ["--json", "use"], ["--page", "ovr"]])
+@pytest.mark.parametrize("argv", [[], ["--json", "use:given"], ["--page", "ovr"]])
 def test_ovr_needs_json_write_or_refresh(capsys, argv):
     with pytest.raises(SystemExit):
         cli.parse_args(["URL", "--transcript", "plain,ovr", *argv])
@@ -190,9 +190,9 @@ def test_own_versions_need_saved_data(capsys, spec, message):
     pair."""
     with pytest.raises(SystemExit):
         cli.parse_args(["URL", "--transcript", spec])
-    assert (f"{message}, kept only in saved data: use --json add (or --json use)"
+    assert (f"{message}, kept only in saved data: use --json add (or --json use:given)"
             in capsys.readouterr().err)
-    for json_parameter in ("add", "refresh"):
+    for json_parameter in ("add", "refresh:given"):
         cli.parse_args(["URL", "--transcript", spec, "--json", json_parameter])
 
 
@@ -229,7 +229,7 @@ def test_page_ovr_with_an_own_version_makes_the_page(capsys, saved, youtube, mon
 def test_json_load_with_an_own_version_where_youtube_refused(capsys, saved):
     """The data note YouTube's refusal of 'pl': --json use lets plain:pl.own
     through (that check is by language) and makes the page."""
-    code = cli.main([saved.name, "-o", str(saved.parent), "--json", "use",
+    code = cli.main([saved.name, "-o", str(saved.parent), "--json", "use:given",
                      "--transcript", "plain,plain:pl.own"])
     assert code == 0, capsys.readouterr().out
     page = next(saved.parent.glob("*.html")).read_text("utf-8")
@@ -410,7 +410,7 @@ def test_olang_parsing(capsys):
     assert cli.parse_args(["URL", "--olang", "PT-br"]).olang == "pt-BR"
     for argv, message in (
             (["--olang", "jp"], "'jp' is not a language code"),
-            (["--olang", "en", "--json", "use"],
+            (["--olang", "en", "--json", "use:given"],
              "--olang chooses what is downloaded, so it cannot be used with --json use"),
             (["--olang", "en", "--json", "merge"], "cannot be used with --json merge")):
         with pytest.raises(SystemExit):
@@ -596,14 +596,14 @@ def test_srt_with_the_page_from_saved_data(capsys, tmp_path, info):
     # without YouTube: the SRT files come from the saved data
     data = tmp_path / "Title [TESTVIDEO01].info.json"
     data.write_text(json.dumps(info), encoding="utf-8")
-    assert cli.main([data.name, "-o", str(tmp_path), "--json", "use",
+    assert cli.main([data.name, "-o", str(tmp_path), "--json", "use:given",
                      "--transcript", "timed:pl,srt"]) == 0
     names = sorted(p.name.split("]")[-1] for p in tmp_path.glob("*.srt"))
     assert names == [".pl.translated.srt"]   # the versions asked for (not the hidden original)
     html = next(tmp_path.glob("*.html")).read_text("utf-8")
     assert row(html, "Transcript") == ("Original: English, auto-generated (not shown); "
                                        "Polish, auto-translated (srt, ×1)")
-    assert cli.main([data.name, "-o", str(tmp_path), "--json", "use",
+    assert cli.main([data.name, "-o", str(tmp_path), "--json", "use:given",
                      "--transcript", "dual:pl,srt"]) == 0     # dual: the original too
     assert len(list(tmp_path.glob("*.srt"))) == 2
     assert re.search(r'<code class="command">.*--transcript timed:pl,srt</code>', html)
@@ -615,7 +615,7 @@ def test_srt_and_a_page_that_is_there(capsys, saved, youtube):
     assert cli.main(["TESTVIDEO01", "-o", str(folder), "--json", "add", "--transcript"]) == 0
     capsys.readouterr()
     assert cli.main(["TESTVIDEO01", "-o", str(folder), "--transcript", "srt"]) == 0
-    assert ("; SRT files are made with the page (--json use with saved data, --json add, or "
+    assert ("; SRT files are made with the page (--json use:given with saved data, --json add, or "
             "--page ovr)" in capsys.readouterr().out)
     assert not list(folder.glob("*.srt"))
     # the first way named: from the saved data, no request
@@ -624,7 +624,7 @@ def test_srt_and_a_page_that_is_there(capsys, saved, youtube):
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(cli, "fetch_info", no_request)
         patch.setattr(videofile, "fetch_formats", no_request)
-        assert cli.main(["TESTVIDEO01", "-o", str(folder), "--json", "use",
+        assert cli.main(["TESTVIDEO01", "-o", str(folder), "--json", "use:given",
                          "--transcript", "plain,srt"]) == 0
     assert "Saved subtitles:" in capsys.readouterr().out and list(folder.glob("*.srt"))
     for srt in folder.glob("*.srt"):
@@ -776,7 +776,7 @@ def test_json_add_asks_for_the_translation_only(saved, capsys):
     assert datafile.missing_for_update(data, args) == (False, [])
     saved.write_text(json.dumps(data), encoding="utf-8")
     capsys.readouterr()
-    assert cli.main(["TESTVIDEO01", "-o", str(saved.parent), "--json", "use",
+    assert cli.main(["TESTVIDEO01", "-o", str(saved.parent), "--json", "use:given",
                      "--transcript", "plain,timed:pl"]) == 0
     assert ("  Note: timed:pl: no translation in the saved data; they have subtitles of their "
             "own in 'pl'") in capsys.readouterr().out

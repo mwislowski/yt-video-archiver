@@ -82,11 +82,11 @@ def test_the_option_once(capsys):
 
 def test_ovr_and_the_saved_data_are_opposites(capsys):
     with pytest.raises(SystemExit):
-        cli.parse_args(["x.info.json", "--json", "refresh", "--page", "ovr"])
+        cli.parse_args(["x.info.json", "--json", "refresh:given", "--page", "ovr"])
     assert ("--page ovr downloads everything again from YouTube and --json refresh "
             "uses the saved data; use one of them") in capsys.readouterr().err
     with pytest.raises(SystemExit):           # the page from YouTube or from the data
-        cli.parse_args(["x.info.json", "--json", "use", "--page", "ovr"])
+        cli.parse_args(["x.info.json", "--json", "use:given", "--page", "ovr"])
     assert ("--page ovr downloads everything again from YouTube and --json use makes the page "
             "from the saved data; use one of them") in capsys.readouterr().err
     with pytest.raises(SystemExit):           # load is no parameter of --page since 0.17.0
@@ -152,7 +152,7 @@ def build(capsys, tmp_path, info, *options):
     saved = out_dir / "x.info.json"
     saved.write_text(json.dumps(info), encoding="utf-8")
     options = list(options)
-    options = ["--json", "use"] + options
+    options = ["--json", "use:given"] + options
     assert cli.main([str(saved), "-o", str(out_dir), *options]) == 0
     capsys.readouterr()
     return next(out_dir.glob("*.html")).read_text("utf-8")
@@ -214,9 +214,9 @@ def test_refresh_says_when_the_default_limit_cut_the_comments(capsys, tmp_path, 
     monkeypatch.setattr(cli, "fetch_info", lambda source, args: json.loads(json.dumps(fresh)))
     note = ("Comments refreshed up to the default limit of 5,000; --page comments:all "
             "refreshes all of them.")
-    assert cli.main(["TESTVIDEO01", "-o", str(tmp_path), "--json", "refresh"]) == 0
+    assert cli.main(["TESTVIDEO01", "-o", str(tmp_path), "--json", "refresh:given"]) == 0
     assert note in capsys.readouterr().out
     # a limit given on purpose: no advice
-    assert cli.main(["TESTVIDEO01", "-o", str(tmp_path), "--json", "refresh",
+    assert cli.main(["TESTVIDEO01", "-o", str(tmp_path), "--json", "refresh:given",
                      "--page", "comments:5000"]) == 0
     assert note not in capsys.readouterr().out
