@@ -246,8 +246,8 @@ def missing_for_update(info: dict, args: argparse.Namespace) -> tuple[bool, list
     if common.TRANSCRIPT_KEY not in info:
         note = transcripts.transcript_gap(info)
         if note and not note.get("again"):
-            common.log(f"No transcript in the saved data ({note.get('reason') or 'none'}); not asked "
-                       f"for again.")
+            common.log(f"No transcript in the saved data ({note.get('reason') or 'none'}); not "
+                       "asked for again.")
             return False, []
         return True, transcripts.source_keys(args.transcript, None)
     wanted = transcripts.source_keys(args.transcript, saved.get("language"), own)
@@ -329,12 +329,12 @@ def merge_comments(saved: list[dict], fresh: list[dict], complete: bool,
     comment replaces its saved self (the old text kept in EDITS_KEY when it
     changed; one missing before comes back, noted in MISSING_HISTORY_KEY),
     keeping the time it came with the first time (TIME_KEY, seen today; its
-    REPLIES_MISSING_KEY from the fresh download, set or not), a
-    new one is added with today's, and a saved one YouTube did not send
-    stays, marked with the day (MISSING_SINCE_KEY), but only when the fresh
-    download is complete (with a limit or after Ctrl+C a missing comment
-    proves nothing, nor a reply of a thread YouTube sent empty). `saved_day` is the day of the saved comments, for those
-    saved without TIME_KEY (comment_time()).
+    REPLIES_MISSING_KEY from the fresh download, set or not), a new one is
+    added with today's, and a saved one YouTube did not send stays, marked with
+    the day (MISSING_SINCE_KEY), but only when the fresh download is complete
+    (with a limit or after Ctrl+C a missing comment proves nothing, nor a reply
+    of a thread YouTube sent empty). `saved_day` is the day of the saved
+    comments, for those saved without TIME_KEY (comment_time()).
     The saved ones keep their place after their neighbours, in yt-dlp's
     order, which breaks ties of the coarse times; with none in common (a
     limit, as many new ones), after the fresh ones, which are newer
@@ -402,16 +402,20 @@ def refresh_saved(info: dict, fresh: dict) -> dict | None:
     for key in ("title", "description") + common.STATUS_KEYS:
         if fresh.get(key) is not None and fresh[key] != info.get(key):
             if key in info:
-                info.setdefault(common.PREVIOUS_KEY, []).append({"until": today, key: info.get(key)})
+                info.setdefault(common.PREVIOUS_KEY, []).append({"until": today,
+                                                                 key: info.get(key)})
             info[key] = fresh[key]
     if fresh.get(common.MARKERS_KEY) is not None:   # None: the watch page not read now
         for key in common.WATCH_PAGE_REFRESHED:
             info[key] = fresh.get(key)
-        info[common.CHANNEL_AVATAR_KEY] = fresh.get(common.CHANNEL_AVATAR_KEY) or info.get(common.CHANNEL_AVATAR_KEY)
+        info[common.CHANNEL_AVATAR_KEY] = (fresh.get(common.CHANNEL_AVATAR_KEY)
+                                           or info.get(common.CHANNEL_AVATAR_KEY))
         if common.CARDS_KEY in fresh:   # asked for now, and read
             info[common.CARDS_KEY] = fresh[common.CARDS_KEY]
-            fetching.set_gaps(info, {key: entry for key, entry in (info.get(common.NOT_SAVED_KEY) or {}).items()
-                                     if key != common.CARDS_GAP})
+            fetching.set_gaps(info,
+                              {key: entry
+                               for key, entry in (info.get(common.NOT_SAVED_KEY) or {}).items()
+                               if key != common.CARDS_GAP})
         fetching.set_collaborators(info, fresh.get(common.COLLABORATORS_KEY))
         previous = info.get(common.PREVIOUS_KEY) or []
         fetching.keep_earlier_markers(info, fresh[common.MARKERS_KEY], previous)
@@ -446,9 +450,11 @@ def refresh_saved(info: dict, fresh: dict) -> dict | None:
     limits = [(fresh.get(common.LIMIT_KEY), fresh.get(common.LIMIT_GIVEN_KEY, True))]
     if common.LIMIT_KEY in info:
         limits.append((info[common.LIMIT_KEY], info.get(common.LIMIT_GIVEN_KEY, True)))
-    info[common.LIMIT_KEY] = wider_limit(info.get(common.LIMIT_KEY, fresh.get(common.LIMIT_KEY)), fresh.get(common.LIMIT_KEY))
+    info[common.LIMIT_KEY] = wider_limit(info.get(common.LIMIT_KEY, fresh.get(common.LIMIT_KEY)),
+                                         fresh.get(common.LIMIT_KEY))
     # given when the limit that stays was given (either of two equal ones)
-    info[common.LIMIT_GIVEN_KEY] = any(given for limit, given in limits if limit == info[common.LIMIT_KEY])
+    info[common.LIMIT_GIVEN_KEY] = any(given for limit, given in limits
+                                       if limit == info[common.LIMIT_KEY])
     note_comments(info)   # the rest came, or Ctrl+C again
     return stats
 
@@ -511,7 +517,8 @@ def video_added(result: dict, previous: dict) -> list[str]:
     today = dt.date.today().isoformat()
 
     def new(entry: dict | None) -> bool:
-        return bool(entry) and entry.get("date") == today and (entry.get("file"), today) not in known
+        return (bool(entry) and entry.get("date") == today
+                and (entry.get("file"), today) not in known)
 
     added = ["video"] if new(result.get("video")) else []
     added += [f"extra audio {e['audio']}" + (f" ({e['role']})" if e.get("role") else "")
@@ -614,7 +621,8 @@ def note_comments(info: dict) -> None:
     if reason is None:
         gaps.pop(common.COMMENTS_GAP, None)
     elif (gaps.get(common.COMMENTS_GAP) or {}).get("reason") != reason:
-        fetching.note_gap(gaps, common.COMMENTS_GAP, reason, again=comment_status(info) == "interrupted")
+        fetching.note_gap(gaps, common.COMMENTS_GAP, reason,
+                          again=comment_status(info) == "interrupted")
     fetching.set_gaps(info, gaps)
 
 
@@ -630,7 +638,8 @@ def stamp_comment_times(comments, day: str) -> None:
     """Fresh comments from yt-dlp: each one's TIME_KEY, come on `day`."""
     for c in comments if isinstance(comments, list) else []:
         if isinstance(c, dict):
-            c[common.TIME_KEY] = comment_time({k: v for k, v in c.items() if k != common.TIME_KEY}, day)
+            c[common.TIME_KEY] = comment_time(
+                {k: v for k, v in c.items() if k != common.TIME_KEY}, day)
 
 
 def last_refresh(info: dict, comments: bool = False) -> dt.date | None:

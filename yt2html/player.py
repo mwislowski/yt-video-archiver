@@ -52,7 +52,8 @@ def control_buttons(*buttons: str | tuple[str, str, str, str]) -> str:
     symbol). Play ("toggle") is the main one, in the accent colour."""
     out = []
     for button in buttons:
-        do, title, label, text = (button, *CORE_BUTTONS[button]) if isinstance(button, str) else button
+        do, title, label, text = ((button, *CORE_BUTTONS[button]) if isinstance(button, str)
+                                  else button)
         main = ' class="main"' if do == "toggle" else ""
         out.append(f'<button type="button" data-do="{do}"{main} title="{common.esc(title)}" '
                    f'aria-label="{common.esc(label)}">{common.esc(text)}</button>')
@@ -105,17 +106,19 @@ def render_page_player(video_names: list[str], video_files: list[str] | None = N
     (`original_label` its spoken name), then one per track, only one on at a
     time."""
     return (
-        f'<aside class="player" aria-label="Local video player" '
+        '<aside class="player" aria-label="Local video player" '
         f'data-files="{common.esc(json.dumps(video_files or [], ensure_ascii=False))}" '
         f'data-names="{common.esc(json.dumps(video_names, ensure_ascii=False))}" '
-        f'data-qualities="{common.esc(json.dumps(qualities or {}))}" data-language="{common.esc(language or "")}" '
+        f'data-qualities="{common.esc(json.dumps(qualities or {}))}" '
+        f'data-language="{common.esc(language or "")}" '
         f'data-extensions="{" ".join(common.VIDEO_EXTENSIONS)}">'
         '<div class="screen"><video preload="metadata"></video></div>'
         + SEEK_ROW
         + '<div class="buttons">'
         + control_buttons(
             "start", "back",
-            ("repeat", "Repeat sentence (Shift+S); twice quickly: previous", "Repeat sentence", "↺"),
+            ("repeat", "Repeat sentence (Shift+S); twice quickly: previous",
+             "Repeat sentence", "↺"),
             "toggle",
             ("next", "Next sentence (Shift+D)", "Next sentence", "↻"),
             "forward", "end")
@@ -134,19 +137,21 @@ def render_page_player(video_names: list[str], video_files: list[str] | None = N
         # the buttons' rows stay put (the user, 29.11.2026): the extra audio
         # tracks' row comes before the sentences, which show under the last row
         + (('<div class="buttons audio">'
-            f'<button type="button" class="original" data-audio="" data-lang="{common.esc(language or "")}" '
-            'aria-pressed="true" '
-            f'aria-label="{common.esc(original_label or "Original audio")}">{common.esc(language or "orig")}</button>'
-            + "".join(f'<button type="button" data-audio="{common.esc(file)}" data-lang="{common.esc(code)}" '
-                      f'data-found="{common.esc(found)}" '
-                      f'data-suffix="{common.esc(suffix)}" aria-pressed="false" '
+            '<button type="button" class="original" data-audio="" '
+            f'data-lang="{common.esc(language or "")}" aria-pressed="true" '
+            f'aria-label="{common.esc(original_label or "Original audio")}">'
+            f'{common.esc(language or "orig")}</button>'
+            + "".join('<button type="button" '
+                      f'data-audio="{common.esc(file)}" data-lang="{common.esc(code)}" '
+                      f'data-found="{common.esc(found)}" data-suffix="{common.esc(suffix)}" '
+                      'aria-pressed="false" '
                       f'aria-label="{common.esc(label)}">{common.esc(code)}</button>'
                       for code, file, label, found, suffix in audio_tracks)
             + '</div>') if audio_tracks else '')
         + '<div class="now-playing" title="Show in the transcript"><div class="chapter"></div>'
-        '<div class="line prev2"></div><div class="line prev"></div><div class="line current"></div>'
-        '<div class="line translation"></div><div class="line next"></div>'
-        '<div class="line next2"></div></div>'
+        '<div class="line prev2"></div><div class="line prev"></div>'
+        '<div class="line current"></div><div class="line translation"></div>'
+        '<div class="line next"></div><div class="line next2"></div></div>'
         '</aside>')
 
 

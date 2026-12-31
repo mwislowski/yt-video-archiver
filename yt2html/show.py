@@ -261,7 +261,8 @@ def show_versions(transcript: dict) -> list[str]:
     versions = ["plain", "timed"]
     if transcripts.has_fixes(transcript):   # the corrected original, and YouTube's text beside it
         language = transcript.get("language") or "und"
-        versions += [f"timed:{language}.fixed", f"timed:{language}.{transcripts.original_kind(transcript)}"]
+        versions += [f"timed:{language}.fixed",
+                     f"timed:{language}.{transcripts.original_kind(transcript)}"]
     youtube, own = transcripts.translations_of(transcript), transcripts.own_of(transcript)
     for code in sorted(set(youtube) | set(own)):
         if code in own:
@@ -305,7 +306,8 @@ def show_hints(info: dict, folder: Path = Path(common.DEFAULT_OUTPUT_DIR),
         if entry.get("again") and source and kind == "transcript":
             version = (f"plain:{source}" if "." in source else
                        f"dual:{source}.translated" if source in own else f"dual:{source}")
-            hints.append(f"to try again: yt2html {video} --json add{common.kept_page(options, version)}")
+            hints.append(f"to try again: yt2html {video} --json add"
+                         f"{common.kept_page(options, version)}")
         elif entry.get("again") and kind == "audio":
             hints.append(f"to try again: yt2html {video} --json add --video audio:{source}"
                          + common.kept_page(options))
@@ -381,7 +383,8 @@ def show_data(info: dict, level: str = "standard") -> list[str]:
     07.12.2026 and 13.12.2026: what they added is in Contents)."""
     epoch = info.get("epoch")
     when = (render.date_time(dt.datetime.fromtimestamp(epoch)) if epoch else
-            common.format_date(info[common.ARCHIVED_KEY]) if info.get(common.ARCHIVED_KEY) else "date unknown")
+            common.format_date(info[common.ARCHIVED_KEY])
+            if info.get(common.ARCHIVED_KEY) else "date unknown")
     version = (info.get(common.DOWNLOAD_KEY) or {}).get("yt2html")
     updates, before, first = datafile.copy_runs(info)
     lines = [f"downloaded {when}" + (f" (yt2html {version})" if version else "")
@@ -423,8 +426,10 @@ def show_block(info: dict, data_path: Path, level: str = "standard") -> tuple[li
     record = info.get(common.TRANSCRIPT_KEY) or {}
     video = (info.get(common.VIDEO_KEY) or {}).get("video") or {}
     found.update(not_saved=any(state in (NOT_SAVED, PARTLY_SAVED) for _, state, _ in rows),
-                 transcript=bool(record.get("cues")), youtube=sorted(transcripts.translations_of(record)),
-                 own=bool(transcripts.own_of(record)), fixed=bool((record.get("fixed") or {}).get("cues")),
+                 transcript=bool(record.get("cues")),
+                 youtube=sorted(transcripts.translations_of(record)),
+                 own=bool(transcripts.own_of(record)),
+                 fixed=bool((record.get("fixed") or {}).get("cues")),
                  quality=video.get("quality") if info.get(common.VIDEO_KEY) else None,
                  video=bool(videofile.video_files(data_path.parent, info.get("id"))))
     if level == "brief":
@@ -444,7 +449,8 @@ def show_block(info: dict, data_path: Path, level: str = "standard") -> tuple[li
                 else "as on YouTube when saved:"] + videofile.format_list(info, saved=True)[1:]
                if level == "full" else [])
     lines = ([f"{head}  ({data_path.name}, {size_text})"]
-             + show_lines("Data", show_data(info, level)) + show_lines("Contents", contents_lines(rows))
+             + show_lines("Data", show_data(info, level))
+             + show_lines("Contents", contents_lines(rows))
              + (show_lines("Transcript", transcript) if transcript else [])
              + (show_lines("Formats", formats) if formats else [])
              + show_lines("Next to it", files) + [f"  ({hint})" for hint in hints])

@@ -31,7 +31,8 @@ def base_language(code: str | None) -> str:
 
 # What the watch page tells about the transcript's track and languages; a
 # fresh list of formats (yt-dlp alone) has none of it.
-PAGE_CHOICE_KEYS = (common.CAPTION_KEY, common.ORIGINAL_AUDIO_KEY, common.TRANSLATIONS_KEY, common.OLANG_KEY)
+PAGE_CHOICE_KEYS = (common.CAPTION_KEY, common.ORIGINAL_AUDIO_KEY, common.TRANSLATIONS_KEY,
+                    common.OLANG_KEY)
 
 
 def with_page_choices(fresh: dict, page: dict | None) -> dict:
@@ -39,7 +40,8 @@ def with_page_choices(fresh: dict, page: dict | None) -> dict:
     (saved data, or the page's data made now), for choosing the transcript's
     track and language as the page did."""
     data = {**fresh, **{key: (page or {}).get(key) for key in PAGE_CHOICE_KEYS}}
-    data[common.OLANG_KEY] = fresh.get(common.OLANG_KEY) or (page or {}).get(common.OLANG_KEY)   # --olang now wins
+    # --olang now wins
+    data[common.OLANG_KEY] = fresh.get(common.OLANG_KEY) or (page or {}).get(common.OLANG_KEY)
     if not data[common.OLANG_KEY]:
         del data[common.OLANG_KEY]
     return data
@@ -194,7 +196,8 @@ def connection_lost(error: BaseException) -> bool:
     YouTube's name no longer resolves. A network gone in the middle of a
     request may give only "connection reset" (the user's run of 14.12.2026),
     which a server may give too, so the words alone do not tell."""
-    return fetching.no_connection(error) or (not is_too_many_requests(error) and not fetching.connected())
+    return fetching.no_connection(error) or (not is_too_many_requests(error)
+                                             and not fetching.connected())
 
 
 class TranslationRefused(TranslationUnavailable):
@@ -247,7 +250,8 @@ def caption_data(url: str, fetch, not_before: float = 0.0) -> dict:
     global last_translation
     key = caption_key(url)
     if key not in caption_cache:
-        translation = bool(dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(url).query)).get("tlang"))
+        translation = bool(
+            dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(url).query)).get("tlang"))
         if translation and last_translation is not None:
             not_before = max(not_before, Deadline(last_translation, translation_wait()))
         wait_for(not_before)   # (only a translation is given a deadline)
@@ -674,7 +678,8 @@ def transcript_asked(info: dict) -> bool:
 
 def transcript_gaps(info: dict) -> dict:
     """The sources of the transcript that the data lack: {"pl": entry, …}."""
-    return {key.partition(" ")[2]: entry for key, entry in (info.get(common.NOT_SAVED_KEY) or {}).items()
+    return {key.partition(" ")[2]: entry
+            for key, entry in (info.get(common.NOT_SAVED_KEY) or {}).items()
             if key.startswith("transcript ")}
 
 
@@ -745,8 +750,8 @@ def fetch_transcript(ydl: yt_dlp.YoutubeDL, info: dict, gaps: dict,
     except Exception as error:
         if connection_lost(error):   # main() stops the run on it
             raise fetching.NoConnection(fetching.failure_reason(error)) from error
-        raise TranscriptError(f"could not download the transcript ({fetching.failure_reason(error)}); "
-                              "nothing was saved.")
+        raise TranscriptError("could not download the transcript "
+                              f"({fetching.failure_reason(error)}); nothing was saved.")
     if not cues:
         return unavailable("YouTube returned it empty")
     original = transcript_language(info)
@@ -849,7 +854,8 @@ def add_translations(ydl: yt_dlp.YoutubeDL, info: dict, transcript: dict, url: s
             if refused:
                 common.log("  The page is made without it and counts as finished; to add the "
                            "translation later: --json add (keeps the comments) or --page ovr."
-                           + (common.TRANSLATION_HINT if "HTTP 429" in str(reason) else " Try again later."))
+                           + (common.TRANSLATION_HINT
+                              if "HTTP 429" in str(reason) else " Try again later."))
             fetching.note_gap(gaps, gap_key(target), str(reason), again=refused)
 
 

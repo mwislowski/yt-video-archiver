@@ -91,7 +91,8 @@ def fetch_info(url: str, args: argparse.Namespace) -> dict:
         info[common.DOWNLOAD_KEY] = fetching.download_record(ydl, args)
         if not args.no_comments:
             info[common.LIMIT_KEY] = args.comment_limit
-            info[common.LIMIT_GIVEN_KEY] = args.page is not None and args.page["comments"] is not None
+            info[common.LIMIT_GIVEN_KEY] = (args.page is not None
+                                            and args.page["comments"] is not None)
         if info.get("_type") not in ("playlist", "multi_video"):
             fetching.add_watch_page_data(ydl, info, cards=not args.no_cards)
             if not args.no_comments:
@@ -230,7 +231,7 @@ def playlist_context(run: fetching.Run, source: str, url: str) -> dict | None:
 
 
 # --------------------------------------------------------------------------
-# --json add and --page ovr: the saved data a source names, the transcript added, what replaced data held
+# --json add and --page ovr: the saved data, the transcript, what was replaced
 # --------------------------------------------------------------------------
 
 def update_data_path(source: str, output_dir: Path) -> Path | None:
@@ -286,11 +287,13 @@ def update_transcript(info: dict, args: argparse.Namespace, whole: bool,
             transcript = transcripts.fetch_transcript(ydl, data, gaps, targets, not_before)
             if transcript is None and saved:
                 olang = data.get(common.OLANG_KEY)
-                if not olang or transcripts.base_language(olang) == transcripts.base_language(saved.get("language")):
+                if not olang or (transcripts.base_language(olang)
+                                 == transcripts.base_language(saved.get("language"))):
                     # captions the saved transcript came from, missing now: not a new version
-                    common.log(f"  The saved transcript ({saved.get('name') or saved.get('language')}) "
-                               f"stays, with all it holds: YouTube's data have no captions for it "
-                               f"now. Try --transcript ovr again later.")
+                    common.log("  The saved transcript "
+                               f"({saved.get('name') or saved.get('language')}) stays, with all it "
+                               "holds: YouTube's data have no captions for it now. Try "
+                               "--transcript ovr again later.")
                     return []
                 # --olang chose another language, and it has no captions: as asked, but named
                 lost = "; ".join(datafile.transcript_parts(saved))
@@ -301,7 +304,8 @@ def update_transcript(info: dict, args: argparse.Namespace, whole: bool,
                 return []
             info[common.TRANSCRIPT_KEY] = transcript
             merge.drop_own_versions(transcript, own, fixed, (saved or {}).get("language"))
-            kept = merge.keep_youtube_translations(transcript, saved or {}, transcripts.split_keys(targets)[0], gaps)
+            kept = merge.keep_youtube_translations(transcript, saved or {},
+                                                   transcripts.split_keys(targets)[0], gaps)
             fetching.set_gaps(info, gaps)
             return (["transcript"] + [f"translation {language}"
                                       for language in transcripts.translations_of(transcript)
@@ -321,8 +325,8 @@ def update_transcript(info: dict, args: argparse.Namespace, whole: bool,
             for target in translations:
                 fetching.note_gap(gaps, transcripts.gap_key(target), reason, again=True)
             url = None
-        named = transcripts.split_keys(transcripts.source_keys(args.transcript, transcript.get("language"),
-                                                               set(transcripts.own_of(transcript))))[1]
+        named = transcripts.split_keys(transcripts.source_keys(
+            args.transcript, transcript.get("language"), set(transcripts.own_of(transcript))))[1]
         transcripts.add_sources(ydl, data, transcript, url, targets, gaps, not_before, named)
         fetching.set_gaps(info, gaps)
         return ([f"translation {language}" for language in transcripts.translations_of(transcript)
@@ -354,7 +358,8 @@ def replaced_data_note(path: Path, fresh: dict, video: bool = False) -> str:
             lost.append(f"own translation{'s' if len(own) > 1 else ''} {', '.join(own)}")
         if (transcript.get("fixed") or {}).get("cues"):
             lost.append("own corrections of the transcript")
-        youtube = sorted(set(transcripts.translations_of(transcript)) - set(transcripts.translations_of(now)))
+        youtube = sorted(set(transcripts.translations_of(transcript))
+                         - set(transcripts.translations_of(now)))
         if youtube:
             lost.append(f"YouTube's translation{'s' if len(youtube) > 1 else ''} into "
                         f"{', '.join(youtube)}")
@@ -389,7 +394,8 @@ def replaced_data_note(path: Path, fresh: dict, video: bool = False) -> str:
         files.append("the video file" + (f" ({what})" if what else ""))
     tracks = [track["audio"] + (f" ({track['role']})" if track.get("role") else "")
               for track in record.get("extra_audio") or []
-              if common.file_by_suffix(folder, ident, videofile.audio_suffix((track["audio"], track.get("role"))),
+              if common.file_by_suffix(folder, ident,
+                                       videofile.audio_suffix((track["audio"], track.get("role"))),
                                        "audio files")]
     if tracks:
         files.append(f"extra audio {', '.join(tracks)}")
@@ -401,7 +407,8 @@ def replaced_data_note(path: Path, fresh: dict, video: bool = False) -> str:
     if notes:
         lost.append(f"the notes of what did not come: {', '.join(notes)}")
     try:
-        since = f" from {common.format_date(old.get(common.ARCHIVED_KEY))}" if old.get(common.ARCHIVED_KEY) else ""
+        since = (f" from {common.format_date(old.get(common.ARCHIVED_KEY))}"
+                 if old.get(common.ARCHIVED_KEY) else "")
     except ValueError:
         since = ""
     return (f"Replacing the saved data{since}: {path}"
@@ -542,7 +549,8 @@ def archive(source: str, args: argparse.Namespace, playlist: dict | None = None,
                 common.log(f"No longer on YouTube: {refusal.reason} (recorded)")
             else:
                 info.pop(common.UNAVAILABLE_KEY, None)
-                datafile.note_update(info, record, refreshed=True, comments=datafile.refresh_saved(info, fresh))
+                datafile.note_update(info, record, refreshed=True,
+                                     comments=datafile.refresh_saved(info, fresh))
                 if (args.page is None or args.page["comments"] is None) \
                         and datafile.comment_status(fresh) == "limited":
                     common.log(f"  Comments refreshed up to the default limit of "
@@ -582,21 +590,24 @@ def archive(source: str, args: argparse.Namespace, playlist: dict | None = None,
     found = common.existing_page(output_dir, info.get("id"))
     if found and (skip_existing or (adding and not updating)):
         # The URL did not show the id (unusual form), the fetched data does.
-        common.log(f"Skipped (page exists): {found}" + (datafile.skipped_srt_hint(args) if skip_existing
-                                                        else ""))
+        common.log(f"Skipped (page exists): {found}"
+                   + (datafile.skipped_srt_hint(args) if skip_existing else ""))
         outcome["target"], outcome["id"] = found, info.get("id")
         return None
     if idle and found and getattr(args, "transcript_srt", False) and any(
-            not common.file_by_suffix(output_dir, info.get("id"), transcripts.sub_suffix(code, kind), "subtitle files")
+            not common.file_by_suffix(output_dir, info.get("id"),
+                                      transcripts.sub_suffix(code, kind), "subtitle files")
             for code, kind, _ in transcripts.srt_tracks(info, args.transcript)):
         idle = False   # an SRT file is missing: the page and its files are made again
     deferred = bool(idle and found)
     if deferred and args.video is None:
         # (the options of this command: --json use alone would leave them out;
         # the user, 30.12.2026)
-        again = (f"yt2html {common.command_source(info.get('id') or '')}{common.folder_option(output_dir)}"
-                 f" --json use" + common.kept_page({"page": render.format_page_spec(args.page), "transcript":
-                                                    render.format_transcript_spec(args.transcript or [])}))
+        again = (f"yt2html {common.command_source(info.get('id') or '')}"
+                 f"{common.folder_option(output_dir)} --json use"
+                 + common.kept_page({
+                     "page": render.format_page_spec(args.page),
+                     "transcript": render.format_transcript_spec(args.transcript or [])}))
         common.log(f"{nothing}; the page stays as it is: {found} "
                    f"(to make it again with these options: {again})")
         if not render.made_from(found, read_mark):
@@ -681,19 +692,24 @@ def archive(source: str, args: argparse.Namespace, playlist: dict | None = None,
         keyed, reuse = kept.get("keyed"), not args.overwrite
         view = shown(note=True)
         if args.no_avatars is None and without_avatars() and keyed:
-            had = {fetching.image_key(url) for url in fetching.comment_avatar_urls(view)} & set(keyed)
+            had = {fetching.image_key(url)
+                   for url in fetching.comment_avatar_urls(view)} & set(keyed)
             if had:
-                common.log(f"  Note: the page has {common.plural(len(view.get('comments') or []), 'comment')}, "
-                           f"more than {common.AVATARS_UP_TO}, so by default it is made without the "
-                           f"comment avatars the existing page had; --page avatars:yes keeps them.")
+                common.log("  Note: the page has "
+                           f"{common.plural(len(view.get('comments') or []), 'comment')}, more "
+                           f"than {common.AVATARS_UP_TO}, so by default it is made without the "
+                           "comment avatars the existing page had; --page avatars:yes keeps them.")
         images.update(
             thumbnail=thumbnail, cover=cover,
-            avatars=fetching.fetch_images(fetching.avatar_urls(view, comments=not without_avatars()),
-                                          "avatar", resize=fetching.resize_avatar_url, kept=keyed, reuse=reuse),
-            extra=fetching.fetch_images(fetching.extra_image_urls(shown()), "image (people, podcast, cards)",
+            avatars=fetching.fetch_images(
+                fetching.avatar_urls(view, comments=not without_avatars()), "avatar",
+                resize=fetching.resize_avatar_url, kept=keyed, reuse=reuse),
+            extra=fetching.fetch_images(fetching.extra_image_urls(shown()),
+                                        "image (people, podcast, cards)",
                                         kept=keyed, reuse=reuse))
         # the channel avatar at full size: among the other images (not counted there)
-        full = {fetching.full_avatar_url(url) for url in fetching.channel_avatar_urls(info)} - {None}
+        full = {fetching.full_avatar_url(url)
+                for url in fetching.channel_avatar_urls(info)} - {None}
         images["extra"].update(fetching.fetch_images(full, "full-size channel avatar",
                                                      kept=keyed, reuse=reuse))
 
@@ -1086,7 +1102,8 @@ def video_spec(value: str) -> dict:
             # audio:CODE or audio:CODE.ROLE (split at the first dot: codes have
             # none, roles may have a hyphen); checked against the video later
             code, _, role = rest.partition(".")
-            if not common.LANGUAGE_CODE.fullmatch(code) or (role and not re.fullmatch(r"[a-z-]+", role.lower())):
+            if (not common.LANGUAGE_CODE.fullmatch(code)
+                    or (role and not re.fullmatch(r"[a-z-]+", role.lower()))):
                 raise argparse.ArgumentTypeError(
                     f"'{item}': write audio:CODE or audio:CODE.ROLE, e.g. audio:pl or "
                     f"audio:pl.auto-dubbed")
@@ -1274,8 +1291,9 @@ def collect_sources(args: argparse.Namespace) -> list[str]:
 
     sources = [source for source in args.sources if new(source)]
     if len(sources) < len(args.sources):
-        common.log(f"Ignored {common.plural(len(args.sources) - len(sources), 'duplicate ' + what)} "
-                   f"given on the command line.")
+        common.log("Ignored "
+                   f"{common.plural(len(args.sources) - len(sources), 'duplicate ' + what)} given "
+                   "on the command line.")
     if not sources and passed:
         raise ValueError("nothing to do: none of the files given is a video's page")
     if not sources:   # (merge and --video formats do not take --index: review D7)
@@ -1320,15 +1338,16 @@ def parse_args(argv=None) -> argparse.Namespace:
                     "transcript, comments) as a single offline HTML file.",
     )
     parser.add_argument("--version", action="version",
-                        version=f"%(prog)s {yt2html.__version__} (yt-dlp {yt_dlp.version.__version__})")
+                        version=f"%(prog)s {yt2html.__version__} "
+                                f"(yt-dlp {yt_dlp.version.__version__})")
     parser.add_argument("sources", nargs="*", metavar="URL",
-                        help="video or playlist URL(s) or id(s), or the name of a page "
-                             "made by yt2html ('Title [ID].html'); a playlist archives all its "
-                             "videos. With --json use or show: .info.json file(s), also as patterns "
-                             "with * or ?, or video id(s) or page names, looked up in the "
-                             "output folder (-o). With --json merge: SRT files of your own "
-                             "translations or corrections. Not with --index / --index-only (the videos "
-                             "then come from the list file)")
+                        help="video or playlist URL(s) or id(s), or the name of a page made by "
+                             "yt2html ('Title [ID].html'); a playlist archives all its videos. "
+                             "With --json use or show: .info.json file(s), also as patterns with * "
+                             "or ?, or video id(s) or page names, looked up in the output folder "
+                             "(-o). With --json merge: SRT files of your own translations or "
+                             "corrections. Not with --index / --index-only (the videos then come "
+                             "from the list file)")
     parser.add_argument("-o", "--output-dir", default=common.DEFAULT_OUTPUT_DIR, action=Once,
                         help="folder for the generated pages, their saved data and files "
                              "(default: the current folder); a file given by its name is "
@@ -1348,21 +1367,19 @@ def parse_args(argv=None) -> argparse.Namespace:
     parser.add_argument(
         "--transcript", nargs="?", const="", type=transcript_spec, default=[], action=Once,
         metavar="VERSIONS",
-        help="also add the transcript (without this option the page has none): alone, "
-             "as continuous text in the original language; or versions, comma-separated, "
-             "shown in this order: plain (continuous text), timed (one line per caption), "
-             "dual:CODE (timed, with the translation into that language beside it), "
-             "dual:LEFT+RIGHT (any two versions side by side, e.g. dual:de+pl), each "
-             "with :CODE for a language (plain:pl, timed:de: your own translation, else "
-             "YouTube's; .own, .translated, .author (the author's subtitles) or "
-             ".auto-generated (the automatic ones of a dub) after the code chooses one; "
-             ".fixed: the original with your own corrections) or "
-             "without, for "
-             "the original; srt (each version's subtitles also as an SRT file next to the page); "
-             "toc (with several versions, the titles of all of them under each heading, as "
-             "links); ovr (with --json: the saved transcript downloaded again). What YouTube has not or "
-             "refuses is left out with a note. Write the address first: yt2html URL "
-             "--transcript plain,dual:pl")
+        help="also add the transcript (without this option the page has none): alone, as "
+             "continuous text in the original language; or versions, comma-separated, shown in "
+             "this order: plain (continuous text), timed (one line per caption), dual:CODE (timed, "
+             "with the translation into that language beside it), dual:LEFT+RIGHT (any two "
+             "versions side by side, e.g. dual:de+pl), each with :CODE for a language (plain:pl, "
+             "timed:de: your own translation, else YouTube's; .own, .translated, .author (the "
+             "author's subtitles) or .auto-generated (the automatic ones of a dub) after the code "
+             "chooses one; .fixed: the original with your own corrections) or without, for the "
+             "original; srt (each version's subtitles also as an SRT file next to the page); toc "
+             "(with several versions, the titles of all of them under each heading, as links); ovr "
+             "(with --json: the saved transcript downloaded again). What YouTube has not or "
+             "refuses is left out with a note. Write the address first: yt2html URL --transcript "
+             "plain,dual:pl")
     parser.add_argument(
         "--olang", type=olang_code, default=None, action=Once, metavar="CODE",
         help="the video's original language, when you know it better than YouTube shows it: "
@@ -1370,29 +1387,28 @@ def parse_args(argv=None) -> argparse.Namespace:
     parser.add_argument(
         "--json", type=json_parameter, default=None, action=Once, metavar="PARAMETER",
         help="the saved data next to the page ('Title [ID].info.json': yt-dlp's data and what "
-             "yt2html adds); each parameter says what happens to them, and the page follows "
-             "them: add (add to them what the options ask for: a new video is downloaded and "
-             "saved with the page; for a "
-             "video whose page and data are there, add only what the options ask for and the data "
-             "lack: the transcript, translations YouTube refused before, --video files; "
-             "nothing missing leaves the page as it is; with --page ovr everything is "
-             "downloaded again and replaces them), refresh (as add, and also refresh what "
-             "changes: the counts, title and description, the comments merged with the saved "
-             "ones, those YouTube no longer has kept and marked; a video gone from YouTube is "
-             "recorded; refresh:kept refreshes only the top of the page, without the comments "
-             "or the transcript, with the --page and --transcript the page was made with), merge (add a translation of your own, SRT files 'Title [ID].CODE.own.srt', "
-             "or your corrections of the transcript, 'Title [ID].CODE.fixed.srt' in its "
-             "language, each with the lines and times of the transcript, merged into the data "
-             "with the same id; with --transcript also the page from them, as use makes it), "
-             "use (make the page only from them, as they are, without YouTube: .info.json "
-             "files, also as patterns with * or ?, or video ids and page names looked up in "
-             "-o; with --page for what it holds, not ovr; use:kept makes the page again with "
-             "the --page and --transcript it was made with, writing no SRT files) or show (list what "
-             "the saved data hold and what they lack, without YouTube: each part of the copy "
-             "with its state, the versions --json use can show, the files next to them; "
-             "sources as for use, or --index FILE; show:brief a line for each video with only "
-             "what is missing, show:full also what no command asked for and the video "
-             "formats as saved)")
+             "yt2html adds); each parameter says what happens to them, and the page follows them: "
+             "add (add to them what the options ask for: a new video is downloaded and saved with "
+             "the page; for a video whose page and data are there, add only what the options ask "
+             "for and the data lack: the transcript, translations YouTube refused before, --video "
+             "files; nothing missing leaves the page as it is; with --page ovr everything is "
+             "downloaded again and replaces them), refresh (as add, and also refresh what changes: "
+             "the counts, title and description, the comments merged with the saved ones, those "
+             "YouTube no longer has kept and marked; a video gone from YouTube is recorded; "
+             "refresh:kept refreshes only the top of the page, without the comments or the "
+             "transcript, with the --page and --transcript the page was made with), merge (add a "
+             "translation of your own, SRT files 'Title [ID].CODE.own.srt', or your corrections of "
+             "the transcript, 'Title [ID].CODE.fixed.srt' in its language, each with the lines and "
+             "times of the transcript, merged into the data with the same id; with --transcript "
+             "also the page from them, as use makes it), use (make the page only from them, as "
+             "they are, without YouTube: .info.json files, also as patterns with * or ?, or video "
+             "ids and page names looked up in -o; with --page for what it holds, not ovr; use:kept "
+             "makes the page again with the --page and --transcript it was made with, writing no "
+             "SRT files) or show (list what the saved data hold and what they lack, without "
+             "YouTube: each part of the copy with its state, the versions --json use can show, the "
+             "files next to them; sources as for use, or --index FILE; show:brief a line for each "
+             "video with only what is missing, show:full also what no command asked for and the "
+             "video formats as saved)")
     parser.add_argument("--cookies", metavar="BROWSER", type=render.cookies_argument, action=Once,
                         help="use cookies from a browser (firefox, chrome, edge, ...) "
                              "when YouTube asks to sign in; a profile after a colon: "
@@ -1494,7 +1510,8 @@ def parse_args(argv=None) -> argparse.Namespace:
         return args
     if args.show_json:
         used = [name for name, on in (("--page", args.page is not None),
-                                      ("--transcript", bool(args.transcript) or args.transcript_ovr),
+                                      ("--transcript",
+                                       bool(args.transcript) or args.transcript_ovr),
                                       ("--video", args.video is not None),
                                       ("--video formats", args.video_formats),
                                       ("--olang", bool(args.olang)),
@@ -1522,7 +1539,8 @@ def parse_args(argv=None) -> argparse.Namespace:
                      "downloaded anyway)")
     def own_kind(kind: str) -> list[str]:   # each side of a pair too
         return [transcripts.version_text(version, token) for version, token in args.transcript
-                if token and any(transcripts.split_code(side)[1] == kind for side in token.split("+"))]
+                if token
+                and any(transcripts.split_code(side)[1] == kind for side in token.split("+"))]
     own, fixed = own_kind("own"), own_kind("fixed")
     if (own or fixed) and args.json is None:   # (--json use is load_page too)
         # one's own translations and corrections are only in the saved data
@@ -1687,8 +1705,9 @@ def service_log(argv):
     command = subprocess.list2cmdline(["yt2html", *(sys.argv[1:] if argv is None else argv)])
     with log_file:
         try:
-            log_file.write(f"===== {now.isoformat(timespec='seconds')} · yt2html {yt2html.__version__} "
-                           f"· {os.getcwd()}\n$ {command}\n")
+            log_file.write(f"===== {now.isoformat(timespec='seconds')} · yt2html "
+                           f"{yt2html.__version__} · {os.getcwd()}\n"
+                           f"$ {command}\n")
         except OSError:
             pass
         streams = sys.stdout, sys.stderr
@@ -1828,7 +1847,8 @@ def run_command(argv=None) -> int:
             videos["skipped"] += 1
             changes = {}
             for key in reason.keys:   # what it asked for, noted (the first sentence)
-                fetching.note_gap(changes, key, reason.note or str(reason).split(". ")[0].rstrip("."),
+                fetching.note_gap(changes, key,
+                                  reason.note or str(reason).split(". ")[0].rstrip("."),
                                   reason.again)
             note_skipped(outcome, changes)
             return
@@ -1836,9 +1856,10 @@ def run_command(argv=None) -> int:
             videos["failed"] += 1
             if fetching.no_connection(error):
                 raise fetching.NoConnection(fetching.failure_reason(error)) from error
-            common.log(f"Video FAILED: "
-                       f"{fetching.failure_reason(error) if isinstance(error, yt_dlp.utils.DownloadError) else error}"
-                       ". The page is saved; run the same command again to retry.")
+            why = (fetching.failure_reason(error)
+                   if isinstance(error, yt_dlp.utils.DownloadError) else error)
+            common.log(f"Video FAILED: {why}. "
+                       "The page is saved; run the same command again to retry.")
             return
         videos["failed" if result.pop("_failures", 0) else "downloaded" if new
                else "skipped"] += 1
@@ -1857,7 +1878,8 @@ def run_command(argv=None) -> int:
             info = outcome["info"]
             previous = outcome.get("previous") or {}
             record = datafile.merge_video_record(previous, result, image_new)
-            gaps = videofile.video_gaps(info.get(common.NOT_SAVED_KEY) or {}, changes, args.video["ovr"])
+            gaps = videofile.video_gaps(info.get(common.NOT_SAVED_KEY) or {}, changes,
+                                        args.video["ovr"])
             if not new and gaps == (info.get(common.NOT_SAVED_KEY) or {}) and (
                     datafile.without_run_date(record) == datafile.without_run_date(previous)):
                 # nothing downloaded, the files as the saved data describe them:
@@ -1874,7 +1896,8 @@ def run_command(argv=None) -> int:
                                      datafile.video_added(result, outcome.get("previous") or {}))
             outcome["rebuild"]()
         if lost is not None:
-            raise fetching.NoConnection(fetching.failure_reason(lost), partly=bool(outcome.get("rebuild")))
+            raise fetching.NoConnection(fetching.failure_reason(lost),
+                                        partly=bool(outcome.get("rebuild")))
 
     def note_skipped(outcome: dict, changes: dict):
         """--video took nothing (VideoSkipped): with saved data, what it asked
@@ -1956,8 +1979,8 @@ def run_command(argv=None) -> int:
     except fetching.BotStop:
         blocked = True
         what, _ = fetching.bot_check(["not a bot"], args)
-        common.log(f"FAILED: {what}, for {fetching.BOT_STOP_AFTER} videos in a row. The run stops here: the "
-                   f"videos after them are as they were. Run the same command again later"
+        common.log(f"FAILED: {what}, for {fetching.BOT_STOP_AFTER} videos in a row. The run stops "
+                   "here: the videos after them are as they were. Run the same command again later"
                    + (" or with --cookies BROWSER." if not args.cookies else "."))
     index_failed = listing and not index.write_index(args, lists)
     if sum(counts.values()) > 1 or playlists or listing or interrupted or offline or blocked:

@@ -274,7 +274,8 @@ def read_list_file(name: str) -> ListFile:
                                  + ", ".join(f"!{k}" for k in (*SETTINGS, *FREE_SETTINGS)) + ")")
                 if key in given:
                     fail(number, f"!{key} is given twice")
-                if key == "banner":   # a file name as written: spaces, any case; quotes around it go
+                # a file name as written: spaces, any case; quotes around it go
+                if key == "banner":
                     if len(value) >= 2 and value[0] == value[-1] == '"':
                         value = value[1:-1].strip()
                     if not value:
@@ -900,8 +901,9 @@ class Builder:
         if row.subtitle:
             # under the title, in its column (not under the number), formatted as a
             # note; data-text keeps it as written, for --reverse (the user, 05.12.2026)
-            title = (f'<div class="head">{title}<div class="sub" '
-                     f'data-text="{common.esc(row.subtitle)}">{note_html(row.subtitle)}</div></div>')
+            title = (f'<div class="head">{title}'
+                     f'<div class="sub" data-text="{common.esc(row.subtitle)}">'
+                     f'{note_html(row.subtitle)}</div></div>')
         # the number goes before the title, beside it: a long title wraps under its
         # own first letter; the layout is the same without the number
         if self.numbers:
@@ -1036,7 +1038,8 @@ class Builder:
                      f'<span title="{common.esc(file.name)}">{kind}</span>', youtube], False,
                     NoteTimes(url, file, duration))
         self.missing.setdefault(row.line, []).append(video_id)
-        youtube = f'<a href="{common.esc(url)}" target="_blank" rel="noopener noreferrer">YouTube</a>'
+        youtube = (f'<a href="{common.esc(url)}" target="_blank" rel="noopener noreferrer">'
+                   'YouTube</a>')
         return (self.thumb(None), name,
                 [self.day_in_line(meta, row), row.lang,
                  '<span class="miss">not downloaded</span>', youtube], True,
@@ -1051,8 +1054,8 @@ class Builder:
                                          f"for in {self.output_dir}; check the name)", ""))
             return (self.thumb(None), name,
                     [self.day_in_line({}, row), row.lang,
-                     f'<span class="miss" title="{common.esc(row.ref)}">file not found</span>'], True,
-                    None)
+                     f'<span class="miss" title="{common.esc(row.ref)}">file not found</span>'],
+                    True, None)
         duration = file_duration(path)
         kind = format_label(path)
         return (self.thumb(duration, label=kind, file=path), name,
@@ -1062,10 +1065,12 @@ class Builder:
 
     def unread_playlist(self, row: Row) -> tuple[str, str, list[str], bool, None]:
         url = f"{common.YOUTUBE}/playlist?list={row.ref}"
-        shown = common.esc(row.title) if row.title else f'<span class="id">{common.esc(row.ref)}</span>'
+        shown = (common.esc(row.title) if row.title
+                 else f'<span class="id">{common.esc(row.ref)}</span>')
         return (self.thumb(None), f'<span class="name">{shown}</span>',
                 ['<span class="miss">playlist could not be read</span>',
-                 f'<a href="{common.esc(url)}" target="_blank" rel="noopener noreferrer">YouTube</a>'],
+                 f'<a href="{common.esc(url)}" target="_blank" rel="noopener noreferrer">'
+                 'YouTube</a>'],
                 True, None)
 
     # -- blocks ----------------------------------------------------------------
@@ -1199,7 +1204,8 @@ def playlist_notes(block: PlaylistNotes, depth: int, days: list[dt.date | None],
     if removed:
         span = (f'{span} <span class="days">(+{common.format_int(removed)} removed from the '
                 f'playlist, kept here)</span>').lstrip()
-    count = (common.esc(f'{common.format_int(data["count"])} video{"" if data["count"] == 1 else "s"}')
+    count = (common.esc(f'{common.format_int(data["count"])} '
+                        f'video{"" if data["count"] == 1 else "s"}')
              if data.get("count") is not None else "")
     first = ["Playlist " + common.link(url, data.get("title") or block.playlist_id)
              + (f" {span}" if span and not count else ""),

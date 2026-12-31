@@ -152,8 +152,9 @@ def mark_empty_replies(info: dict, numbers: list[int], day: str) -> None:
             comment[common.REPLIES_MISSING_KEY] = day
             marked[comment.get("id")] = comment
     if marked:
-        common.log(f"  Note: YouTube sent the replies of {common.plural(len(marked), 'comment thread')} "
-                   "empty (also after 3 retries); the page says where.")
+        common.log("  Note: YouTube sent the replies of "
+                   f"{common.plural(len(marked), 'comment thread')} empty (also after 3 retries); "
+                   "the page says where.")
 
 
 # Videos refused in a row with "not a bot" that stop a run (the user,
@@ -268,7 +269,8 @@ def download_record(ydl, args: argparse.Namespace) -> dict:
         if signed:
             record["signed_in"] = True
         else:
-            common.log("  Note: the browser's cookies have no YouTube sign-in; downloaded as a visitor.")
+            common.log("  Note: the browser's cookies have no YouTube sign-in; "
+                       "downloaded as a visitor.")
     return record
 
 
@@ -590,7 +592,8 @@ def add_watch_page_data(ydl: yt_dlp.YoutubeDL, info: dict, cards: bool = True) -
         common.log(f"  Could not read them ({error}); using yt-dlp chapters instead.")
         info.update(dict.fromkeys(common.PAGE_KEYS))
         gaps = dict(info.get(common.NOT_SAVED_KEY) or {})
-        note_gap(gaps, common.WATCH_PAGE_GAP, f"could not be read ({error_line(error)})", again=False)
+        note_gap(gaps, common.WATCH_PAGE_GAP, f"could not be read ({error_line(error)})",
+                 again=False)
         if cards:
             info.pop(common.CARDS_KEY, None)
             note_gap(gaps, common.CARDS_GAP, "the video page was not read", again=False)
@@ -606,7 +609,8 @@ def add_watch_page_data(ydl: yt_dlp.YoutubeDL, info: dict, cards: bool = True) -
         if info.get("like_count") is None:
             info["like_count"] = like_count(player_response)
     except Exception as error:
-        info[common.CAPTION_KEY] = info[common.TRANSLATIONS_KEY] = info[common.ORIGINAL_AUDIO_KEY] = None
+        info[common.CAPTION_KEY] = info[common.TRANSLATIONS_KEY] = None
+        info[common.ORIGINAL_AUDIO_KEY] = None
         gaps = dict(info.get(common.NOT_SAVED_KEY) or {})
         note_gap(gaps, common.WATCH_PAGE_GAP, f"read without the player data ({error_line(error)})",
                  again=False)
@@ -720,7 +724,8 @@ def parse_collaborators(data: dict) -> list[dict] | None:
             parts = [part.strip() for part in DIRECTION_MARKS.sub(
                 "", (view.get("subtitle") or {}).get("content") or "").split(" • ")]
             handle = next((part for part in parts if part.startswith("@")), None)
-            count = next((part for part in parts if part.endswith(("subscriber", "subscribers"))), "")
+            count = next((part for part in parts
+                          if part.endswith(("subscriber", "subscribers"))), "")
             icons = json.dumps(title.get("attachmentRuns") or [])
             sources = [source for source in (((view.get("leadingAccessory") or {})
                                               .get("avatarViewModel") or {}).get("image") or {})
@@ -1181,7 +1186,8 @@ def structured_description_items(data: dict) -> list[dict]:
     for panel in data.get("engagementPanels") or []:
         renderer = panel.get("engagementPanelSectionListRenderer") or {}
         if renderer.get("panelIdentifier") == "engagement-panel-structured-description":
-            content = (renderer.get("content") or {}).get("structuredDescriptionContentRenderer") or {}
+            content = ((renderer.get("content") or {}).get("structuredDescriptionContentRenderer")
+                       or {})
             return content.get("items") or []
     return []
 
@@ -1219,7 +1225,8 @@ def parse_description_extras(data: dict) -> list[dict]:
             summary = (metadata.get("expandedContent") or {}).get("videoSummaryContentViewModel")
             if summary:
                 paragraphs = [
-                    ((p.get("videoSummaryParagraphViewModel") or {}).get("text") or {}).get("content") or ""
+                    ((p.get("videoSummaryParagraphViewModel") or {}).get("text") or {})
+                    .get("content") or ""
                     for p in summary.get("paragraphs") or []
                 ]
                 paragraphs = [p for p in paragraphs if p.strip()]
@@ -1278,7 +1285,8 @@ def parse_people_section(section: dict) -> dict | None:
                   .get("onTap") or {}).get("innertubeCommand") or {})
                 .get("showDialogCommand") or {}).get("panelLoadingStrategy") or {})
               .get("inlineContent") or {}).get("dialogViewModel") or {}
-    paragraphs = ((dialog.get("content") or {}).get("basicContentViewModel") or {}).get("paragraphs") or []
+    paragraphs = (((dialog.get("content") or {}).get("basicContentViewModel") or {})
+                  .get("paragraphs") or [])
     info = attributed_text(paragraphs[0].get("text") or {}) if paragraphs else None
     return {"type": "people", "title": section.get("headerTitle") or "People mentioned",
             "subtitle": section.get("headerSubtitle") or "", "info": info, "people": people}
@@ -1306,7 +1314,8 @@ def parse_playlist_section(section: dict) -> dict | None:
         })
     if not items:
         return None
-    return {"type": "playlists", "title": text_of(section.get("sectionTitle")) or "Explore the podcast",
+    return {"type": "playlists",
+            "title": text_of(section.get("sectionTitle")) or "Explore the podcast",
             "items": items}
 
 
@@ -1395,7 +1404,8 @@ def parse_card(content: dict) -> dict | None:
             playlist_id = browse_id[2:] if browse_id.startswith("VL") else browse_id
         url = f"{common.YOUTUBE}/playlist?list={playlist_id}" if playlist_id else None
         count = text_of(model.get("videoCountShortText")).strip()
-        details = [byline, f"{count} video{'' if count == '1' else 's'}" if count.isdigit() else count]
+        details = [byline,
+                   f"{count} video{'' if count == '1' else 's'}" if count.isdigit() else count]
     elif kind == "channel":
         url = common.channel_address((navigation.get("browseEndpoint") or {}).get("browseId"))
         details = [text_of(model.get("subscriberCountText"))]
@@ -1435,7 +1445,8 @@ def resolve_card_links(ydl, cards: list[dict]) -> None:
             if not re.match(r"https?://", target):
                 raise ValueError("no target address on the page")
         except Exception as error:
-            common.log(f"  Info card link {card.get('title')!r} kept as a YouTube redirect ({error}).")
+            common.log(f"  Info card link {card.get('title')!r} kept as a YouTube redirect "
+                       f"({error}).")
             continue
         card["url"] = target
         domain = urllib.parse.urlsplit(target).netloc.removeprefix("www.")
@@ -1521,14 +1532,15 @@ def keep_earlier_markers(old: dict, fresh_lists: list | None, previous: list) ->
         return
     previous.append({"until": dt.date.today().isoformat(), common.MARKERS_KEY: lists})
     common.log(f"  Note: the timestamps changed on YouTube ({markers_summary(lists)} saved, "
-               f"{markers_summary(fresh_lists) or 'none'} now); the earlier ones are kept in the saved "
-               f"data")
+               f"{markers_summary(fresh_lists) or 'none'} now); the earlier ones are kept in the "
+               "saved data")
 
 
 def earlier_markers(info: dict) -> str:
     """The earlier timestamp lists of PREVIOUS_KEY: "chapters (12) until
     07.12.2026"; "" when none."""
-    return "; ".join(f"{markers_summary(p[common.MARKERS_KEY]) or 'none'} until {common.format_date(p['until'])}"
+    return "; ".join(f"{markers_summary(p[common.MARKERS_KEY]) or 'none'} "
+                     f"until {common.format_date(p['until'])}"
                      for p in info.get(common.PREVIOUS_KEY) or [] if common.MARKERS_KEY in p)
 
 
@@ -1697,5 +1709,6 @@ def fetch_images(urls: set, what: str, resize=None, kept: dict | None = None,
     if spare:
         common.log(f"  {len(spare)} could not be downloaded; kept from the existing page.")
     if len(got) + len(spare) < len(wanted):
-        common.log(f"  {len(wanted) - len(got) - len(spare)} could not be downloaded (placeholders used).")
+        common.log(f"  {len(wanted) - len(got) - len(spare)} could not be downloaded "
+                   "(placeholders used).")
     return images

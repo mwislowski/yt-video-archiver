@@ -100,7 +100,8 @@ def render_comment(c: dict, children: dict, avatars: AvatarStyles,
     if address:
         author_html = common.link(address, author)
     owner = " owner" if c.get("author_is_uploader") else ""
-    verified = ' <span class="badge" title="Verified">✓</span>' if c.get("author_is_verified") else ""
+    verified = (' <span class="badge" title="Verified">✓</span>'
+                if c.get("author_is_verified") else "")
 
     time = datafile.comment_time(c, day)
     first = time["first"]
@@ -117,12 +118,14 @@ def render_comment(c: dict, children: dict, avatars: AvatarStyles,
     if c.get("is_pinned"):
         parts.append(f'<div class="pinned">📌 Pinned by {common.esc(uploader)}</div>')
     gone = c.get(common.MISSING_SINCE_KEY)
-    gone_html = (f'<span class="gone">not on YouTube on {common.esc(common.format_date(gone))}</span>'
+    gone_html = ('<span class="gone">'
+                 f'not on YouTube on {common.esc(common.format_date(gone))}</span>'
                  if gone else "")
     parts.append(f'<div class="head"><span class="author{owner}">{author_html}</span>'
                  f'{verified}<span class="time"{time_title}>{common.esc(time_text)}</span>'
                  f'{gone_html}</div>')
-    parts.append(f'<div class="text">{common.linkify(c.get("text") or "", video_id, duration)}</div>')
+    parts.append('<div class="text">'
+                 f'{common.linkify(c.get("text") or "", video_id, duration)}</div>')
 
     foot = []
     likes = c.get("like_count")
@@ -174,8 +177,8 @@ LONG_NUMBER_DIGITS = 10
 # priority: private, premium_only, subscriber_only, needs_auth, unlisted,
 # public; with YouTube needs_auth comes from an age limit of 18), its age
 # limit, whether it was broadcast live (yt-dlp's live_status; a premiere is
-# not_live: mzZzzBU6lrM, the user's test of 28.12.2026). The Access tile (only when not plainly public) and the On
-# YouTube row of About this copy.
+# not_live: mzZzzBU6lrM, the user's test of 28.12.2026). The Access tile (only
+# when not plainly public) and the On YouTube row of About this copy.
 ACCESS_VALUES = {"unlisted": "Unlisted", "private": "Private", "subscriber_only": "Members",
                  "premium_only": "Premium", "needs_auth": "Sign-in"}
 ADULT_AGE = 18
@@ -229,7 +232,8 @@ def image_or_placeholder(url: str | None, images: dict[str, str], label: str, cl
     data_uri = images.get(url or "")
     if data_uri:
         return f'<img class="{cls}" src="{data_uri}" data-key="{fetching.image_key(url)}" alt="">'
-    return f'<div class="{cls} img-placeholder" aria-hidden="true">{common.esc(common.initial_of(label))}</div>'
+    return (f'<div class="{cls} img-placeholder" aria-hidden="true">'
+            f'{common.esc(common.initial_of(label))}</div>')
 
 
 def render_people(extra: dict, images: dict[str, str]) -> str:
@@ -241,8 +245,10 @@ def render_people(extra: dict, images: dict[str, str]) -> str:
         cards.append(f'<div class="person">'
                      f'{image_or_placeholder(person.get("image"), images, person["name"], "photo")}'
                      f'<div class="name">{common.esc(person["name"])}</div>{description}</div>')
-    subtitle = f'<div class="subtitle">{common.esc(extra["subtitle"])}</div>' if extra.get("subtitle") else ""
-    info = f'<div class="info">{render_attributed(extra["info"])}</div>' if extra.get("info") else ""
+    subtitle = (f'<div class="subtitle">{common.esc(extra["subtitle"])}</div>'
+                if extra.get("subtitle") else "")
+    info = (f'<div class="info">{render_attributed(extra["info"])}</div>'
+            if extra.get("info") else "")
     return (f'<section class="desc-extra people"><h2>{common.esc(extra.get("title") or "")}</h2>'
             f'{subtitle}{info}<div class="people-list">{"".join(cards)}</div></section>')
 
@@ -283,7 +289,8 @@ def render_cards(cards: list[dict], video_id: str, images: dict[str, str]) -> st
         if card.get("message"):
             meta += f" · “{card['message']}”"
         rows.append(f'<li><span class="time">{time}</span>{image}<div class="details">'
-                    f'<div class="name">{title}</div><div class="meta">{common.esc(meta)}</div></div></li>')
+                    f'<div class="name">{title}</div>'
+                    f'<div class="meta">{common.esc(meta)}</div></div></li>')
     return (f'<section class="desc-extra cards" id="info-cards"><h2>Info cards</h2>'
             f'<ol>{"".join(rows)}</ol></section>')
 
@@ -298,8 +305,9 @@ def render_description_extras(extras: list[dict], video_id: str, duration,
         if kind == "video_summary":
             paragraphs = "".join(f"<p>{common.linkify(p, video_id, duration)}</p>"
                                  for p in extra.get("paragraphs") or [])
-            sections.append(f'<section class="desc-extra video-summary">'
-                            f'<h2>{common.esc(extra.get("title") or "")}</h2>{paragraphs}</section>')
+            sections.append('<section class="desc-extra video-summary">'
+                            f'<h2>{common.esc(extra.get("title") or "")}</h2>'
+                            f'{paragraphs}</section>')
         elif kind == "people":
             sections.append(render_people(extra, images))
         elif kind == "playlists":
@@ -314,7 +322,8 @@ def render_marker_lists(lists: list[dict], video_id: str) -> str:
         rows = []
         for item in marker_list.get("items") or []:
             start = item.get("start_time")
-            time_html = (common.time_link(video_id, start, item.get("time_text")) if start is not None
+            time_html = (common.time_link(video_id, start, item.get("time_text"))
+                         if start is not None
                          else common.esc(item.get("time_text") or ""))
             rows.append(f'<li><span class="time">{time_html}</span>'
                         f'<span class="label">{common.esc(item.get("title") or "")}</span></li>')
@@ -357,7 +366,8 @@ def source_transcript(transcript: dict, source: str | None) -> dict:
     tracks = transcript.get("tracks") or {}
     if source in tracks:
         return track_transcript(tracks[source])
-    return translated_transcript(fixed_view(transcript), transcripts.translation_entry(transcript, source))
+    return translated_transcript(fixed_view(transcript),
+                                 transcripts.translation_entry(transcript, source))
 
 
 def render_transcripts(transcript: dict, chapters: list[dict], video_id: str,
@@ -391,7 +401,8 @@ def render_transcripts(transcript: dict, chapters: list[dict], video_id: str,
         anchor = f' id="transcript-{i + 1}"' if toc else ""
         if version == "dual":
             left, right = (source_transcript(transcript, s) for s in source)
-            sections.append(render_dual_transcript(left, right, chapters, video_id, heading, anchor))
+            sections.append(render_dual_transcript(left, right, chapters, video_id, heading,
+                                                   anchor))
         else:
             sections.append(render_transcript(source_transcript(transcript, source), chapters,
                                               video_id, version == "timed", heading,
@@ -613,7 +624,8 @@ def render_dual_transcript(left: dict, right: dict, chapters: list[dict], video_
     # Both columns in their order, beside the heading like plain and timed
     # (the user, 30.11.2026).
     return (f'<section class="transcript bilingual"{anchor} '
-            f'data-columns="{common.esc(column_tokens([left, right]))}">{heading}{"".join(parts)}</section>')
+            f'data-columns="{common.esc(column_tokens([left, right]))}">'
+            f'{heading}{"".join(parts)}</section>')
 
 
 def render_transcript(transcript: dict, chapters: list[dict], video_id: str,
@@ -656,12 +668,14 @@ def render_transcript(transcript: dict, chapters: list[dict], video_id: str,
         # video while that track plays (the user, 29.11.2026)
         attributes = (f' data-track="{common.esc(transcript.get("language") or "")}"'
                       + (" data-dub" if transcript.get("speech") else ""))
-    elif transcript.get("youtube"):   # the original as YouTube gave it: not the lines under the video
+    elif transcript.get("youtube"):
+        # the original as YouTube gave it: not the lines under the video
         attributes = ""
     else:
         css += " original"
         attributes = " hidden" if hidden else ""
-    return f'<section class="{css}"{anchor}{attributes}{columns}>{heading}{"".join(parts)}</section>'
+    return (f'<section class="{css}"{anchor}{attributes}{columns}>'
+            f'{heading}{"".join(parts)}</section>')
 
 
 def uncertain_note(info: dict) -> str:
@@ -733,7 +747,8 @@ def page_metadata(info: dict, archived: dt.date, cover: str | None = None,
         "yt2html:language": transcripts.transcript_language(info),
         "yt2html:comments-status": datafile.comment_status(info),
         "yt2html:comments-downloaded": str(len(info.get("comments") or [])),
-        "yt2html:comments-youtube": fetching.youtube_comment_count(info)[0],  # as on the Comments tile
+        # as on the Comments tile
+        "yt2html:comments-youtube": fetching.youtube_comment_count(info)[0],
         # the playlist the video was downloaded from and its place there: the index
         # keeps the video when the playlist no longer has it
         "yt2html:playlist": playlist.get("id"),
@@ -767,7 +782,8 @@ def format_page_spec(spec: dict | None) -> str:
     for name in PAGE_PARAMETERS:
         if name in given:
             value = spec[name]
-            parts.append(f"{name}:{('yes' if value else 'no') if isinstance(value, bool) else value}")
+            parts.append(f"{name}:"
+                         f"{('yes' if value else 'no') if isinstance(value, bool) else value}")
     return ",".join(parts)
 
 
@@ -821,8 +837,8 @@ def page_options(info: dict, spec: list | None, page: str = "") -> dict:
             "uncertain": bool(transcript and not transcript.get("original", True)
                               or transcripts.original_uncertain(info)),
             "transcript": f"{language}.{kind}" if language and transcript.get("cues") else "",
-            "fixed": ((transcript.get("fixed") or {}).get("date") or "") if transcripts.has_fixes(transcript)
-                     else "",
+            "fixed": (((transcript.get("fixed") or {}).get("date") or "")
+                      if transcripts.has_fixes(transcript) else ""),
         },
     }
 
@@ -867,7 +883,8 @@ def image_gaps(info: dict, thumbnail: str | None, cover: str | None,
     channels = [url for url in fetching.channel_avatar_urls(info) if url]
     for key, wanted, got, name in (
             ("channel avatar", channels, avatar_uris, "channel avatar"),
-            ("channel avatar full size", [full for full in map(fetching.full_avatar_url, channels) if full],
+            ("channel avatar full size",
+             [full for full in map(fetching.full_avatar_url, channels) if full],
              extra_images, "full-size channel avatar")):
         missing = sum(1 for url in wanted if url not in got)
         if missing:
@@ -1068,9 +1085,11 @@ def date_time(moment: dt.datetime) -> str:
 
 def about_downloaded(info: dict, archived: dt.date) -> str:
     epoch = info.get("epoch")
-    when = date_time(dt.datetime.fromtimestamp(epoch)) if epoch else archived.strftime(common.DATE_FORMAT)
+    when = (date_time(dt.datetime.fromtimestamp(epoch)) if epoch
+            else archived.strftime(common.DATE_FORMAT))
     video_id = info.get("id") or ""
-    source = f'<a href="{common.esc(f"{common.YOUTUBE}/watch?v={video_id}")}">youtube.com/watch?v={common.esc(video_id)}</a>'
+    source = (f'<a href="{common.esc(f"{common.YOUTUBE}/watch?v={video_id}")}">'
+              f'youtube.com/watch?v={common.esc(video_id)}</a>')
     programs = []
     version = (info.get(common.DOWNLOAD_KEY) or {}).get("yt2html")
     if version:
@@ -1179,7 +1198,8 @@ def about_playlist(info: dict) -> str:
         return "none"
     url = f"{common.YOUTUBE}/playlist?list={playlist.get('id') or ''}"
     return (f'video {playlist.get("position") or "?"} of {playlist.get("count") or "?"} in '
-            f'<a href="{common.esc(url)}">{common.esc(playlist.get("title") or playlist.get("id") or "")}</a>')
+            f'<a href="{common.esc(url)}">'
+            f'{common.esc(playlist.get("title") or playlist.get("id") or "")}</a>')
 
 
 def format_transcript_spec(spec: list[tuple[str, str | None]]) -> str:
@@ -1192,7 +1212,8 @@ def video_parameters(info: dict) -> str:
     would be given today: defaults and "ovr" (how, not what) left out."""
     return ",".join(item.strip() for item in
                     ((info.get(common.VIDEO_KEY) or {}).get("parameters") or "").split(",")
-                    if item.strip() and item.strip() not in ("ovr", f"{videofile.DEFAULT_MAX_HEIGHT}p"))
+                    if item.strip()
+                    and item.strip() not in ("ovr", f"{videofile.DEFAULT_MAX_HEIGHT}p"))
 
 
 def shown_spec(transcript: dict, spec: list) -> list[tuple[str, str | None]]:
@@ -1221,15 +1242,15 @@ def shown_spec(transcript: dict, spec: list) -> list[tuple[str, str | None]]:
 def command_versions(transcript: dict, spec: list) -> list[tuple[str, str | None]]:
     """The --transcript versions of the Command row: what makes from YouTube
     alone a copy equivalent to this page (the user's decisions of 13.12.2026,
-    variant (b)), from the versions it shows (shown_spec()). A side YouTube cannot give, one's own translation (by name,
-    or as the data take a side without a kind), is left out: a pair keeps its
-    other side as timed, a version or a pair of one's own alone goes. One's
-    own corrections are YouTube's text from scratch: .fixed and the
-    original's own kind are the original without a kind (a pair of the
-    original twice is timed, the original beside X dual:X). A version that
-    turns out the same as one before is written once (the command would
-    stop on it). The rest stays as written: the data decide it the same way
-    from scratch."""
+    variant (b)), from the versions it shows (shown_spec()). A side YouTube
+    cannot give, one's own translation (by name, or as the data take a side
+    without a kind), is left out: a pair keeps its other side as timed, a
+    version or a pair of one's own alone goes. One's own corrections are
+    YouTube's text from scratch: .fixed and the original's own kind are the
+    original without a kind (a pair of the original twice is timed, the
+    original beside X dual:X). A version that turns out the same as one before
+    is written once (the command would stop on it). The rest stays as written:
+    the data decide it the same way from scratch."""
     language = transcript.get("language")
 
     def own(version: str, token: str) -> bool:
@@ -1276,7 +1297,8 @@ def about_command(info: dict, spec: list, theme: str, show_snapshot: bool,
     always given (the user, 27.12.2026: a change of the defaults does not
     change what the command makes); paths never appear."""
     video_id = info.get("id") or ""
-    parts = ["yt2html", common.command_source(video_id) if video_id else f"{common.YOUTUBE}/watch?v="]
+    parts = ["yt2html",
+             common.command_source(video_id) if video_id else f"{common.YOUTUBE}/watch?v="]
     if common.VIDEO_KEY in info:   # the files are part of the copy; "ovr" is not (how, not what)
         kept = video_parameters(info)
         parts += ["--video"] + ([kept] if kept else [])
@@ -1291,7 +1313,8 @@ def about_command(info: dict, spec: list, theme: str, show_snapshot: bool,
     elif limit is None:
         page.append("comments:all")
     elif not given and len(info["comments"] or []) <= common.AVATARS_UP_TO:
-        page.append(f"comments:{common.AVATARS_UP_TO}")   # the default: all, within the avatars' range
+        # the default: all, within the avatars' range
+        page.append(f"comments:{common.AVATARS_UP_TO}")
     else:
         page.append(f"comments:{limit}")   # a limit given is shown as it was given
     if not show_snapshot:
@@ -1349,12 +1372,15 @@ def about_markers(info: dict) -> str:
         # Deliberately simple: lines with a time, not a check of YouTube's rules.
         timed = sum(1 for line in (info.get("description") or "").splitlines()
                     if fetching.CLOCK_RE.search(line))
-        parts = [f"no chapters; {timed} lines of the description contain times, but YouTube "
-                 "made no chapters from them"] if timed >= 3 else (["no chapters"] if others else [])
+        parts = ([f"no chapters; {timed} lines of the description contain times, but YouTube "
+                  "made no chapters from them"]
+                 if timed >= 3 else (["no chapters"] if others else []))
     # list names in lower case, like every other row ("walkthroughs")
-    parts += [f'{common.esc((m.get("title") or "timestamps").lower())} ({len(m.get("items") or [])})'
+    parts += [f'{common.esc((m.get("title") or "timestamps").lower())} '
+              f'({len(m.get("items") or [])})'
               for m in others]
-    earlier = fetching.earlier_markers(info)   # not on the page: the copy shows YouTube's of its day
+    # not on the page: the copy shows YouTube's of its day
+    earlier = fetching.earlier_markers(info)
     return "; ".join(parts or ["none"]) + (
         f"; earlier, kept in the saved data: {common.esc(earlier)}" if earlier else "")
 
@@ -1409,7 +1435,8 @@ def about_transcript(info: dict, spec: list, folder: Path | None = None,
     transcript = info.get(common.TRANSCRIPT_KEY)
     if not transcript:
         gap = transcripts.transcript_gap(info) or {}
-        return f"none: {common.esc(short_gap({**gap, 'again': False}))}" if gap.get("reason") else "none"
+        return (f"none: {common.esc(short_gap({**gap, 'again': False}))}"
+                if gap.get("reason") else "none")
     # (data saved before the check of original_uncertain() may say original)
     marks = ([] if transcript.get("original", True) and not transcripts.original_uncertain(info)
              else ["uncertain"]) + (["set in the command"] if info.get(common.OLANG_KEY) else [])
@@ -1419,7 +1446,8 @@ def about_transcript(info: dict, spec: list, folder: Path | None = None,
     for entry in shown:
         for source in transcripts.entry_sources(entry):   # (dual of one source is timed)
             sections[source] = sections.get(source, 0) + 1
-    written = ({transcripts.sub_suffix(code, k) for code, k, _ in transcripts.srt_tracks(info, spec)}
+    written = ({transcripts.sub_suffix(code, k)
+                for code, k, _ in transcripts.srt_tracks(info, spec)}
                if srt_written and ("srt", None) in spec else set())
 
     def has_srt(source):
@@ -1440,7 +1468,8 @@ def about_transcript(info: dict, spec: list, folder: Path | None = None,
     for right, left in unpaired(spec, transcript):
         if right not in sections:
             beside = ("the original" if transcripts.source_starts(transcript, left)
-                      == transcripts.source_starts(transcript, None) else source_words(transcript, left, info))
+                      == transcripts.source_starts(transcript, None)
+                      else source_words(transcript, left, info))
             parts.append(f"{common.esc(source_words(transcript, right, info))}: "
                          f"not shown (lines differ from {common.esc(beside)})")
             sections[right] = 0
@@ -1454,7 +1483,8 @@ def about_transcript(info: dict, spec: list, folder: Path | None = None,
         else:
             entry = why_missing(missing, source)
             why = short_gap(entry) if entry else "not in the saved data"
-        parts.append(f"{common.esc(source_words(transcript, source, info))}: not available ({common.esc(why)})")
+        parts.append(f"{common.esc(source_words(transcript, source, info))}: "
+                     f"not available ({common.esc(why)})")
     return "; ".join(parts)
 
 
@@ -1468,7 +1498,8 @@ def unpaired(spec: list, transcript: dict) -> list[tuple]:
             continue
         tokens = language.split("+") if "+" in language else [None, language]
         left, right = [transcripts.column_source(transcript, token, True) for token in tokens]
-        if left != right and transcripts.available(transcript, left) and transcripts.available(transcript, right):
+        if (left != right and transcripts.available(transcript, left)
+                and transcripts.available(transcript, right)):
             pairs.append((right, left))
     return pairs
 
@@ -1482,9 +1513,11 @@ def srt_suffix(transcript: dict, source: str | None) -> str:
     language = transcript.get("language") or "und"
     kind = "auto-generated" if transcript.get("kind") == "auto" else "author"
     if source is None:
-        return transcripts.sub_suffix(language, "fixed" if transcripts.has_fixes(transcript) else kind)
+        return transcripts.sub_suffix(language,
+                                      "fixed" if transcripts.has_fixes(transcript) else kind)
     if source in (transcripts.ORIGINAL_YOUTUBE, transcripts.ORIGINAL_FIXED):
-        return transcripts.sub_suffix(language, kind if source == transcripts.ORIGINAL_YOUTUBE else "fixed")
+        return transcripts.sub_suffix(language,
+                                      kind if source == transcripts.ORIGINAL_YOUTUBE else "fixed")
     code, its_kind = transcripts.split_code(source)
     if its_kind in transcripts.TRACK_KINDS:
         track = (transcript.get("tracks") or {}).get(source) or {}
@@ -1535,7 +1568,8 @@ def about_comments(info: dict) -> str:
     empty = empty_threads(comments)
     return (f"{amount}; {common.format_int(len(roots))} thread{'' if len(roots) == 1 else 's'}, "
             f"{common.format_int(replies)} repl{'y' if replies == 1 else 'ies'}; {state}"
-            + (f"; replies of {common.format_int(empty)} thread{'' if empty == 1 else 's'} not received"
+            + (f"; replies of {common.format_int(empty)} thread{'' if empty == 1 else 's'} "
+               "not received"
                if empty else "")
             + (f"; {common.format_int(gone)} no longer on YouTube" if gone else "")
             + (f"; {'turned off' if closed['turned_off'] else 'no longer shown'} on YouTube "
@@ -1657,7 +1691,8 @@ def own_translations_line(own: list[tuple[str, str]]) -> str:
     for language, day in sorted(own, key=lambda item: (item[1], item[0])):
         days.setdefault(day, []).append(f'<span class="chosen">{common.esc(language)}</span>')
     return "own translations: " + ", ".join(
-        f'{", ".join(codes)} (added {common.esc(common.format_date(day))})' for day, codes in days.items())
+        f'{", ".join(codes)} (added {common.esc(common.format_date(day))})'
+        for day, codes in days.items())
 
 
 def render_video_formats(info: dict, own: list[tuple[str, str]] = ()) -> str:
@@ -1674,7 +1709,8 @@ def render_video_formats(info: dict, own: list[tuple[str, str]] = ()) -> str:
     image, languages = overview["image"], overview["languages"]
     parts = []
     if image["rows"]:
-        title = "image" + (f" (sizes include the audio: {image['audio']})" if image["audio"] else "")
+        title = "image" + (f" (sizes include the audio: {image['audio']})"
+                           if image["audio"] else "")
         sized = len(image["columns"]) - image["columns"][-1:].count("HLS (sizes unknown)")
         parts.append(formats_table(title, ["quality", "resolution"] + image["columns"],
                                    [[quality, resolution, *cells]
@@ -1718,7 +1754,8 @@ def about_video_file(info: dict, video_files: list[str] | None = None,
         parts = [video_text] if video_text else []
         if tracks:
             parts.append("extra audio m4a: "
-                         + ", ".join(common.esc(a["audio"]) + (f" ({common.esc(a['role'])})" if a.get("role") else "")
+                         + ", ".join(common.esc(a["audio"])
+                                     + (f" ({common.esc(a['role'])})" if a.get("role") else "")
                                      for a in tracks)
                          + f", {size(sum(a['size'] for a in tracks))}")
         return "; ".join(parts)
@@ -1727,15 +1764,17 @@ def about_video_file(info: dict, video_files: list[str] | None = None,
     for day in sorted({e["date"] for e in [video or {}, *extra] if e.get("date")}):
         same = video and video.get("date") == day
         text = (f"{common.esc(video['quality'])} {common.esc(video['codec'])} + "
-                f"{videofile.track_text(video.get('audio') or videofile.UNKNOWN_LANGUAGE, common.esc(video.get('audio_codec') or ''))}"
-                f", mp4, {size(video.get('size'))}") if same else ""
+                + videofile.track_text(video.get('audio') or videofile.UNKNOWN_LANGUAGE,
+                                       common.esc(video.get('audio_codec') or ''))
+                + f", mp4, {size(video.get('size'))}") if same else ""
         groups.append(f"downloaded {dt.date.fromisoformat(day).strftime(common.DATE_FORMAT)}: "
                       + files(text, [a for a in extra if a.get("date") == day]))
     text = ""
     if not (video and video.get("date")):   # a video file only found
         name, found_size = ((video_files[0], video_size) if video_files else
                             (video["file"], video.get("size")) if video else (None, None))
-        text = (f"video {common.esc(name)}" + (f", {size(found_size)}" if found_size else "")) if name else ""
+        text = ((f"video {common.esc(name)}" + (f", {size(found_size)}" if found_size else ""))
+                if name else "")
     found = files(text, [a for a in extra if not a.get("date")])
     if found:
         groups.append(f"next to the page: {found}")
@@ -1775,8 +1814,8 @@ def render_about(info: dict, archived: dt.date, thumbnail: str | None,
         ("Disclaimer", common.esc(DISCLAIMER)),
     ]
     items = "\n".join(f"<dt>{name}</dt><dd>{value}</dd>" for name, value in rows)
-    return ('<details class="copy-info"><summary>About this copy<span class="rest"> · '
-            f'Snapshot {archived.strftime(common.DATE_FORMAT)} · made with yt2html {yt2html.__version__}'
+    return ('<details class="copy-info"><summary>About this copy<span class="rest"> · Snapshot '
+            f'{archived.strftime(common.DATE_FORMAT)} · made with yt2html {yt2html.__version__}'
             '</span></summary>\n'
             f'<dl>\n{items}\n</dl></details>')
 
@@ -1833,16 +1872,19 @@ def render_page(info: dict, thumbnail: str | None, avatar_uris: dict[str, str],
         full_uri = (extra_images or {}).get(full_url or "")
         return ('<div class="channel">'
                 + avatars.html(avatar, letter, " data-full" if full_uri else "")
-                + f'<div><div class="name">{common.link(url, name) if url else common.esc(name)}{badge}</div>'
+                + '<div><div class="name">'
+                f'{common.link(url, name) if url else common.esc(name)}{badge}</div>'
                 + f'<div class="subs">{common.esc(subs_text)}</div></div></div>'
                 + (f'<template class="full-avatar"><img class="full-avatar" src="{full_uri}" '
-                   f'data-key="{fetching.image_key(full_url)}" alt=""></template>' if full_uri else ""))
+                   f'data-key="{fetching.image_key(full_url)}" alt=""></template>'
+                   if full_uri else ""))
 
     owner = channel_block(uploader, channel_url, bool(info.get("channel_is_verified")),
                           info.get("channel_follower_count"), channel_avatar,
                           info.get("uploader") or info.get("channel") or "")
     together = info.get(common.COLLABORATORS_KEY) or []
-    if len(together) > 1:   # a video made together: each channel the same way (the user, 13.12.2026)
+    # a video made together: each channel the same way (the user, 13.12.2026)
+    if len(together) > 1:
         body.append('<div class="channels">' + owner + "".join(
             channel_block(c.get("name") or "", f"{common.YOUTUBE}/channel/{c['channel_id']}"
                           if c.get("channel_id") else None, bool(c.get("verified")),
@@ -1865,7 +1907,8 @@ def render_page(info: dict, thumbnail: str | None, avatar_uris: dict[str, str],
 
     description = info.get("description") or ""
     if description.strip():
-        body.append(f'<section class="description">{common.linkify(description, video_id, duration)}</section>')
+        body.append('<section class="description">'
+                    f'{common.linkify(description, video_id, duration)}</section>')
     else:
         body.append('<section class="description empty">No description.</section>')
 
@@ -1914,8 +1957,8 @@ def render_page(info: dict, thumbnail: str | None, avatar_uris: dict[str, str],
         # Nothing to count: only why. A download cut short by the comment limit
         # or Ctrl+C must not claim "No comments.", and keeps its numbers.
         if info.get("comments") is None:
-            body.append(f'<div class="note">'
-                        f'{common.esc(info.get(common.COMMENTS_MESSAGE_KEY) or "Comments are unavailable.")}</div>')
+            message = info.get(common.COMMENTS_MESSAGE_KEY) or "Comments are unavailable."
+            body.append(f'<div class="note">{common.esc(message)}</div>')
         elif not comments and status == "complete" and not shown:
             body.append('<div class="note">No comments.</div>')
         else:
@@ -1936,7 +1979,8 @@ def render_page(info: dict, thumbnail: str | None, avatar_uris: dict[str, str],
                                        day.isoformat()))
         body.append("</section>")
 
-    body.append(render_video_formats(info, transcripts.own_shown(info.get(common.TRANSCRIPT_KEY), spec)))
+    body.append(render_video_formats(info,
+                                     transcripts.own_shown(info.get(common.TRANSCRIPT_KEY), spec)))
     body.append(render_about(info, archived, thumbnail, avatar_uris, extra_images or {},
                              spec, theme, show_snapshot, no_avatars, from_json,
                              built or dt.datetime.now(), video_files, video_size, srt_folder,
@@ -1956,7 +2000,8 @@ def render_page(info: dict, thumbnail: str | None, avatar_uris: dict[str, str],
                    for a in (info.get(common.VIDEO_KEY) or {}).get("extra_audio") or []]
     original = in_video[0] if in_video and in_video[0] != videofile.UNKNOWN_LANGUAGE else None
     body.insert(0, player.render_page_player(
-        videofile.video_names(info), video_files, videofile.player_qualities(info), original, extra_audio,
+        videofile.video_names(info), video_files, videofile.player_qualities(info),
+        original, extra_audio,
         f"{names.get((original, in_video[1] or ''), original)}, original"
         if original else "Original audio"))
     body.append(f"<script>{player.PAGE_PLAYER_JS}{AVATAR_JS}</script>")

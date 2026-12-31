@@ -185,15 +185,16 @@ PLAYLIST_KEY = "yt2html_playlist"
 # entry goes when what it names comes. The page and --json show read it.
 NOT_SAVED_KEY = "yt2html_not_saved"
 
-# What each run of --json add and --json refresh did to the saved data:
-# [{date, time (the computer's own, without a time zone), timestamp (the same
-# moment in seconds since 1970, UTC, as yt-dlp's epoch; runs from 20.12.2026 on,
-# the user's wish: neutral, for a later use), yt2html, added: [text] ("translation pl", "subtitles pl
-# (translated)"), refreshed: true for --json refresh, comments: {new, gone,
-# back} when the comments were refreshed, unavailable: true for a
-# --json refresh that found the video no longer on YouTube, replaced: the
-# day of the copy before for --page ovr --json add, which carries the list
-# into the copy made again (carry_history())}]; the copy's date stays. The page names only the runs (Downloaded row); the rest is for the data.
+# What each run of --json add and --json refresh did to the saved data: [{date,
+# time (the computer's own, without a time zone), timestamp (the same moment in
+# seconds since 1970, UTC, as yt-dlp's epoch; runs from 20.12.2026 on, the
+# user's wish: neutral, for a later use), yt2html, added: [text] ("translation
+# pl", "subtitles pl (translated)"), refreshed: true for --json refresh,
+# comments: {new, gone, back} when the comments were refreshed, unavailable:
+# true for a --json refresh that found the video no longer on YouTube,
+# replaced: the day of the copy before for --page ovr --json add, which carries
+# the list into the copy made again (carry_history())}]; the copy's date stays.
+# The page names only the runs (Downloaded row); the rest is for the data.
 UPDATES_KEY = "yt2html_updates"
 
 # --json refresh found the video no longer on YouTube (removed or private):
@@ -454,7 +455,8 @@ def time_link(video_id: str, start: float, text: str | None = None) -> str:
     text = text or format_duration(seconds)
     if not video_id:
         return esc(text)
-    return (f'<a class="t" data-t="{seconds}" href="{esc(f"{YOUTUBE}/watch?v={video_id}&t={seconds}s")}" '
+    return (f'<a class="t" data-t="{seconds}" '
+            f'href="{esc(f"{YOUTUBE}/watch?v={video_id}&t={seconds}s")}" '
             f'target="_blank" rel="noopener noreferrer">{esc(text)}</a>')
 
 

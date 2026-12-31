@@ -64,7 +64,8 @@ def video_formats(info: dict) -> tuple[list[dict], list[dict]]:
     (signed in with YouTube Premium) stay; the row marks them."""
     usable = [f for f in info.get("formats") or []
               if "drc" not in str(f.get("format_id") or "")]
-    has = lambda f, kind: codec_name(f.get(kind), VIDEO_CODECS if kind == "vcodec" else AUDIO_CODECS)
+    has = lambda f, kind: codec_name(f.get(kind),
+                                     VIDEO_CODECS if kind == "vcodec" else AUDIO_CODECS)
     video = [f for f in usable if has(f, "vcodec") and not has(f, "acodec") and f.get("height")]
     audio = [f for f in usable if has(f, "acodec") and not has(f, "vcodec")]
     if not video:
@@ -152,9 +153,12 @@ class FormatChoice:
         self.original = next((self.track(f) for f in self.audio
                               if self.role_of(f) == "original"), None)
         if info.get(common.OLANG_KEY):   # --olang: the track in that language is the original
-            self.original = next((self.track(f) for f in self.audio
-                                  if transcripts.base_language(audio_language(f)) == transcripts.base_language(info[common.OLANG_KEY])
-                                  and self.role_of(f) != "descriptive"), self.original)
+            self.original = next(
+                (self.track(f) for f in self.audio
+                 if (transcripts.base_language(audio_language(f))
+                     == transcripts.base_language(info[common.OLANG_KEY]))
+                 and self.role_of(f) != "descriptive"),
+                self.original)
         # The main audio: the original (aac, else any codec); else an ordinary
         # track, an audio description only when there is nothing else; never
         # a Premium format.
@@ -256,7 +260,8 @@ def video_overview(info: dict) -> dict | None:
         return common.esc(key[0]) + (" Premium" if key[1] else "")
 
     def hdr(f):
-        return [common.esc(f["dynamic_range"])] if f.get("dynamic_range") not in (None, "SDR") else []
+        return ([common.esc(f["dynamic_range"])]
+                if f.get("dynamic_range") not in (None, "SDR") else [])
 
     def extras(f):  # HLS names: no rows of their own, so the frame rate goes with the name
         return [f"{f['fps']:g} fps"] * ((f.get("fps") or 0) > 30) + hdr(f)
@@ -297,12 +302,14 @@ def video_overview(info: dict) -> dict | None:
             row_of[height, fps] = len(rows)
             rows.append((quality_label(height, fps, selectable), resolution, cells))
     # The variants with their place in the image table; the first is marked.
-    variants = [dict(v, row=row_of[v["height"], v["fps"]], column=columns.index((v["codec"], False)))
+    variants = [dict(v, row=row_of[v["height"], v["fps"]],
+                     column=columns.index((v["codec"], False)))
                 for v in choice.variants]
     picks = [(variants[0]["row"], variants[0]["column"])] if variants and main_audio else []
     # What --video downloaded (yellow): its image cell and its audio's cell.
     chosen = [(v["row"], v["column"]) for v in variants
-              if v["format"].get("format_id") == (downloaded.get("video") or {}).get("video_format")]
+              if (v["format"].get("format_id")
+                  == (downloaded.get("video") or {}).get("video_format"))]
     image = {"columns": [label(k) for k in columns] + (["HLS (sizes unknown)"] if hls else []),
              "rows": rows, "picks": picks, "chosen": chosen,
              "audio": (track_text(track(main_audio)[0],
@@ -328,7 +335,9 @@ def video_overview(info: dict) -> dict | None:
 
     def joined(code, unknown_too=False):
         exact = [r for r in rows_of if r["key"][0].lower() == code.lower()]
-        same = exact or [r for r in rows_of if transcripts.base_language(r["key"][0]) == transcripts.base_language(code)]
+        same = exact or [
+            r for r in rows_of
+            if transcripts.base_language(r["key"][0]) == transcripts.base_language(code)]
         found = [r for r in same if r["key"][1] != "descriptive"] or same
         if not found and unknown_too and [r["key"][0] for r in rows_of] == [UNKNOWN_LANGUAGE]:
             found = rows_of
@@ -347,7 +356,8 @@ def video_overview(info: dict) -> dict | None:
         code, role = row["key"]
         base = transcripts.base_language(code)
         rank = (len(AUDIO_ROLES) + 2 if row.get("alone") else
-                AUDIO_ROLES.index(role) if role in AUDIO_ROLES else len(AUDIO_ROLES) + (role is None))
+                AUDIO_ROLES.index(role) if role in AUDIO_ROLES else
+                len(AUDIO_ROLES) + (role is None))
         return base not in with_audio_languages, base != original_base, base, rank, code
 
     table_rows = sorted(rows_of + list(alone.values()), key=language_order)
@@ -366,7 +376,8 @@ def video_overview(info: dict) -> dict | None:
                             saved_track.get("language") or code))
 
     def codes_cell(row, kind):
-        return ", ".join(f'<span class="chosen">{common.esc(code)}</span>' if (kind, code) in taken_subs
+        return ", ".join(f'<span class="chosen">{common.esc(code)}</span>'
+                         if (kind, code) in taken_subs
                          else common.esc(code) for code in row[kind]) or None
 
     language_rows = []
@@ -377,9 +388,10 @@ def video_overview(info: dict) -> dict | None:
             cells = [None] * len(audio_keys)
             name = language_name(info, [], code)
         else:
-            cells = [common.esc(human_size(format_size(info, audio_for(row["key"], codec, premium))))
-                     if audio_for(row["key"], codec, premium) else None
-                     for codec, premium in audio_keys]
+            cells = [
+                common.esc(human_size(format_size(info, audio_for(row["key"], codec, premium))))
+                if audio_for(row["key"], codec, premium) else None
+                for codec, premium in audio_keys]
             name = (language_name(info, [f for f in audio if track(f) == row["key"]], code)
                     if known else "unknown")
         language_rows.append([common.esc(code) if known else None, common.esc(name),
@@ -404,7 +416,8 @@ def video_overview(info: dict) -> dict | None:
         else "unknown (not read from YouTube; make the page again later)" if listed is None
         else "unknown (YouTube listed no translation languages)")
     # YouTube's translations in the data (yellow, as one's own below)
-    saved = [code for code, entry in transcripts.translations_of(transcript).items() if entry.get("cues")]
+    saved = [code for code, entry in transcripts.translations_of(transcript).items()
+             if entry.get("cues")]
     if saved:
         translation += "; saved: " + ", ".join(f'<span class="chosen">{common.esc(code)}</span>'
                                                for code in saved)
@@ -569,8 +582,9 @@ def format_list(info: dict, saved: bool = False) -> list[str]:
                                                                   "codec", "size")]
         for i, v in enumerate(variants):
             default = "  (default)" if i == 0 and overview["image"]["picks"] else ""
-            lines.append(f"  {v['quality']:<{widths[0]}}  {'(' + v['parameter'] + ')':<{widths[1] + 2}}"
-                         f"  {v['codec']:<{widths[2]}}  {v['size']:>{widths[3]}}{default}")
+            lines.append(f"  {v['quality']:<{widths[0]}}  "
+                         f"{'(' + v['parameter'] + ')':<{widths[1] + 2}}  "
+                         f"{v['codec']:<{widths[2]}}  {v['size']:>{widths[3]}}{default}")
     else:
         lines.append("image: nothing a download can take (no av1 or h264 up to 1080p)")
     lines += audio_lines(overview) if overview["in_video"] else ["audio: none"]
@@ -868,9 +882,9 @@ def download_video(source: str, args: argparse.Namespace, page: Path,
             return result, None, False
         # a page left as it is (not made now; also --json add with nothing
         # missing in the data, until 0.16.8 asked for every video's formats)
-        # with every track asked for already here too: nothing to ask YouTube, so the next video need not wait
-        # either (a page made now takes the fresh list, which tells which
-        # formats the files came from)
+        # with every track asked for already here too: nothing to ask YouTube,
+        # so the next video need not wait either (a page made now takes the
+        # fresh list, which tells which formats the files came from)
         audio_files = files_at_hand(folder, ident, spec) if not page_made else None
         if audio_files is not None:
             for (code, role), path in audio_files:
@@ -911,8 +925,8 @@ def download_video(source: str, args: argparse.Namespace, page: Path,
     choice = video_choice(data)
     if choice is not None and data.get(common.OLANG_KEY) and transcripts.base_language(
             (choice.original or ("",))[0]) != transcripts.base_language(data[common.OLANG_KEY]):
-        common.log(f"  Note: no audio track in '{data[common.OLANG_KEY]}' (--olang); the video's own audio "
-                   f"is taken.")
+        common.log(f"  Note: no audio track in '{data[common.OLANG_KEY]}' (--olang); the video's "
+                   "own audio is taken.")
     if choice is None:   # (the saved data keep their formats, and their reason)
         said = fetching.no_formats_text(fresh, console=True)
         raise VideoSkipped(said, asked_keys, note=said.split(". This usually")[0], comma=True)
@@ -1056,13 +1070,14 @@ def recognised_code(code: str, known: set) -> bool:
 
 def resolve_audio(choice: FormatChoice, requests: list) -> tuple[list, list[str], dict, list]:
     """The extra tracks the audio: parameters ask for, messages for the rest,
-    the key in NOT_SAVED_KEY of the request behind each track found or
-    already in the video ({track: key}), and those of the tracks not offered. A code matches exactly, else by language when it has no region
-    ("de" finds "de-DE"; "de-AT" does not); without a role: dubbed, then
-    auto-dubbed, then other kinds, never an audio description (a regional
-    variant each time: the first by role, then code); with a role exactly
-    that one (the four known ones, or a kind this video has). Only tracks
-    with an ordinary aac format can be added; each once."""
+    the key in NOT_SAVED_KEY of the request behind each track found or already
+    in the video ({track: key}), and those of the tracks not offered. A code
+    matches exactly, else by language when it has no region ("de" finds
+    "de-DE"; "de-AT" does not); without a role: dubbed, then auto-dubbed, then
+    other kinds, never an audio description (a regional variant each time: the
+    first by role, then code); with a role exactly that one (the four known
+    ones, or a kind this video has). Only tracks with an ordinary aac format
+    can be added; each once."""
     roles = set(AUDIO_ROLES) | {role for _, role in choice.tracks if role}
     found, messages, asked, keys, absent = [], [], {}, {}, []
     for code, role, text in requests:

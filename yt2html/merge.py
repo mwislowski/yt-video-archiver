@@ -60,8 +60,10 @@ def check_own_cues(cues: list[dict], transcript: dict) -> None:
                          f"transcript ({track}): not made from the transcript's captions")
     for number, (cue, line) in enumerate(zip(cues, saved), 1):
         if round(cue["start"] * 1000) != round(float(line.get("start") or 0) * 1000):
-            raise ValueError(f"line {number} starts at {transcripts.srt_time(round(cue['start'] * 1000))}, "
-                             f"the transcript's at {transcripts.srt_time(round(float(line.get('start') or 0) * 1000))} "
+            raise ValueError(f"line {number} starts at "
+                             f"{transcripts.srt_time(round(cue['start'] * 1000))}, the "
+                             "transcript's at "
+                             f"{transcripts.srt_time(round(float(line.get('start') or 0) * 1000))} "
                              f"({track}): not made from the transcript's captions")
 
 
@@ -84,7 +86,8 @@ def merge_fixed(path: Path, info: dict, data_path: Path, transcript: dict, langu
     earlier = transcript.get("fixed") or {}
     if not same_merge(earlier, earlier, cues, path, outcome, "the corrections"):
         if earlier.get("date"):
-            common.log(f"  Replaces the corrections added on {common.format_date(earlier['date'])}.")
+            common.log("  Replaces the corrections added on "
+                       f"{common.format_date(earlier['date'])}.")
         transcript["fixed"] = {"cues": cues, "file": path.name,
                                "date": dt.date.today().isoformat()}
         datafile.note_update(info, {}, ["own corrections of the transcript"])
@@ -120,12 +123,12 @@ def same_merge(entry: dict | None, record: dict | None, cues: list[dict], path: 
 def merge_own_translation(source: str, args: argparse.Namespace,
                           outcome: dict | None = None) -> Path | None:
     """--json merge: a translation of one's own, "Title [ID].CODE.own.srt",
-    into the saved data next to it (the ".info.json" file with the same id),
-    as one's own translation into CODE ("own", beside YouTube's in that
-    language, which stays: the user, 25.11.2026); the page is made after it
-    only with --transcript (archive()), else --json use shows it. Nothing is asked of YouTube. It replaces an earlier
-    one of one's own. Raises ValueError, with nothing saved, when the file
-    does not fit the data."""
+    into the saved data next to it (the ".info.json" file with the same id), as
+    one's own translation into CODE ("own", beside YouTube's in that language,
+    which stays: the user, 25.11.2026); the page is made after it only with
+    --transcript (archive()), else --json use shows it. Nothing is asked of
+    YouTube. It replaces an earlier one of one's own. Raises ValueError, with
+    nothing saved, when the file does not fit the data."""
     path = Path(source)
     if not path.is_file():
         raise ValueError(f"no file matches {source}" if common.has_wildcards(source)
@@ -153,7 +156,8 @@ def merge_own_translation(source: str, args: argparse.Namespace,
     if not transcript:
         raise ValueError("the saved data have no transcript to translate (download it "
                          "with --json add --transcript first)")
-    same = transcripts.base_language(language) == transcripts.base_language(transcript.get("language"))
+    same = (transcripts.base_language(language)
+            == transcripts.base_language(transcript.get("language")))
     if fix:
         return merge_fixed(path, info, data_path, transcript, language, same,
                            bool(args.transcript), outcome)
@@ -256,7 +260,8 @@ def drop_own_versions(transcript: dict, own: dict, fixed: dict | None,
     fits, parts = [], []
     for code, entry in own.items():
         why = ("the transcript is now in that language"
-               if transcripts.base_language(code) == transcripts.base_language(transcript.get("language"))
+               if (transcripts.base_language(code)
+                   == transcripts.base_language(transcript.get("language")))
                else misfit(entry.get("cues") or []))
         if why:
             parts.append(f"{code} (does not fit: {why})")
