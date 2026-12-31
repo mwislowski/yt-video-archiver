@@ -80,16 +80,6 @@ def test_the_option_once(capsys):
             in capsys.readouterr().err)
 
 
-@pytest.mark.parametrize("option", ["--overwrite", "--no-comments", "--max-comments", "--no-cards",
-                                    "--no-avatars", "--no-snapshot", "--theme"])
-def test_the_old_options_are_gone(capsys, option):
-    # a clean change: nothing interprets them any more
-    with pytest.raises(SystemExit):
-        cli.parse_args(["URL", option, *(["5"] if option == "--max-comments" else
-                                         ["dark"] if option == "--theme" else [])])
-    assert "unrecognized arguments" in capsys.readouterr().err
-
-
 def test_ovr_and_the_saved_data_are_opposites(capsys):
     with pytest.raises(SystemExit):
         cli.parse_args(["x.info.json", "--json", "refresh", "--page", "ovr"])

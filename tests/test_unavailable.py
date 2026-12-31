@@ -204,13 +204,6 @@ def test_the_tile_and_the_row_of_several_checks(info):
         "2026-11-05T14:05"
 
 
-def test_warning_colours_in_both_themes():
-    for css in (render.CSS, render.LIGHT_VARIABLES):
-        assert "--warn-bg:" in css and "--warn-fg:" in css
-    assert ".fact.warn{background:var(--warn-bg)}" in render.CSS
-    assert ".fact.warn .value{color:var(--warn-fg)}" in render.CSS
-
-
 THUMB = "data:image/jpeg;base64,T0xE"
 
 

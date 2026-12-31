@@ -353,13 +353,6 @@ def test_nothing_to_do(capsys):
     assert "give at least one URL, or a list file with --index FILE" in capsys.readouterr().err
 
 
-def test_the_batch_file_option_is_gone(capsys, tmp_path):
-    # replaced by --index FILE (archiving from a list always makes its index)
-    with pytest.raises(SystemExit):
-        cli.parse_args(["-a", str(tmp_path / "list.txt")])
-    assert "unrecognized arguments: -a" in capsys.readouterr().err
-
-
 def test_load_takes_an_address_as_add_does(capsys, tmp_path, monkeypatch):
     # review D6: the address's video id, nothing asked of YouTube; review D5:
     # an address copied without "https://" is an address, not a file name

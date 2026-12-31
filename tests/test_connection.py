@@ -232,7 +232,6 @@ def test_a_video_file_without_connection(capsys, tmp_path, two, monkeypatch):
     calls = two(archive)
     monkeypatch.setattr(videofile, "download_video", lambda *a, **k: (_ for _ in ()).throw(
         yt_dlp.utils.DownloadError(f"ERROR: unable to download video data: {DNS}")))
-    monkeypatch.setattr(cli, "ffmpeg_available", lambda: True, raising=False)
     code, out = run(capsys, "AAAAAAAAAAA", "BBBBBBBBBBB", "-o", str(tmp_path), "--video")
     assert code == 1 and calls == ["AAAAAAAAAAA"] and "stopped: no connection" in out
     assert "Videos: 0 downloaded, 0 skipped, 1 failed." in out

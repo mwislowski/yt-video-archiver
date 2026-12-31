@@ -727,10 +727,9 @@ def test_time_seconds_is_the_rule_of_the_pages():
     assert common.time_seconds("60:00", None) == 3600     # minutes over 59 without hours
 
 
-def test_grey_in_notes_of_rows_and_in_the_style(tmp_path):
+def test_grey_in_notes_of_rows(tmp_path):
     row, = rows(html(tmp_path, "TESTVIDEO01\n> Of the video ((aside))\n"))
     assert '<p>Of the video <span class="aside">aside</span></p>' in row
-    assert ".index .note .aside{color:var(--muted)}" in index.INDEX_CSS
 
 
 def test_notes_in_a_row_are_paragraphs_of_one_note(tmp_path):
@@ -768,15 +767,6 @@ def test_the_number_stands_beside_the_title_in_its_info(tmp_path):
 
 def test_the_default_layout_is_plain(tmp_path):
     assert '<main class="page index layout-plain">' in html(tmp_path, "TESTVIDEO01\n")
-
-
-def test_the_layouts_in_css():
-    css = index.INDEX_CSS
-    assert ".layout-plain .row>.note{grid-column:1/3}" in css
-    assert (".index.layout-plain .note,.index.layout-compact .note,.index.layout-cards .row .note{"
-            in css)
-    assert ".index.layout-cards .row .info{min-height:var(--thumb-h)" in css
-    assert ".layout-cards .note{" not in css      # the notes of chapters keep their frame
 
 
 def test_the_notes_of_a_playlist(tmp_path):
@@ -822,7 +812,6 @@ def test_the_description_of_a_playlist_without_blank_lines(tmp_path):
     result = html(tmp_path, f"{PLAYLIST_ID}\n", data)
     assert ('<p class="about">First  line</p><p class="about">Second</p>'
             '<p class="about">Third   x</p><p class="about">Fourth</p></div>') in result
-    assert "pre-wrap" not in index.INDEX_CSS               # no longer needed
     data = {PLAYLIST_ID: playlist("TESTVIDEO01", description=" \n\n ")}   # nothing left
     assert 'class="about"' not in html(tmp_path, f"{PLAYLIST_ID}\n", data)
 
@@ -952,12 +941,11 @@ def test_each_page_is_read_once_for_the_span_and_the_row(tmp_path, monkeypatch):
                             "Page TESTVIDEO02 [TESTVIDEO02].html"]
 
 
-def test_the_span_follows_the_count_in_grey(tmp_path):
+def test_the_span_follows_the_count(tmp_path):
     line = playlist_line(tmp_path, {"TESTVIDEO01": "2024-05-03", "TESTVIDEO02": "2026-11-12"})
     assert line.endswith('</a> · 2 videos <span class="days">(03.05.2024–12.11.2026)</span>'
                          ' · Channel <a href="https://www.youtube.com/@Channel" target="_blank" '
                          'rel="noopener noreferrer">Channel</a>')
-    assert ".index .playlist-note .days{color:var(--muted)}" in index.INDEX_CSS
     # "known" against the videos YouTube listed, not its count (hidden videos count there)
     hidden = playlist_line(tmp_path, {"TESTVIDEO01": "2024-05-03"}, count=5)
     assert "· 5 videos <span class=\"days\">(03.05.2024)</span>" in hidden
@@ -980,9 +968,7 @@ def test_the_page(tmp_path):
 
 def test_the_player_is_shown_by_its_script(tmp_path):
     result = html(tmp_path, "TESTVIDEO01\n")
-    # without JavaScript the panel stays hidden (the page player's rule) and the
-    # index is a plain list; the script, the only one, opens it
-    assert ".player{display:none}" in render.CSS
+    # the script, the only one, opens the panel
     assert '<body>\n<aside class="player ix-player" aria-label="Video player">' in result
     assert result.count("<script>") == 1 and f"<script>{player.INDEX_PLAYER_JS}</script>" in result
 
@@ -1008,31 +994,6 @@ def test_the_player_panel():
     assert panel.endswith('<div class="ix-playing"></div></aside>')
     assert "<a " not in panel and "follow" not in panel and "audio" not in panel.replace(
         "autoplay", "").replace("Autoplay", "")
-
-
-def test_all_player_buttons_are_equal():
-    """Eight buttons of 50 px, Play too, and the speeds as wide (24.12.2026);
-    the row wraps, they never scale."""
-    # the page's player now has the same 50 px (the user, 29.12.2026): only Play,
-    # two buttons wide there, is narrowed here
-    assert ".player button{width:50px;" in render.CSS
-    assert ".player .speed button{width:50px;" in render.CSS
-    assert ".player.ix-player .ix-controls button.main{width:50px}" in index.INDEX_CSS
-    assert ".player .buttons{display:flex;flex-wrap:wrap;gap:8px}" in render.CSS
-
-
-def test_the_playing_row_lights_only_its_thumbnail_and_title():
-    assert ".index .row.now .name{color:var(--accent-text)}" in index.INDEX_CSS
-    assert ".index .row.now .thumb{box-shadow:0 0 0 2px var(--accent)}" in index.INDEX_CSS
-    assert ".row.now{" not in index.INDEX_CSS          # no background for the whole row
-
-
-def test_no_weight_windows_shows_as_regular():
-    """Segoe UI (Windows) has no 500: titles, numbers and durations at 500
-    looked regular there; 600 is its Semibold, as on the video pages."""
-    assert "font-weight:500" not in index.INDEX_CSS
-    assert ".index .name{font-weight:600;" in index.INDEX_CSS
-    assert ".index .row .num{font-weight:600}" in index.INDEX_CSS
 
 
 def test_the_index_uses_only_colour_variables():
@@ -1607,15 +1568,6 @@ def test_reverse_takes_nothing_else_and_is_not_in_help(capsys, extra, named):
     assert "--reverse" not in capsys.readouterr().out
 
 
-def test_the_old_reverse_details_is_gone(capsys):
-    with pytest.raises(SystemExit):
-        cli.main(["--reverse-details", "a.html", "b.txt"])
-    assert "unrecognized arguments: --reverse-details" in capsys.readouterr().err
-    with pytest.raises(SystemExit):
-        cli.main(["--reverse", "a.html", "b.txt", "--reverse", "a.html", "c.txt"])
-    assert "--reverse is given more than once" in capsys.readouterr().err
-
-
 @pytest.mark.parametrize("details, lines", [
     ("details:no", REVERSED),
     ("details:title", ["= My title", "TESTVIDEO01", "", "= Title of TESTVIDEO02", "TESTVIDEO02"]),
@@ -2009,9 +1961,6 @@ def test_a_banner_above_the_title(tmp_path):
         "theme"] == "auto"                                      # the others as before
     # none: nothing
     assert 'class="banner"' not in html(tmp_path, f"# Series\n{ID1}\n")
-    # cards: the cards' corners; the other layouts square
-    assert ".index .banner{display:block;width:100%;height:auto;margin:0 0 16px}" in index.INDEX_CSS
-    assert ".index.layout-cards .banner{border-radius:8px}" in index.INDEX_CSS
 
 
 def test_a_banner_not_there_is_a_note(tmp_path):

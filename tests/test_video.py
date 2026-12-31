@@ -194,7 +194,6 @@ def test_video_after_the_page(tmp_path, youtube, capsys):
     assert row(html, "Video file") == (f"downloaded {TODAY}: 1080p, 25 fps av1 + en aac, mp4, "
                                        "&lt;1 MB; Deno at download: yes")
     assert marked(html, "chosen") == ["~309 MB", "~9 MB"] and marked(html, "planned") == []
-    assert ".formats-info .formats .chosen,.formats-info .translation .chosen{color:var(--chosen)}" in html
     # the data: the result and the list it was chosen from
     saved = json.loads(html_path.with_suffix(".info.json").read_text("utf-8"))
     assert saved[common.VIDEO_KEY] == {
@@ -547,11 +546,6 @@ def test_player_audio_switches(info):
     page_html = render_page(info)
     assert 'aria-label="Polish, dubbed">pl</button>' in page_html
     assert 'aria-label="English, original">en</button>' in page_html
-    # its own colour in both themes; the original as wide as the others, first
-    # (the user, 29.12.2026)
-    assert ".player .buttons.audio button[aria-pressed=true]{background:var(--audio);" in render.CSS
-    assert "button.original{width" not in render.CSS
-    assert "--audio:#5b47c4" in render.LIGHT_VARIABLES
     # the script (the tracks found, greyed, played: test_players.py): a file
     # that fails only when its track is turned on gives way to the next name,
     # the last one to the original

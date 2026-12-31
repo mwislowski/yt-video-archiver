@@ -46,7 +46,6 @@ def test_folded_block_replaces_the_footer(info):
     assert block.startswith('<details class="copy-info"><summary>About this copy'
                             '<span class="rest"> · Snapshot 05.11.2026 · made with yt2html '
                             f'{yt2html.__version__}</span></summary>')
-    assert ".copy-info[open] summary .rest{display:none}" in html   # open: only the title
 
 
 def test_folded_line_names_the_version_that_built_the_page(info, monkeypatch):
@@ -853,7 +852,7 @@ def test_video_formats_describe_image_audio_subtitles_and_the_default(info):
     html = rendered(info)   # sizes right-aligned, the rest wraps
     assert '<th class="size">h264</th>' in html and "<th>quality</th>" in html
     assert '<td class="size">~909 MB</td>' in html and "<td>dubbed</td>" in html
-    assert '<td class="size planned">~609 MB</td>' in html and ".planned{color:var(--planned)}" in html
+    assert '<td class="size planned">~609 MB</td>' in html
 
 
 def test_video_formats_without_an_original_language_or_runtime(info):

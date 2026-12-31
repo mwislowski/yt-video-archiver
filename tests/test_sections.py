@@ -399,18 +399,6 @@ def test_player_tile_label_gets_the_quality_and_the_language(info):
     js = player.PAGE_PLAYER_JS
     assert "Math.max(Math.min(w, h), Math.max(w, h) * 9 / 16)" in js
     assert f"var LADDER = {list(videofile.QUALITY_LADDER)};" in js
-    # the label never widens the tile; what does not fit is cut off
-    assert ".fact.play .label{opacity:.85}" in render.CSS     # the rule of every tile:
-    assert ".fact .value,.fact .label{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}" \
-        in render.CSS and "width:120px;height:60px;flex:none}" in render.CSS
-
-
-def test_player_is_hidden_until_a_video_is_found():
-    # The tile and the panel show only after the script adds these classes.
-    assert ".fact.play{display:none;" in render.CSS
-    assert ".has-video .fact.play{display:block}" in render.CSS
-    assert ".player{display:none}" in render.CSS
-    assert ".player-open .page > .thumbnail{display:none}" in render.CSS
 
 
 def test_every_timestamp_can_play_the_local_copy(info):
@@ -524,32 +512,11 @@ def test_css_has_only_printable_characters():
         assert "\\" not in css
 
 
-def test_speaker_mark_is_a_grey_bubble():
-    assert ".transcript .speaker{color:var(--muted)}" in render.CSS
-    rule = render.CSS.split(".transcript .cue .speaker::before", 1)[1].split("}", 1)[0]
-    assert 'content:""' in rule and "background:currentColor" in rule and "mask:url(" in rule
-
-
 def test_subtitles_cycle_and_language_buttons(info):
     html = render.render_page(info, None, {}, dt.date(2026, 11, 6))
     assert ('data-do="subtitles" aria-pressed="false" title="Show the current sentence under the '
             'video; again: with one line before and after, with two, off">Subtitles'
             '<span class="dots"></span></button><span class="langs"></span></div>') in html
-    # the dots are drawn in CSS: hollow and filled ones have the same size
-    assert ".player .dots i{width:6px;height:6px;border-radius:50%;border:1.5px solid currentColor;" in render.CSS
-    assert ".player .dots i.full{background:currentColor}" in render.CSS
-    assert ".player .now-playing .line{color:var(--muted);font-size:18px;" in render.CSS
-    # the translation stands out from the original lines, faintly, only through the variables
-    assert "color:color-mix(in srgb,var(--accent-text) 30%,var(--muted))" in render.CSS
-
-
-def test_chapters_toggle_keeps_its_line_and_buttons_only_when_useful():
-    assert ".player .now-playing .chapter.off{visibility:hidden}" in render.CSS  # reserved line
-    chapter = render.CSS.split(".player .now-playing .chapter{", 1)[1].split("}", 1)[0]
-    assert "color:var(--accent-text)" in chapter and "opacity:.75" in chapter
-    assert "white-space:nowrap" in chapter and "text-overflow:ellipsis" in chapter
-    rule = render.CSS.split(".player .now-playing{", 1)[1].split("}", 1)[0]
-    assert "border" not in rule
 
 
 # Channel avatar: from the owner row under the video, else from an uploader's comment

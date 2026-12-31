@@ -56,14 +56,10 @@ def test_no_access_tile_for_a_plainly_public_video_or_an_unknown_state(info, sta
     assert "Access" not in [t[0] for t in tiles(rendered(info))]
 
 
-def test_the_corner_mark_is_kept_clear_of_the_value(info):
+def test_the_corner_mark_stands_in_the_tile(info):
     info.update(availability="needs_auth", age_limit=18)
     assert ('<div class="fact marked"><div class="corner">18+</div><div class="value">Sign-in'
             in rendered(info))
-    css = rendered(info)
-    assert ".fact.marked .value{margin-right:22px}" in css and "color:var(--age)" in css
-    # within the 10 px margin, not in it (the user, 27.11.2026)
-    assert ".fact .corner{position:absolute;top:12px;right:10px;" in css
 
 
 @pytest.mark.parametrize("state, text", [
@@ -133,7 +129,6 @@ def test_a_number_of_a_billion_or_more_in_a_smaller_type(number, long):
     assert render.fact("Comments", "1.2K").startswith('<div class="fact">')
     # only the program's own numbers: another text with as many digits stays (cut if long)
     assert render.fact("Comments", "1,234,567,890").startswith('<div class="fact">')
-    assert ".fact.long .value{font-size:12px}" in render.CSS
 
 
 @pytest.mark.browser

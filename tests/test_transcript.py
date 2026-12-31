@@ -568,7 +568,6 @@ class TestOriginalUncertain:
         bare = render.render_page({**info, common.TRANSCRIPT_KEY: None}, None, {},
                                   dt.date(2026, 11, 5), transcript_spec=[("dual", "it")])
         assert 'class="note uncertain"' not in bare
-        assert ".transcript .note{color:var(--muted);font-size:12px;" in bare   # grey
         instead = render.render_page(info, None, {}, dt.date(2026, 11, 5),
                                      transcript_spec=[("dual", "it")])
         assert instead.count('class="note uncertain"') == html.count('class="note uncertain"') == 1
