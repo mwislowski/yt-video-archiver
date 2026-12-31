@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 import yt2html
-from yt2html import cli, common, datafile, fetching, player
+from yt2html import cli, common, datafile, fetching, player, videofile
 from conftest import (comments_panel, license_contents, people_item, podcast_item,
                       structured_description, summary_item, watch_page)
 
@@ -69,7 +69,7 @@ def test_an_image_address_without_its_scheme(monkeypatch):
         asked.append(request.full_url)
         return Response()
 
-    monkeypatch.setattr(cli.urllib.request, "urlopen", urlopen)
+    monkeypatch.setattr(fetching.urllib.request, "urlopen", urlopen)
     assert REAL_FETCH_IMAGE("//yt3.ggpht.com/a").startswith("data:image/png;base64,")
     assert asked == ["https://yt3.ggpht.com/a"]
     assert REAL_FETCH_IMAGE("yt3.ggpht.com/a") is None and len(asked) == 1
@@ -371,8 +371,8 @@ def test_videos_with_the_id_are_found_when_the_page_is_built(capsys, info, tmp_p
     html = next(out.glob("*.html")).read_text("utf-8")
     assert 'data-files="[&quot;042 renamed [TESTVIDEO01].MP4&quot;]"' in html
     (out / "Second [TESTVIDEO01].webm").write_text("x")
-    assert cli.video_files_for(info, out) == ["042 renamed [TESTVIDEO01].MP4",
-                                              "Second [TESTVIDEO01].webm"]
+    assert videofile.video_files_for(info, out) == ["042 renamed [TESTVIDEO01].MP4",
+                                                    "Second [TESTVIDEO01].webm"]
     assert "Note: several videos for [TESTVIDEO01]" in capsys.readouterr().out
 
 
@@ -398,7 +398,7 @@ def test_player_tile_label_gets_the_quality_and_the_language(info):
     # quality_from_size() (two copies, kept the same by this test)
     js = player.PAGE_PLAYER_JS
     assert "Math.max(Math.min(w, h), Math.max(w, h) * 9 / 16)" in js
-    assert f"var LADDER = {list(cli.QUALITY_LADDER)};" in js
+    assert f"var LADDER = {list(videofile.QUALITY_LADDER)};" in js
     # the label never widens the tile; what does not fit is cut off
     assert ".fact.play .label{opacity:.85}" in cli.CSS     # the rule of every tile:
     assert ".fact .value,.fact .label{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}" \

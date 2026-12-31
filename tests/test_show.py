@@ -7,7 +7,7 @@ import shlex
 
 import pytest
 
-from yt2html import cli, common, fetching, index
+from yt2html import cli, common, fetching, index, videofile
 
 ID = "TESTVIDEO01"
 OTHER = "OTHERVIDEO1"
@@ -464,7 +464,7 @@ def test_the_full_map_has_the_formats_as_saved(capsys, tmp_path, saved):
         "              subtitles: none"]
     # a later --video saved the list it chose from, with its day
     data[common.VIDEO_KEY] = {"date": "2026-12-01", "parameters": "720p"}
-    assert cli.formats_day(data) == "2026-12-01"
+    assert videofile.formats_day(data) == "2026-12-01"
     del data["formats"], data[common.VIDEO_KEY], data[common.ARCHIVED_KEY]
     saved.write_text(json.dumps(data), encoding="utf-8")
     code, out = run(capsys, ID, "-o", str(tmp_path), "--json", "show:full")

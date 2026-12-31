@@ -36,7 +36,7 @@ from pathlib import Path
 import yt_dlp
 
 import yt2html
-from yt2html import cli, common, fetching, player
+from yt2html import cli, common, fetching, player, videofile
 
 
 # --------------------------------------------------------------------------
@@ -119,22 +119,22 @@ def link_line(text: str) -> tuple[str, str] | None:
     # ("YouTube.Rewind.2018.mp4" is a file name: review C3)
     text = cli.with_scheme(text)          # copied from the address bar without it
     if "://" in text:
-        video_id = cli.video_id_from_url(text)
+        video_id = common.video_id_from_url(text)
         if video_id:
             return "video", video_id
-        playlist_id = cli.playlist_id_from_url(text)
+        playlist_id = common.playlist_id_from_url(text)
         if playlist_id:
             return "playlist", playlist_id
-        if cli.is_channel_url(text):
+        if common.is_channel_url(text):
             raise ValueError(f"a channel address ({text}); a list takes videos and playlists")
         raise ValueError(f"not the address of a YouTube video or playlist: {text}")
-    playlist_id = cli.playlist_id_from_url(text)       # a bare id: no address is left
+    playlist_id = common.playlist_id_from_url(text)       # a bare id: no address is left
     if playlist_id:
         return "playlist", playlist_id
-    video_id = cli.id_in_name(text, playlists=False)
+    video_id = common.id_in_name(text, playlists=False)
     if video_id:
         return "video", video_id
-    if cli.VIDEO_ID.fullmatch(text):
+    if common.VIDEO_ID.fullmatch(text):
         return "video", text
     if ("/" not in text and "\\" not in text
             and Path(text).suffix.lower().lstrip(".") in common.VIDEO_EXTENSIONS):
@@ -154,7 +154,7 @@ def settle_own_files(listing: "ListFile", folder: Path) -> None:
                 and Path(item.text).suffix.lower().lstrip(".") in common.VIDEO_EXTENSIONS
                 and "/" not in item.text and "\\" not in item.text
                 and (folder / item.text).is_file()
-                and not cli.files_with_id(folder, item.ref, (".html", ".info.json"))):
+                and not common.files_with_id(folder, item.ref, (".html", ".info.json"))):
             item.kind, item.ref = "file", item.text
 
 
@@ -939,7 +939,7 @@ class Builder:
     def page_of(self, video_id: str) -> tuple[Path | None, dict]:
         """The video's page in the folder and its metadata, read once."""
         if video_id not in self.pages:
-            page = cli.existing_page(self.output_dir, video_id)
+            page = common.existing_page(self.output_dir, video_id)
             self.pages[video_id] = (page, cli.read_page_metadata(page) if page else {})
         return self.pages[video_id]
 
@@ -994,8 +994,8 @@ class Builder:
         page, meta = self.page_of(video_id)
         if page and "yt2html:metadata" not in meta:
             self.old_pages.add(page.name)
-        file = cli.first_of(cli.video_files(self.output_dir, video_id), self.output_dir,
-                            video_id, "video files")
+        file = common.first_of(videofile.video_files(self.output_dir, video_id), self.output_dir,
+                               video_id, "video files")
         original = meta.get("yt2html:title")
         title = (row.title or original or name_without_id(row.name, video_id)
                  or (name_without_id(page.name, video_id) if page else None)
@@ -1423,7 +1423,7 @@ def reverse_row(row: str) -> tuple[str, str | None, str | None, str | None, str 
     if youtube:
         ref = youtube.group(1)
     elif page:
-        ref = cli.id_in_name(urllib.parse.unquote(page.group(1)), playlists=False)
+        ref = common.id_in_name(urllib.parse.unquote(page.group(1)), playlists=False)
     elif file:
         ref = urllib.parse.unquote(file.group(1))   # quoted: no "&amp;" in it
     elif lost:
@@ -1519,7 +1519,7 @@ def folder_lines(folder: Path) -> list[str]:
     corrects them by hand."""
     names = [path.name for path in folder.iterdir()
              if path.is_file() and path.suffix.lower().lstrip(".") in common.VIDEO_EXTENSIONS
-             and not cli.FORMAT_PART_RE.search(path.name)]
+             and not videofile.FORMAT_PART_RE.search(path.name)]
     return sorted(names, key=lambda name: (name.casefold(), name))
 
 
@@ -1641,7 +1641,7 @@ def channel_videos_url(text: str) -> str:
     found = CHANNEL_ADDRESS.fullmatch(text)
     if found:
         return found.group(1) + "/videos"
-    if cli.video_id_from_url(text) or cli.playlist_id_from_url(text):
+    if common.video_id_from_url(text) or common.playlist_id_from_url(text):
         raise ListFileError(f"--channel takes a channel, not a video or playlist: {text}")
     raise ListFileError(f"--channel: not a YouTube channel: {text} (e.g. "
                         "https://www.youtube.com/@name, @name or a channel id UC…)")
@@ -1759,7 +1759,7 @@ def check_video(video_id: str, args: argparse.Namespace) -> tuple[dt.date | None
     and its title in the video's own language (yt-dlp's videoDetails title:
     the channel's list gives it in the language asked for, often translated),
     from its own data: one request."""
-    info = cli.fetch_formats(f"{common.YOUTUBE}/watch?v={video_id}", args)
+    info = videofile.fetch_formats(f"{common.YOUTUBE}/watch?v={video_id}", args)
     return common.published_day(info), info.get("title")
 
 

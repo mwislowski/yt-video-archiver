@@ -18,7 +18,7 @@ def url(n: int) -> str:
 def youtube(monkeypatch, info):
     """Fake YouTube: every video is the test video under its own id."""
     def fetch_info(source, args):
-        video_id = cli.video_id_from_url(source)
+        video_id = common.video_id_from_url(source)
         return {**info, "id": video_id, "title": f"Original title {video_id[-1]}", "epoch": EPOCH}
 
     monkeypatch.setattr(cli, "fetch_info", fetch_info)

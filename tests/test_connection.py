@@ -11,7 +11,7 @@ import urllib3
 import yt_dlp
 from yt_dlp.networking.exceptions import TransportError
 
-from yt2html import cli, common, fetching, transcripts
+from yt2html import cli, common, fetching, transcripts, videofile
 from conftest import REAL_CONNECTED, caption_formats
 
 DNS = "[Errno 11001] getaddrinfo failed"
@@ -230,7 +230,7 @@ def test_a_video_file_without_connection(capsys, tmp_path, two, monkeypatch):
         outcome["target"] = tmp_path / f"Title [{source}].html"
         return "saved"
     calls = two(archive)
-    monkeypatch.setattr(cli, "download_video", lambda *a, **k: (_ for _ in ()).throw(
+    monkeypatch.setattr(videofile, "download_video", lambda *a, **k: (_ for _ in ()).throw(
         yt_dlp.utils.DownloadError(f"ERROR: unable to download video data: {DNS}")))
     monkeypatch.setattr(cli, "ffmpeg_available", lambda: True, raising=False)
     code, out = run(capsys, "AAAAAAAAAAA", "BBBBBBBBBBB", "-o", str(tmp_path), "--video")

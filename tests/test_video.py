@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 
 import yt2html
-from yt2html import cli, common, datafile, fetching, player
+from yt2html import cli, common, datafile, fetching, player, videofile
 
 URL = "https://www.youtube.com/watch?v=TESTVIDEO01"
 MB = 1_000_000
@@ -52,16 +52,16 @@ def youtube(monkeypatch, info):
     seen = {"fetches": 0, "downloads": [], "sleeps": []}
 
     def fetch_info(source, args):
-        return {**json.loads(json.dumps(info)), "id": cli.video_id_from_url(source),
+        return {**json.loads(json.dumps(info)), "id": common.video_id_from_url(source),
                 "formats": json.loads(json.dumps(FORMATS)),
                 common.DOWNLOAD_KEY: {"deno": True}}
 
     def fetch_formats(source, args):
         seen["fetches"] += 1
-        assert cli.video_id_from_url(source), f"not a video address: {source}"
-        fresh = {"id": cli.video_id_from_url(source), "duration": 600,
+        assert common.video_id_from_url(source), f"not a video address: {source}"
+        fresh = {"id": common.video_id_from_url(source), "duration": 600,
                  "formats": json.loads(json.dumps(seen.get("fresh", FORMATS)))}
-        cli.note_no_formats(fresh, [seen["said"]] if seen.get("said") else [])
+        videofile.note_no_formats(fresh, [seen["said"]] if seen.get("said") else [])
         return fresh
 
     def yt_download(fresh, opts):
@@ -80,9 +80,9 @@ def youtube(monkeypatch, info):
         Path(opts["outtmpl"]["default"] % {"ext": ext}).write_bytes(b"x" * 1234)
 
     monkeypatch.setattr(cli, "fetch_info", fetch_info)
-    monkeypatch.setattr(cli, "fetch_formats", fetch_formats)
-    monkeypatch.setattr(cli, "yt_download", yt_download)
-    monkeypatch.setattr(cli.shutil, "which", lambda name: f"/usr/bin/{name}")
+    monkeypatch.setattr(videofile, "fetch_formats", fetch_formats)
+    monkeypatch.setattr(videofile, "yt_download", yt_download)
+    monkeypatch.setattr(videofile.shutil, "which", lambda name: f"/usr/bin/{name}")
     monkeypatch.setattr(cli.time, "sleep", seen["sleeps"].append)
     monkeypatch.setattr(cli.random, "uniform", lambda a, b: 9.0)
     return seen
@@ -219,12 +219,12 @@ def test_video_limit_and_both_marks(tmp_path, youtube):
 def test_video_frame_rate_limit(info):
     info["formats"] = [vfmt("302", 720, "avc1.4d401f", 90 * MB, fps=60),
                        vfmt("136", 720, "avc1.4d401f", 60 * MB, fps=30), afmt("140", "mp4a.40.2", 9 * MB)]
-    choice = cli.video_choice(info)
-    take = lambda value: cli.choose_variant(choice, cli.video_spec(value))["format"]["format_id"]
+    choice = videofile.video_choice(info)
+    take = lambda value: videofile.choose_variant(choice, cli.video_spec(value))["format"]["format_id"]
     assert take("720p") == "302" and take("720p30") == "136" and take("") == "302"
-    assert cli.choose_variant(choice, cli.video_spec("480p")) is None
-    assert cli.limit_text(cli.video_spec("720p30")) == "720p30"
-    assert cli.limit_text(cli.video_spec("")) == "1080p"
+    assert videofile.choose_variant(choice, cli.video_spec("480p")) is None
+    assert videofile.limit_text(cli.video_spec("720p30")) == "720p30"
+    assert videofile.limit_text(cli.video_spec("")) == "1080p"
 
 
 def test_video_file_already_there(tmp_path, youtube, capsys):
@@ -259,13 +259,13 @@ def test_video_part_files_are_not_a_video(tmp_path, youtube):
     (tmp_path / (page(tmp_path).stem + ".f399.mp4")).write_bytes(b"x")
     # yt-dlp's file of a joining that did not finish (Ctrl+C, a full disk): cut short
     (tmp_path / (page(tmp_path).stem + ".temp.mp4")).write_bytes(b"half")
-    assert cli.video_files_for({"id": "TESTVIDEO01"}, tmp_path) == []
+    assert videofile.video_files_for({"id": "TESTVIDEO01"}, tmp_path) == []
     assert cli.main([URL, "-o", str(tmp_path), "--video"]) == 0
     assert youtube["downloads"]
 
 
 def test_video_without_ffmpeg(tmp_path, youtube, monkeypatch, capsys):
-    monkeypatch.setattr(cli.shutil, "which", lambda name: None)
+    monkeypatch.setattr(videofile.shutil, "which", lambda name: None)
     monkeypatch.setattr(cli.sys, "platform", "win32")
     assert cli.main([URL, "-o", str(tmp_path), "--video"]) == 0   # the page is made
     out = capsys.readouterr().out
@@ -273,9 +273,9 @@ def test_video_without_ffmpeg(tmp_path, youtube, monkeypatch, capsys):
             "winget install --id Gyan.FFmpeg -e, then open a new terminal.") in out
     assert page(tmp_path) and youtube["fetches"] == 0 and not youtube["downloads"]
     monkeypatch.setattr(cli.sys, "platform", "darwin")
-    assert cli.install_hint("ffmpeg") == "brew install ffmpeg"
+    assert videofile.install_hint("ffmpeg") == "brew install ffmpeg"
     monkeypatch.setattr(cli.sys, "platform", "freebsd")      # other systems: Linux's
-    assert cli.install_hint("deno").startswith("curl -fsSL https://deno.land")
+    assert videofile.install_hint("deno").startswith("curl -fsSL https://deno.land")
 
 
 def test_video_nothing_to_take(tmp_path, youtube, capsys):
@@ -303,7 +303,7 @@ def test_video_download_fails(tmp_path, youtube, capsys):
 
 
 def test_video_notes_once(tmp_path, youtube, monkeypatch, capsys):
-    monkeypatch.setattr(cli.shutil, "which", lambda name: None if name == "deno" else name)
+    monkeypatch.setattr(videofile.shutil, "which", lambda name: None if name == "deno" else name)
     monkeypatch.setattr(cli.yt_dlp.version, "__version__", "2020.01.01")
     playlist = "https://www.youtube.com/playlist?list=PLtest1234567890"
     entries = [{"_type": "url", "id": f"TESTVIDEO0{n}", "title": f"Episode {n}",
@@ -343,9 +343,9 @@ def test_video_title_with_percent_and_unknown_language(tmp_path, youtube, monkey
 
 def test_yt_dlp_age():
     today = dt.date(2026, 11, 12)
-    assert cli.yt_dlp_age("2026.10.26", today) == 17
-    assert cli.yt_dlp_age("2026.09.01.1", today) == 72    # a fourth part
-    assert cli.yt_dlp_age("unknown", today) is None
+    assert videofile.yt_dlp_age("2026.10.26", today) == 17
+    assert videofile.yt_dlp_age("2026.09.01.1", today) == 72    # a fourth part
+    assert videofile.yt_dlp_age("unknown", today) is None
 
 
 # Extra audio tracks (audio:) ------------------------------------------------------
@@ -392,8 +392,8 @@ def test_audio_parameters():
 ])
 def test_audio_resolution(info, text, expected):
     info["formats"] = json.loads(json.dumps(DUBS))
-    choice = cli.video_choice(info)
-    found, messages, _, _ = cli.resolve_audio(choice, cli.video_spec(text)["audio"])
+    choice = videofile.video_choice(info)
+    found, messages, _, _ = videofile.resolve_audio(choice, cli.video_spec(text)["audio"])
     assert (found, messages) == (([tuple(expected)], []) if isinstance(expected, list)
                                  else ([], [expected]))
 
@@ -401,12 +401,12 @@ def test_audio_resolution(info, text, expected):
 def test_audio_one_track_twice(info):
     # two codes for one track (the language finds its region): taken once, with a message
     info["formats"] = json.loads(json.dumps(DUBS))
-    choice = cli.video_choice(info)
-    found, messages, _, _ = cli.resolve_audio(choice, cli.video_spec("audio:de,audio:de-DE")["audio"])
+    choice = videofile.video_choice(info)
+    found, messages, _, _ = videofile.resolve_audio(choice, cli.video_spec("audio:de,audio:de-DE")["audio"])
     assert found == [("de-DE", "auto-dubbed")]
     assert messages == ['"audio:de-DE" gives the same track as "audio:de"; taken once']
     # two roles of one language: two tracks
-    found, *_ = cli.resolve_audio(choice, cli.video_spec("audio:pl.dubbed,audio:pl.auto-dubbed")["audio"])
+    found, *_ = videofile.resolve_audio(choice, cli.video_spec("audio:pl.dubbed,audio:pl.auto-dubbed")["audio"])
     assert found == [("pl", "dubbed"), ("pl", "auto-dubbed")]
 
 
@@ -464,13 +464,13 @@ def test_audio_files_on_their_own(tmp_path, youtube, capsys):
     assert "Audio skipped (file exists): " in out and 'Add "ovr" to --video' in out
     assert len(youtube["downloads"]) == 1
     args = cli.parse_args([URL, "-o", str(tmp_path), "--video", "audio:de"])
-    result, _, new = cli.download_video(URL, args, page(tmp_path), set())
+    result, _, new = videofile.download_video(URL, args, page(tmp_path), set())
     assert not new and result["extra_audio"] == [            # nothing new, both described
         {"audio": "de-DE", "role": "auto-dubbed", "file": page(tmp_path).stem
          + ".de-DE.auto-dubbed.m4a", "size": 1234}]
     assert result["video"] == {"file": page(tmp_path).stem + ".mp4", "size": 1}
     (tmp_path / (page(tmp_path).stem + ".de-DE.auto-dubbed.m4a")).unlink()
-    assert cli.download_video(URL, args, page(tmp_path), set())[2]   # the track: new
+    assert videofile.download_video(URL, args, page(tmp_path), set())[2]   # the track: new
     cli.main([URL, "-o", str(tmp_path), "--video", "audio:de,ovr"])
     assert [o["format"] for o in youtube["downloads"][-2:]] == ["399+140", "140-3"]
     assert all(o["overwrites"] for o in youtube["downloads"][-2:])
@@ -479,7 +479,7 @@ def test_audio_files_on_their_own(tmp_path, youtube, capsys):
 def test_audio_only_with_a_new_page(tmp_path, youtube, monkeypatch):
     # the page is made now, the video was there before: the row names both
     youtube["fresh"] = DUBS
-    monkeypatch.setattr(cli, "existing_page", lambda folder, ident: None)
+    monkeypatch.setattr(common, "existing_page", lambda folder, ident: None)
     name = cli.output_path({**cli.fetch_info(URL, None)}, tmp_path)
     Path(name).with_suffix(".mp4").write_bytes(b"v")
     assert cli.main([URL, "-o", str(tmp_path), "--video", "audio:pl.auto-dubbed"]) == 0
@@ -602,10 +602,10 @@ def json3(text: str) -> bytes:
 
 def test_video_formats_lists_subtitles(info):
     info.update(sub_data())
-    lines = cli.format_list(info)
+    lines = videofile.format_list(info)
     assert lines[-3:] == ["subtitles (srt):", "  by the author: en, pt-BR", "  auto-generated: de, en"]
     info["subtitles"], info["automatic_captions"] = {}, {}
-    assert cli.format_list(info)[-1] == "subtitles: none"
+    assert videofile.format_list(info)[-1] == "subtitles: none"
 
 
 def test_player_spoken_names_and_speeds():
@@ -794,10 +794,10 @@ def test_described_only_the_same_file():
     old = [{"audio": "pl", "role": "dubbed", "file": "a.m4a", "size": 5, "date": "2026-11-12",
             "audio_format": "140-1"}]
     entry = {"audio": "pl", "role": "dubbed", "file": "01 a.m4a", "size": 5}
-    assert cli.described(entry, old, "audio", "role") == {**old[0], "file": "01 a.m4a"}
-    assert cli.described({**entry, "size": 6}, old, "audio", "role") == {**entry, "size": 6}
-    assert cli.described({**entry, "role": None}, old, "audio", "role") == {**entry, "role": None}
-    assert cli.described(entry, [{**old[0], "date": None}], "audio", "role") == entry
+    assert videofile.described(entry, old, "audio", "role") == {**old[0], "file": "01 a.m4a"}
+    assert videofile.described({**entry, "size": 6}, old, "audio", "role") == {**entry, "size": 6}
+    assert videofile.described({**entry, "role": None}, old, "audio", "role") == {**entry, "role": None}
+    assert videofile.described(entry, [{**old[0], "date": None}], "audio", "role") == entry
 
 
 ID = "TESTVIDEO01"
@@ -885,7 +885,7 @@ def test_audio_files_for(tmp_path):
     (tmp_path / "1 T [TESTVIDEO01].pl.m4a").write_bytes(b"a")
     (tmp_path / "1 T [TESTVIDEO01].pl.dubbed.m4a").write_bytes(b"a")    # another version
     (tmp_path / "T [OTHERVIDEO].de.auto-dubbed.m4a").write_bytes(b"a")  # another video
-    assert cli.audio_files_for(info, tmp_path) == {
+    assert videofile.audio_files_for(info, tmp_path) == {
         ("pt-BR", "dubbed"): "1 T [TESTVIDEO01].PT-BR.DUBBED.M4A",
         ("pl", None): "1 T [TESTVIDEO01].pl.m4a"}
 
@@ -1034,7 +1034,7 @@ def test_files_all_there_ask_youtube_nothing(tmp_path, youtube, monkeypatch, cap
 
 def test_files_at_hand_rules(tmp_path):
     def found(value):
-        at_hand = cli.files_at_hand(tmp_path, "TESTVIDEO01", cli.video_spec(value))
+        at_hand = videofile.files_at_hand(tmp_path, "TESTVIDEO01", cli.video_spec(value))
         return None if at_hand is None else [(key, path.name) for key, path in at_hand]
 
     def make(*names):
@@ -1186,7 +1186,7 @@ def test_a_file_server_that_does_not_resolve_fails_its_file_alone(tmp_path, yout
     ("no connection to YouTube (ERROR: )"), the videos after it untouched."""
     youtube["fresh"] = DUBS
     youtube["fail"] = {"399+140": DEAD}
-    second = URL.replace(cli.video_id_from_url(URL), "TESTVIDEO02")
+    second = URL.replace(common.video_id_from_url(URL), "TESTVIDEO02")
     code = cli.main([URL, second, "-o", str(tmp_path), "--video", "audio:pl",
                      "--json", "add"])
     out = capsys.readouterr().out
@@ -1266,15 +1266,15 @@ def test_ovr_drops_the_old_notes_of_video_only(tmp_path, youtube, capsys):
 def test_the_same_reason_keeps_its_first_day():
     old = {"audio de": {"reason": "r", "date": "2026-11-01", "again": True}}
     new = {"audio de": {"reason": "r", "date": "2026-11-26", "again": True}}
-    assert cli.video_gaps(old, new, ovr=False) == old
+    assert videofile.video_gaps(old, new, ovr=False) == old
     other = {"audio de": {"reason": "s", "date": "2026-11-26", "again": True}}
-    assert cli.video_gaps(old, other, ovr=False) == other
-    assert cli.video_gaps(old, {"audio de": None}, ovr=False) == {}
+    assert videofile.video_gaps(old, other, ovr=False) == other
+    assert videofile.video_gaps(old, {"audio de": None}, ovr=False) == {}
 
 
 def test_the_key_of_an_audio_note():
-    assert cli.audio_gap_key("pl", None) == "audio pl"
-    assert cli.audio_gap_key("pl", "dubbed") == "audio pl.dubbed"
+    assert videofile.audio_gap_key("pl", None) == "audio pl"
+    assert videofile.audio_gap_key("pl", "dubbed") == "audio pl.dubbed"
 
 
 def test_offline_names_only_what_this_run_downloaded(tmp_path, youtube, capsys):
@@ -1459,7 +1459,7 @@ def test_a_video_file_that_fails_alone_and_a_connection_lost_in_it(tmp_path, you
 def test_video_skipped_notes_what_it_asked_for(tmp_path, youtube, monkeypatch, capsys):
     assert cli.main([URL, "-o", str(tmp_path), "--json", "add"]) == 0
     before = page(tmp_path).with_suffix(".info.json").read_bytes()
-    monkeypatch.setattr(cli.shutil, "which", lambda name: None)
+    monkeypatch.setattr(videofile.shutil, "which", lambda name: None)
     assert cli.main([URL, "-o", str(tmp_path), *TRACKS]) == 0
     assert "Video skipped: ffmpeg not found" in capsys.readouterr().out
     reason = "ffmpeg not found (it joins image and sound)"
@@ -1475,7 +1475,7 @@ def test_video_skipped_notes_what_it_asked_for(tmp_path, youtube, monkeypatch, c
     assert (page(tmp_path).with_suffix(".info.json").stat().st_mtime_ns,
             page(tmp_path).stat().st_mtime_ns) == (data_time, page_time)
     # nothing within the limit: YouTube does not have it
-    monkeypatch.setattr(cli.shutil, "which", lambda name: f"/usr/bin/{name}")
+    monkeypatch.setattr(videofile.shutil, "which", lambda name: f"/usr/bin/{name}")
     youtube["fresh"] = [vfmt("244", 480, "vp9", 50 * MB), afmt("140", "mp4a.40.2", 9 * MB)]
     cli.main([URL, "-o", str(tmp_path), "--video", "480p,ovr", "--json", "add"])
     assert saved_data(tmp_path)[common.NOT_SAVED_KEY] == {"video": {
@@ -1492,7 +1492,7 @@ def test_video_skipped_notes_what_it_asked_for(tmp_path, youtube, monkeypatch, c
 
 
 def test_video_skipped_without_saved_data_notes_nothing(tmp_path, youtube, monkeypatch, capsys):
-    monkeypatch.setattr(cli.shutil, "which", lambda name: None)
+    monkeypatch.setattr(videofile.shutil, "which", lambda name: None)
     written = []
     real = common.write_atomically
     monkeypatch.setattr(common, "write_atomically",
@@ -1619,8 +1619,8 @@ def test_into_name_leaves_one_file_alone(tmp_path, monkeypatch):
     moved = []
     monkeypatch.setattr(cli.os.path, "samefile", lambda a, b: True)
     monkeypatch.setattr(cli.os, "replace", lambda a, b: moved.append((a, b)))
-    cli.into_name(target)
-    cli.into_name(tmp_path / "Film [TESTVIDEO01].mp4")   # its own name
+    videofile.into_name(target)
+    videofile.into_name(tmp_path / "Film [TESTVIDEO01].mp4")   # its own name
     assert moved == []
 
 

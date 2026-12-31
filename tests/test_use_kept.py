@@ -7,7 +7,7 @@ import re
 
 import pytest
 
-from yt2html import cli
+from yt2html import cli, common
 
 ID = "TESTVIDEO01"
 OTHER = "OTHERVIDEO1"
@@ -27,7 +27,7 @@ def data(tmp_path, info):
 
 
 def options(tmp_path, video_id=ID):
-    return cli.read_page_options(cli.existing_page(tmp_path, video_id))
+    return cli.read_page_options(common.existing_page(tmp_path, video_id))
 
 
 def test_the_page_again_as_it_was(capsys, tmp_path, data):
@@ -48,7 +48,7 @@ def test_the_page_again_as_it_was(capsys, tmp_path, data):
     assert not list(tmp_path.glob("*.srt"))
     assert after == before
     # what --page says shapes the page itself, not only its options
-    html = cli.existing_page(tmp_path, ID).read_text(encoding="utf-8")
+    html = common.existing_page(tmp_path, ID).read_text(encoding="utf-8")
     assert "--page comments:1,cards:no,avatars:yes --transcript plain,dual:pl,toc,srt</code>" in html
     # the Transcript row says srt only for a file that is there: none was written
     row = re.search(r"<dt>Transcript</dt><dd>(.*?)</dd>", html, re.S).group(1)
@@ -121,11 +121,11 @@ def test_a_command_made_from_a_kept_page_still_asks_for_srt(capsys, tmp_path, da
     # given in a command, they are written; the row names them
     assert run(capsys, ID, "-o", str(tmp_path), "--json", "use", "--transcript", kept)[0] == 0
     assert len(list(tmp_path.glob("*.srt"))) == 2
-    html = cli.existing_page(tmp_path, ID).read_text(encoding="utf-8")
+    html = common.existing_page(tmp_path, ID).read_text(encoding="utf-8")
     assert "(srt, ×2)" in re.search(r"<dt>Transcript</dt><dd>(.*?)</dd>", html, re.S).group(1)
     # and use:kept with the files there: the row as it was
     assert run(capsys, ID, "-o", str(tmp_path), "--json", "use:kept")[0] == 0
-    again = cli.existing_page(tmp_path, ID).read_text(encoding="utf-8")
+    again = common.existing_page(tmp_path, ID).read_text(encoding="utf-8")
     assert "(srt, ×2)" in re.search(r"<dt>Transcript</dt><dd>(.*?)</dd>", again, re.S).group(1)
 
 

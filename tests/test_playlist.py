@@ -3,7 +3,7 @@
 import pytest
 import yt_dlp
 
-from yt2html import cli, common, datafile, fetching
+from yt2html import cli, common, datafile, fetching, videofile
 
 PLAYLIST = "https://www.youtube.com/playlist?list=PLtest1234567890"
 
@@ -32,7 +32,7 @@ def youtube(monkeypatch, info):
 
     def fetch_info(source, args):
         FakeYouTube.fetched.append(source)
-        video_id = cli.video_id_from_url(source)
+        video_id = common.video_id_from_url(source)
         if video_id in FakeYouTube.broken:
             raise yt_dlp.utils.DownloadError("Private video")
         return {**info, "id": video_id}
@@ -328,14 +328,14 @@ def test_take_all_and_the_default(tmp_path, capsys, youtube, monkeypatch):
 def test_taking_counts_a_video_once():
     args = cli.parse_args(["u", "--take", "2"])
     assert (args.take, args.take_limit, args.taken) == (2, 2, set())
-    cli.taking(args, "A")
-    cli.taking(args, "A")          # the page and then its video: one
-    assert not cli.take_exhausted(args)
-    cli.taking(args, "B")
-    assert cli.take_exhausted(args)
-    cli.taking(args, "B")
-    with pytest.raises(cli.TakeReached):
-        cli.taking(args, "C")
+    fetching.taking(args, "A")
+    fetching.taking(args, "A")          # the page and then its video: one
+    assert not fetching.take_exhausted(args)
+    fetching.taking(args, "B")
+    assert fetching.take_exhausted(args)
+    fetching.taking(args, "B")
+    with pytest.raises(fetching.TakeReached):
+        fetching.taking(args, "C")
     assert args.taken == {"A", "B"}
     assert cli.parse_args(["u"]).take_limit == cli.DEFAULT_TAKE == 100
     assert cli.parse_args(["u", "--take", "all"]).take_limit is None
@@ -360,9 +360,9 @@ def test_take_errors(capsys, argv, message):
 
 def test_take_with_video_formats(capsys, monkeypatch):
     asked = []
-    monkeypatch.setattr(cli, "fetch_formats",
+    monkeypatch.setattr(videofile, "fetch_formats",
                         lambda source, args: asked.append(source) or {"id": "x", common.DOWNLOAD_KEY: {"deno": True}})
-    monkeypatch.setattr(cli, "format_list", lambda info: ["listed"])
+    monkeypatch.setattr(videofile, "format_list", lambda info: ["listed"])
     args = cli.parse_args([url(1), url(2), url(3), "--video", "formats", "--take", "2"])
     assert cli.list_formats(args) == 0
     captured = capsys.readouterr()

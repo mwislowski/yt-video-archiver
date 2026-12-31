@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from yt2html import cli, common, fetching, transcripts
+from yt2html import cli, common, fetching, transcripts, videofile
 
 from conftest import (ORIGINAL_CAPTIONS, FakeHTTPError, FakeYDL, caption_formats,
                       translated_captions, watch_page)
@@ -321,7 +321,7 @@ class TestSpec:
 
     def test_standard_code(self):
         # for --transcript now, for the codes of --video later
-        assert [cli.standard_code(c) for c in ("PL", "PT-br", "ZH-HANS", "es-419", "fil")] == [
+        assert [videofile.standard_code(c) for c in ("PL", "PT-br", "ZH-HANS", "es-419", "fil")] == [
             "pl", "pt-BR", "zh-Hans", "es-419", "fil"]
 
     def test_codes_with_more_parts_everywhere(self):
@@ -495,7 +495,7 @@ class TestOriginalFromTheWatchPage:
         info = without_audio_tracks(**{common.ORIGINAL_AUDIO_KEY: "pl"})
         info["formats"].append({"format_id": "140", "ext": "m4a", "vcodec": "none",
                                 "acodec": "mp4a.40.2", "filesize": 1000})
-        choice = cli.video_choice(info)
+        choice = videofile.video_choice(info)
         assert [choice.track(f)[0] for f in choice.audio] == ["pl"]
 
     def test_the_page_metadata_takes_the_same_language(self, info):

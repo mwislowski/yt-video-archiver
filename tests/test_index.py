@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 import yt_dlp
 
-from yt2html import cli, common, fetching, index, player
+from yt2html import cli, common, fetching, index, player, videofile
 
 REAL_FETCH_PLAYLIST = fetching.fetch_playlist   # before the fixture replaces it
 
@@ -44,7 +44,7 @@ def youtube(monkeypatch, info):
 
     def fetch_info(source, args):
         FakeYouTube.fetched.append(source)
-        video_id = cli.video_id_from_url(source)
+        video_id = common.video_id_from_url(source)
         if video_id in FakeYouTube.interrupt:
             raise KeyboardInterrupt
         if video_id in FakeYouTube.failing:
@@ -53,7 +53,7 @@ def youtube(monkeypatch, info):
 
     def fetch_playlist(source, args):
         FakeYouTube.lists_read.append(source)
-        found = FakeYouTube.playlists.get(cli.playlist_id_from_url(source))
+        found = FakeYouTube.playlists.get(common.playlist_id_from_url(source))
         if found is None or isinstance(found, str):
             raise yt_dlp.utils.DownloadError(found or "ERROR: [youtube:tab] x: offline")
         return {"title": "Test playlist", "channel": "Channel",
@@ -299,7 +299,7 @@ def test_formats_of_an_unfinished_video_download_are_not_the_video(tmp_path):
     mp4(tmp_path / "Title [TESTVIDEO01].mp4", 65)
     row, = rows(html(tmp_path, "TESTVIDEO01\n"))
     assert 'data-file="Title%20%5BTESTVIDEO01%5D.mp4"' in row and "f399" not in row
-    assert cli.video_files(tmp_path, "TESTVIDEO01") == [tmp_path / "Title [TESTVIDEO01].mp4"]
+    assert videofile.video_files(tmp_path, "TESTVIDEO01") == [tmp_path / "Title [TESTVIDEO01].mp4"]
 
 
 def test_several_pages_and_several_videos_each_get_a_note(tmp_path, capsys):
@@ -1786,7 +1786,7 @@ def test_the_page_names_its_playlist_and_place(info):
 def test_a_video_removed_after_its_download(tmp_path, youtube, capsys):
     listing = write_list(tmp_path, f"# Series\n{PLAYLIST_ID}\n")
     assert cli.main(["--index", listing, "-o", str(tmp_path)]) == 0
-    second = cli.read_page_metadata(cli.existing_page(tmp_path, "TESTVIDEO02"))
+    second = cli.read_page_metadata(common.existing_page(tmp_path, "TESTVIDEO02"))
     assert (second["yt2html:playlist"], second["yt2html:playlist-position"]) == (PLAYLIST_ID, "2")
     youtube.playlists[PLAYLIST_ID] = [entry(3), entry(1)]      # 2 removed, 3 added
     assert cli.main(["--index-only", listing, "-o", str(tmp_path)]) == 0

@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from yt2html import cli, common, datafile, transcripts
+from yt2html import cli, common, datafile, transcripts, videofile
 from conftest import caption_formats
 from test_players import FULL, jumps, open_player, spy
 
@@ -491,11 +491,11 @@ def test_olang_without_captions_in_it(fake_ydl):
 
 def test_olang_picks_the_main_audio():
     info = dubbed()
-    assert cli.video_choice(info).original[0] == "en"
+    assert videofile.video_choice(info).original[0] == "en"
     info[common.OLANG_KEY] = "pl"
-    assert cli.video_choice(info).original[0] == "pl"
+    assert videofile.video_choice(info).original[0] == "pl"
     info[common.OLANG_KEY] = "fr"   # no such track: what YouTube marks
-    assert cli.video_choice(info).original[0] == "en"
+    assert videofile.video_choice(info).original[0] == "en"
 
 
 def test_olang_in_fresh_data_and_the_page_choices():
@@ -627,7 +627,7 @@ def test_srt_and_a_page_that_is_there(capsys, saved, youtube):
         raise AssertionError("YouTube asked")
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(cli, "fetch_info", no_request)
-        patch.setattr(cli, "fetch_formats", no_request)
+        patch.setattr(videofile, "fetch_formats", no_request)
         assert cli.main(["TESTVIDEO01", "-o", str(folder), "--json", "use",
                          "--transcript", "plain,srt"]) == 0
     assert "Saved subtitles:" in capsys.readouterr().out and list(folder.glob("*.srt"))

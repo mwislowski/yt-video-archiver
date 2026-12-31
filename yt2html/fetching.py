@@ -319,6 +319,32 @@ def fetch_playlist(url: str, args: argparse.Namespace) -> dict:
         return {**info, "entries": list(info.get("entries") or [])}
 
 
+class TakeReached(Exception):
+    """--take: a video would ask YouTube, but the run has taken its number."""
+
+
+def taking(args: argparse.Namespace, ident: str | None) -> None:
+    """--take, called just before a video's first question to YouTube: the
+    video (with all its files) counts once, the run's videos up to the
+    limit; past it, TakeReached, before anything is asked or written.
+    Videos left as they are, without YouTube, do not count."""
+    taken = getattr(args, "taken", None)
+    if taken is None:
+        taken = args.taken = set()
+    if ident in taken:
+        return
+    limit = getattr(args, "take_limit", None)
+    if limit is not None and len(taken) >= limit:
+        raise TakeReached(ident)
+    taken.add(ident)
+
+
+def take_exhausted(args: argparse.Namespace) -> bool:
+    """Whether --take's number is taken: no other video asks YouTube now."""
+    limit = getattr(args, "take_limit", None)
+    return limit is not None and len(getattr(args, "taken", None) or ()) >= limit
+
+
 # --------------------------------------------------------------------------
 # The connection, and a failure in words
 # --------------------------------------------------------------------------

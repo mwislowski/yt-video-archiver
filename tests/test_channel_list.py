@@ -7,7 +7,7 @@ import datetime as dt
 
 import pytest
 
-from yt2html import cli, common, fetching, index
+from yt2html import cli, common, fetching, index, videofile
 
 TODAY = dt.datetime.now(dt.timezone.utc).date()
 CHANNEL = "https://www.youtube.com/@somebody/videos"
@@ -296,7 +296,7 @@ def test_check_video_gives_the_day_and_the_title(monkeypatch):
         seen.append(url)
         return {"title": "Jak to robili", "upload_date": "20190503"}
 
-    monkeypatch.setattr(cli, "fetch_formats", fetch_formats)
+    monkeypatch.setattr(videofile, "fetch_formats", fetch_formats)
     monkeypatch.setattr(common, "published_day", lambda info: dt.date(2019, 5, 3))
     assert index.check_video("CHANNELVI01", None) == (dt.date(2019, 5, 3), "Jak to robili")
     assert seen == ["https://www.youtube.com/watch?v=CHANNELVI01"]

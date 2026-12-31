@@ -11,6 +11,7 @@ import datetime as dt
 import html
 import os
 import re
+import urllib.parse
 import zlib
 from pathlib import Path
 
@@ -497,3 +498,143 @@ def linkify(text: str, video_id: str | None, duration) -> str:
             out.append(link(f"{YOUTUBE}/{handle}", handle) + esc(token[len(handle):]))
     out.append(esc((text or "")[pos:]))
     return "".join(out)
+
+
+# --------------------------------------------------------------------------
+# A video's id: in an address, in the names of its files
+# --------------------------------------------------------------------------
+
+VIDEO_ID = re.compile(r"[A-Za-z0-9_-]{11}")
+
+
+def video_id_from_url(url: str) -> str | None:
+    """The 11-character video id of a YouTube video URL, without any request.
+
+    Works for watch?v=, youtu.be/, shorts/ and bare ids; None if the URL is
+    not a single video (or not recognised), e.g. a playlist.
+    """
+    from yt_dlp.extractor.youtube import YoutubeIE
+    try:
+        if YoutubeIE.suitable(url):
+            return YoutubeIE.extract_id(url)
+    except Exception:
+        pass
+    # yt-dlp leaves watch URLs with &list= to its playlist extractor; the
+    # video id is still the v= parameter.
+    parts = urllib.parse.urlsplit(url)
+    if "youtube" in parts.netloc:
+        video = urllib.parse.parse_qs(parts.query).get("v", [""])[0]
+        if VIDEO_ID.fullmatch(video):
+            return video
+    return None
+
+
+def playlist_id_from_url(url: str) -> str | None:
+    """The id of a YouTube playlist URL (/playlist?list=...) or of a bare
+    playlist id, without any request. None for anything else; a watch URL
+    with &list= is a video, as in yt-dlp."""
+    from yt_dlp.extractor.youtube import YoutubePlaylistIE
+    if video_id_from_url(url):
+        return None
+    try:
+        if "/" not in url and YoutubePlaylistIE.suitable(url):
+            return url
+    except Exception:
+        return None
+    parts = urllib.parse.urlsplit(url)
+    if "youtube" in parts.netloc and parts.path.rstrip("/") == "/playlist":
+        return urllib.parse.parse_qs(parts.query).get("list", [None])[0]
+    return None
+
+
+BRACKETED = re.compile(r"\[([A-Za-z0-9_-]+)\]")
+
+
+def id_in_name(text: str, playlists: bool = True) -> str | None:
+    """The video id (or, with `playlists`, the playlist id) a file name carries
+    in square brackets, anywhere in the name, whatever its extension: the last
+    bracketed part that is a valid id ("Song [Remix] [ID] (copy).mp4" -> ID).
+    Only the file name counts, not its folders."""
+    name = re.split(r"[\\/]", text.strip())[-1]
+    for found in reversed(BRACKETED.findall(name)):
+        if VIDEO_ID.fullmatch(found) or (playlists and playlist_id_from_url(found)):
+            return found
+    return None
+
+
+def source_video_id(source: str) -> str | None:
+    """The video id of a source: from its address, or for a saved data file
+    (--json add, --json refresh) from the id in its name."""
+    if source.lower().endswith(".json"):
+        return id_in_name(source, playlists=False)
+    return video_id_from_url(source)
+
+
+def source_from_page_name(text: str) -> str:
+    """A file name with a video or playlist id in square brackets (a page, an
+    index, a video, saved data: "Title [VIDEO_ID].html", "Title [ID].mp4",
+    "Title [PLAYLIST_ID]") as the URL of that video or playlist; anything else
+    unchanged. A bare id is already understood by yt-dlp."""
+    found = None if "://" in text else id_in_name(text)
+    if not found:
+        return text
+    if VIDEO_ID.fullmatch(found):
+        return f"{YOUTUBE}/watch?v={found}"
+    return f"{YOUTUBE}/playlist?list={found}"
+
+
+def is_channel_url(url: str) -> bool:
+    """True for a YouTube channel URL (@handle, /channel/..., /c/... and
+    their tabs), recognised without any request."""
+    from yt_dlp.extractor.youtube import YoutubeTabIE
+    if video_id_from_url(url) or playlist_id_from_url(url):
+        return False
+    try:
+        return YoutubeTabIE.suitable(url)
+    except Exception:
+        return False
+
+
+_SEVERAL_NOTED: set[tuple] = set()
+
+
+def files_with_id(folder: Path, ident: str | None, extensions: tuple[str, ...]) -> list[Path]:
+    """Files in `folder` (not its subfolders) whose name contains "[ident]"
+    anywhere and ends with one of `extensions` (any case); the rest of the name
+    does not matter. Sorted by name."""
+    if not ident or not folder.is_dir():
+        return []
+    mark = f"[{ident}]"
+    return [p for p in sorted(folder.iterdir())
+            if p.is_file() and mark in p.name and p.name.lower().endswith(extensions)]
+
+
+def file_with_id(folder: Path, ident: str | None, extensions: tuple[str, ...],
+                 what: str) -> Path | None:
+    """The first of files_with_id(); several of them get a note (once)."""
+    return first_of(files_with_id(folder, ident, extensions), folder, ident, what)
+
+
+def first_of(found: list[Path], folder: Path, ident: str | None, what: str) -> Path | None:
+    """The first of `found` (files with "[ident]" in `folder`); several of
+    them get a note, once for each folder, id and kind of file (`what`)."""
+    key = (str(folder), ident, what)
+    if len(found) > 1 and key not in _SEVERAL_NOTED:
+        _SEVERAL_NOTED.add(key)
+        log(f"Note: several {what} for [{ident}] in {folder}: "
+            + ", ".join(p.name for p in found) + f"; using {found[0].name}")
+    return found[0] if found else None
+
+
+def file_by_suffix(folder: Path, ident: str | None, suffix: str, what: str) -> Path | None:
+    """The file next to the page with the video's id and this ending, by the
+    rule for all files with an id (files_with_id()): renamed files are found
+    as long as both parts stay."""
+    return file_with_id(folder, ident, (suffix.lower(),), what)
+
+
+def existing_page(output_dir: Path, video_id: str | None) -> Path | None:
+    """The page of this video in the output folder, not its subfolders: any
+    ".html" file with "[id]" in its name, so pages may be renamed freely as
+    long as that part stays."""
+    return file_with_id(output_dir, video_id, (".html",), "pages")

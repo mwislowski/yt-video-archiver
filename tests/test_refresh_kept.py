@@ -21,7 +21,7 @@ def run(capsys, *argv):
 
 
 def options(folder):
-    return cli.read_page_options(cli.existing_page(folder, ID))
+    return cli.read_page_options(common.existing_page(folder, ID))
 
 
 @pytest.fixture
@@ -61,7 +61,7 @@ def test_the_top_of_the_page_only(capsys, saved, youtube, fresh):
     assert data[common.UPDATES_KEY][-1]["refreshed"] is True
     # the page as it was made, with the new top
     assert options(folder) == before
-    html = cli.existing_page(folder, ID).read_text("utf-8")
+    html = common.existing_page(folder, ID).read_text("utf-8")
     assert "A new title" in html and "--page comments:3," in html
     assert '"label">Refreshed<' in html
 

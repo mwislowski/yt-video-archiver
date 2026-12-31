@@ -2,7 +2,7 @@
 
 import pytest
 
-from yt2html import cli, common, datafile, fetching
+from yt2html import cli, common, datafile, fetching, videofile
 
 URL = "https://www.youtube.com/watch?v=TESTVIDEO01"
 
@@ -19,7 +19,7 @@ URL = "https://www.youtube.com/watch?v=TESTVIDEO01"
     ("https://example.test/x", None),
 ])
 def test_video_id_from_url(url, expected):
-    assert cli.video_id_from_url(url) == expected
+    assert common.video_id_from_url(url) == expected
 
 
 @pytest.mark.parametrize("url, playlist, channel", [
@@ -36,8 +36,8 @@ def test_video_id_from_url(url, expected):
     ("https://example.test/playlist?list=PLx", None, False),
 ])
 def test_playlist_and_channel_urls(url, playlist, channel):
-    assert cli.playlist_id_from_url(url) == playlist
-    assert cli.is_channel_url(url) is channel
+    assert common.playlist_id_from_url(url) == playlist
+    assert common.is_channel_url(url) is channel
 
 
 def test_channel_url_fails_without_any_request(capsys, tmp_path, fake_fetch):
@@ -81,16 +81,16 @@ def test_existing_page_with_the_id_anywhere_and_any_case(tmp_path, capsys):
     (tmp_path / "Title [TESTVIDEO01] (copy).HTML").write_text("x")
     (tmp_path / "Title [TESTVIDEO01].info.json").write_text("x")      # not a page
     (tmp_path / "Title [TESTVIDEO01].mp4").write_text("x")            # not a page
-    assert cli.existing_page(tmp_path, "TESTVIDEO01").name == "Title [TESTVIDEO01] (copy).HTML"
-    assert cli.existing_page(tmp_path, "TESTVIDEO0") is None       # the whole id in brackets
+    assert common.existing_page(tmp_path, "TESTVIDEO01").name == "Title [TESTVIDEO01] (copy).HTML"
+    assert common.existing_page(tmp_path, "TESTVIDEO0") is None       # the whole id in brackets
 
 
 def test_several_files_with_one_id_get_a_note_once(tmp_path, capsys):
     (tmp_path / "A [TESTVIDEO01].html").write_text("x")
     (tmp_path / "B [TESTVIDEO01].html").write_text("x")
-    cli._SEVERAL_NOTED.clear()
-    assert cli.existing_page(tmp_path, "TESTVIDEO01").name == "A [TESTVIDEO01].html"
-    assert cli.existing_page(tmp_path, "TESTVIDEO01").name == "A [TESTVIDEO01].html"
+    common._SEVERAL_NOTED.clear()
+    assert common.existing_page(tmp_path, "TESTVIDEO01").name == "A [TESTVIDEO01].html"
+    assert common.existing_page(tmp_path, "TESTVIDEO01").name == "A [TESTVIDEO01].html"
     out = capsys.readouterr().out
     assert out.count("Note: several pages for [TESTVIDEO01]") == 1
     assert "A [TESTVIDEO01].html, B [TESTVIDEO01].html; using A [TESTVIDEO01].html" in out
@@ -103,11 +103,11 @@ def test_existing_page_found_by_id_in_any_name(tmp_path):
     sub = tmp_path / "season 1"
     sub.mkdir()
     (sub / "In a subfolder [TESTVIDEO04].html").write_text("x")
-    assert cli.existing_page(tmp_path, "TESTVIDEO01").name == "042 My own name [TESTVIDEO01].html"
-    assert cli.existing_page(tmp_path, "TESTVIDEO03") is None  # unfinished
-    assert cli.existing_page(tmp_path, "TESTVIDEO04") is None  # subfolders are not searched
-    assert cli.existing_page(tmp_path, None) is None
-    assert cli.existing_page(tmp_path / "missing", "TESTVIDEO01") is None
+    assert common.existing_page(tmp_path, "TESTVIDEO01").name == "042 My own name [TESTVIDEO01].html"
+    assert common.existing_page(tmp_path, "TESTVIDEO03") is None  # unfinished
+    assert common.existing_page(tmp_path, "TESTVIDEO04") is None  # subfolders are not searched
+    assert common.existing_page(tmp_path, None) is None
+    assert common.existing_page(tmp_path / "missing", "TESTVIDEO01") is None
 
 
 @pytest.fixture
@@ -117,7 +117,7 @@ def fake_fetch(monkeypatch, info):
 
     def fetch(url, args):
         calls.append(url)
-        return {**info, "id": cli.video_id_from_url(url) or info["id"]}
+        return {**info, "id": common.video_id_from_url(url) or info["id"]}
 
     monkeypatch.setattr(cli, "fetch_info", fetch)
     return calls
@@ -185,7 +185,7 @@ def test_interrupted_write_leaves_no_page(tmp_path, monkeypatch):
     with pytest.raises(KeyboardInterrupt):
         common.write_atomically(target, "<html>")
     assert not target.exists()
-    assert cli.existing_page(tmp_path, "TESTVIDEO01") is None
+    assert common.existing_page(tmp_path, "TESTVIDEO01") is None
     assert not list(tmp_path.iterdir())             # nor its ".part"
 
 
@@ -231,7 +231,7 @@ def test_a_failed_write_leaves_no_part(tmp_path, monkeypatch):
     ("https://www.youtube.com/watch?v=Z8lf5oWKfj0", "https://www.youtube.com/watch?v=Z8lf5oWKfj0"),
 ])
 def test_source_from_page_name(text, expected):
-    assert cli.source_from_page_name(text) == expected
+    assert common.source_from_page_name(text) == expected
 
 
 def test_page_name_in_the_command():
@@ -500,7 +500,7 @@ def test_files_at_a_page_found_by_the_fetched_id_name_the_saved_data(capsys, tmp
     page = tmp_path / "Renamed [TESTVIDEO01].html"
     page.write_text("old")
     (tmp_path / "Title [TESTVIDEO01].info.json").write_text("{}", "utf-8")
-    monkeypatch.setattr(cli, "download_video", lambda *a, **k: ({}, None, True))
+    monkeypatch.setattr(videofile, "download_video", lambda *a, **k: ({}, None, True))
     assert cli.main(["https://example.test/unusual-link", "-o", str(tmp_path), "--video"]) == 0
     assert "the saved data are left as they are" in capsys.readouterr().out
 
@@ -578,7 +578,7 @@ def test_ovr_with_video_says_nothing(capsys, tmp_path, fake_fetch, monkeypatch):
     (tmp_path / "Renamed [TESTVIDEO01].mp4").write_bytes(b"x")
 
     def skipped(*args, **named):
-        raise cli.VideoSkipped("not in this test")
-    monkeypatch.setattr(cli, "download_video", skipped)
+        raise videofile.VideoSkipped("not in this test")
+    monkeypatch.setattr(videofile, "download_video", skipped)
     cli.main([URL, "-o", str(tmp_path), "--page", "ovr", "--video"])
     assert "does not describe" not in capsys.readouterr().out   # --video describes them

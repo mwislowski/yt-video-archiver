@@ -8,7 +8,7 @@ import re
 import pytest
 
 import yt2html
-from yt2html import cli, common, datafile, fetching, transcripts
+from yt2html import cli, common, datafile, fetching, transcripts, videofile
 from conftest import caption_formats
 
 URL = "https://www.youtube.com/watch?v=TESTVIDEO01"
@@ -267,7 +267,7 @@ def test_without_saved_data(capsys, tmp_path, youtube, info, monkeypatch):
             and "Use --page ovr --json add to download everything again with the data."
             in out)
     # also when only the fetched data show the id (an address without it)
-    monkeypatch.setattr(cli, "video_id_from_url", lambda url: None)
+    monkeypatch.setattr(common, "video_id_from_url", lambda url: None)
     monkeypatch.setattr(cli, "fetch_info", lambda s, a: json.loads(json.dumps(info)))
     before = page(out_dir).stat().st_mtime_ns
     code, out = run(capsys, "https://example.com/v", "-o", str(out_dir), "--json", "add")
@@ -1045,7 +1045,7 @@ def test_the_watch_page_notes_stay_beside_the_transcript_and_video(monkeypatch):
     info = cli.fetch_info(url, cli.parse_args([url, "--transcript"]))
     assert set(info[common.NOT_SAVED_KEY]) == {"watch page", "transcript"}
     # --video ovr drops only the notes of --video
-    gaps = cli.video_gaps(info[common.NOT_SAVED_KEY], {}, ovr=True)
+    gaps = videofile.video_gaps(info[common.NOT_SAVED_KEY], {}, ovr=True)
     assert set(gaps) == {"watch page", "transcript"}
     # --json refresh takes only the markers of a page read now: the note stays
     saved = {**info, common.MARKERS_KEY: None}

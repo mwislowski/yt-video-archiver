@@ -8,7 +8,7 @@ import re
 import pytest
 
 import yt2html
-from yt2html import cli, common, datafile, fetching, transcripts
+from yt2html import cli, common, datafile, fetching, transcripts, videofile
 from conftest import caption_formats, watch_page
 
 DAY = dt.date(2026, 11, 5)
@@ -112,7 +112,7 @@ def test_playlist_context_is_the_playlist_used(tmp_path, monkeypatch, info):
     monkeypatch.setattr(fetching, "fetch_playlist", lambda source, args: {"title": "Test playlist",
                                                                    "entries": entries})
     monkeypatch.setattr(cli, "fetch_info",
-                        lambda source, args: {**info, "id": cli.video_id_from_url(source)})
+                        lambda source, args: {**info, "id": common.video_id_from_url(source)})
     assert cli.main([playlist, "-o", str(tmp_path), "--json", "add"]) == 0
     saved = json.loads(next(tmp_path.glob("*TESTVIDEO02*.info.json")).read_text("utf-8"))
     assert saved[common.PLAYLIST_KEY] == {"id": "PLtest1234567890", "title": "Test playlist",
@@ -144,7 +144,7 @@ def test_fetch_info_keeps_the_download_settings(monkeypatch, info, capsys):
         def get_info_extractor(self, name): return Youtube()
 
     monkeypatch.setattr(cli.yt_dlp, "YoutubeDL", Fake)
-    monkeypatch.setattr(cli.shutil, "which", lambda name: None)  # whatever this computer has
+    monkeypatch.setattr(videofile.shutil, "which", lambda name: None)  # whatever this computer has
     args = cli.parse_args(["u", "--cookies", "firefox:/home/me/profile"])
     monkeypatch.setattr(transcripts, "fetch_transcript", lambda *a, **k: pytest.fail("no --transcript"))
     fetched = cli.fetch_info("u", args)                  # no --transcript: not downloaded
@@ -155,7 +155,7 @@ def test_fetch_info_keeps_the_download_settings(monkeypatch, info, capsys):
     signed.append(True)
     assert cli.fetch_info("u", args)[common.DOWNLOAD_KEY] == {
         "yt2html": yt2html.__version__, "deno": False, "signed_in": True}
-    assert cli.fetch_formats("u", args)[common.DOWNLOAD_KEY]["signed_in"] is True
+    assert videofile.fetch_formats("u", args)[common.DOWNLOAD_KEY]["signed_in"] is True
     assert "no YouTube sign-in" not in capsys.readouterr().out
     # without --cookies nothing is asked or said (signed in or not)
     assert cli.fetch_info("u", cli.parse_args(["u"]))[common.DOWNLOAD_KEY] == {
@@ -165,7 +165,7 @@ def test_fetch_info_keeps_the_download_settings(monkeypatch, info, capsys):
     c = fetched["comments"][1]                         # each comment: the time it came with
     assert c[common.TIME_KEY] == {"first": {"text": c["_time_text"], "date": today,
                                             "timestamp": c["timestamp"]}, "seen": today}
-    monkeypatch.setattr(cli.shutil, "which", lambda name: name == "deno" and "/bin/deno")
+    monkeypatch.setattr(videofile.shutil, "which", lambda name: name == "deno" and "/bin/deno")
     assert cli.fetch_info("u", args)[common.DOWNLOAD_KEY]["deno"] is True
     # --transcript dual: translations a random 10-30 s after fetching started
     asked = []
@@ -771,12 +771,12 @@ def planned(info):
     """The planned default as --video formats (its "(default)" line) and the
     image caption (the audio the sizes include) tell it: "1080p, 30 fps
     (1080p30) av1 + en aac, mp4, ~293 MB"; None when there is none."""
-    lines = [line for line in cli.format_list(info) if line.endswith("(default)")]
+    lines = [line for line in videofile.format_list(info) if line.endswith("(default)")]
     if not lines:
         return None
     quality, codec, size = re.fullmatch(r"\s*(.*?\))\s+(\S+)\s+(.+?)\s+\(default\)", lines[0]).groups()
     quality = re.sub(r"\s+", " ", quality)   # the columns are aligned with spaces
-    return f"{quality} {codec} + {cli.video_overview(info)['image']['audio']}, mp4, {size}"
+    return f"{quality} {codec} + {videofile.video_overview(info)['image']['audio']}, mp4, {size}"
 
 
 def translation(info):
@@ -1004,8 +1004,8 @@ def test_video_formats_edge_cases(info):
 
 
 def test_sizes_and_codec_names():
-    assert cli.human_size(None) == "size unknown"
-    assert cli.human_size(999_999) == "<1 MB" and cli.human_size(1_000_000) == "~1 MB"
+    assert videofile.human_size(None) == "size unknown"
+    assert videofile.human_size(999_999) == "<1 MB" and videofile.human_size(1_000_000) == "~1 MB"
 
 
 def test_small_sizes_are_escaped_on_the_page(info):
@@ -1016,15 +1016,15 @@ def test_small_sizes_are_escaped_on_the_page(info):
     section = formats_section(html)[1]
     assert section.count("&lt;1 MB") == 2 and "<1 MB" not in section   # image and audio cells
     assert "x [TESTVIDEO01].mp4, &lt;1 MB;" in html
-    assert cli.format_list(info)[2].endswith("h264  <1 MB  (default)")
-    assert cli.human_size(999_999_999) == "~1000 MB"
-    assert cli.human_size(1_000_000_000) == "~1.0 GB"
-    assert cli.codec_name("hvc1.2.4", cli.VIDEO_CODECS) == "h265"
-    assert cli.codec_name("none", cli.VIDEO_CODECS) is None
-    assert cli.codec_name(None, cli.AUDIO_CODECS) is None
-    assert cli.format_size({}, {"filesize_approx": 7}) == 7
-    assert cli.format_size({"duration": 8}, {"filesize": 5, "tbr": 1}) == 5
-    assert cli.format_size({"duration": 8}, {"tbr": 1}) == 1000
+    assert videofile.format_list(info)[2].endswith("h264  <1 MB  (default)")
+    assert videofile.human_size(999_999_999) == "~1000 MB"
+    assert videofile.human_size(1_000_000_000) == "~1.0 GB"
+    assert videofile.codec_name("hvc1.2.4", videofile.VIDEO_CODECS) == "h265"
+    assert videofile.codec_name("none", videofile.VIDEO_CODECS) is None
+    assert videofile.codec_name(None, videofile.AUDIO_CODECS) is None
+    assert videofile.format_size({}, {"filesize_approx": 7}) == 7
+    assert videofile.format_size({"duration": 8}, {"filesize": 5, "tbr": 1}) == 5
+    assert videofile.format_size({"duration": 8}, {"tbr": 1}) == 1000
 
 
 def test_video_formats_with_saved_data(capsys, tmp_path, info):
@@ -1118,7 +1118,7 @@ def test_video_formats_name_hls_formats_without_sizes(info):
     info["formats"] = [vfmt("137", 1080, "avc1.640028", 147 * MB),
                        afmt("234-24", "mp4a.40.2", 9 * MB, **hls)]
     assert video_tables(info)[0]["languages"][1][1] == ["en", "en", "original", "~9 MB", "–", "–"]
-    assert cli.is_hls({"protocol": "m3u8"}) and not cli.is_hls({})
+    assert videofile.is_hls({"protocol": "m3u8"}) and not videofile.is_hls({})
 
 
 def test_video_formats_take_the_larger_of_two_alike_formats(info):
@@ -1210,9 +1210,9 @@ def test_video_formats_name_the_audio_languages(info):
         ["ko", "K&lt;o&gt;rean", "dubbed"], ["pt-BR", "Portuguese (Brazil)", "dubbed"],
         ["xx", "xx", "dubbed"]]
     # HLS notes are in the track's own language: not used
-    assert cli.language_name(info, [afmt("234", "mp4a.40.2", None, "fr", format_note=
-                                         "Français - dubbed-auto", **hls)], "fr") == "French"
-    assert cli.language_name({}, [], "pl") == "pl"
+    assert videofile.language_name(info, [afmt("234", "mp4a.40.2", None, "fr", format_note=
+                                               "Français - dubbed-auto", **hls)], "fr") == "French"
+    assert videofile.language_name({}, [], "pl") == "pl"
 
 
 def test_video_file_row_with_a_video_next_to_the_page(capsys, tmp_path, info):
@@ -1243,9 +1243,9 @@ def test_video_file_row_with_a_video_next_to_the_page(capsys, tmp_path, info):
 
 def test_format_choice_is_what_a_download_takes(info):
     # the choice without any presentation: what --video will take from
-    assert cli.video_choice(info) is None   # no formats
+    assert videofile.video_choice(info) is None   # no formats
     info["formats"] = video_formats_example()
-    choice = cli.video_choice(info)
+    choice = videofile.video_choice(info)
     assert [(v["height"], v["fps"], v["format"]["format_id"], v["codec"], v["parameter"])
             for v in choice.variants] == [(1080, 50, "299", "h264", "1080p50"),   # best first
                                           (1080, 25, "399", "av1", "1080p25"),
@@ -1256,7 +1256,7 @@ def test_format_choice_is_what_a_download_takes(info):
 
 def test_format_list_of_a_video(info):
     info["formats"] = video_formats_example()
-    assert cli.format_list(info) == [
+    assert videofile.format_list(info) == [
         'Test: "video" | part 1 / <2>? [TESTVIDEO01]',
         "image (mp4, AV1 else H.264; sizes include the audio: en aac):",
         "  1080p, 50 fps  (1080p50)  h264  ~609 MB  (default)",
@@ -1265,7 +1265,7 @@ def test_format_list_of_a_video(info):
         "audio (mp4, aac; extra tracks m4a, aac, ~9 MB each):",
         "  in the video: en (original)",
         "  dubbed: pl", "subtitles: none"]
-    assert cli.format_list(info, saved=True) == cli.format_list(info)   # (the day: show:full)
+    assert videofile.format_list(info, saved=True) == videofile.format_list(info)   # (the day: show:full)
 
 
 def test_format_list_audio_lines(info):
@@ -1277,49 +1277,49 @@ def test_format_list_audio_lines(info):
         afmt("251-3", "opus", 8 * MB, "fr", -1, **kind("dubbed", "fr")),     # no aac: not offered
         afmt("140-4", "mp4a.40.2", 65 * MB, "en", -1, **kind("descriptive")),
         afmt("140-5", "mp4a.40.2", None, "ja", -1, **kind("dubbed", "ja"))]
-    assert cli.format_list(info)[3:-1] == [
+    assert videofile.format_list(info)[3:-1] == [
         "audio (mp4, aac; extra tracks m4a, aac, ~60–70 MB each):",
         "  in the video: en (original)",
         "  dubbed: de, ja", "  auto-dubbed: pl", "  descriptive: en"]
     info.pop("duration", None)
     info["formats"] = base + [afmt("140", "mp4a.40.2", 9 * MB),
                               afmt("140-1", "mp4a.40.2", None, "pl", -1)]
-    assert cli.format_list(info)[3] == "audio (mp4, aac; extra tracks m4a, aac):"   # sizes unknown
+    assert videofile.format_list(info)[3] == "audio (mp4, aac; extra tracks m4a, aac):"   # sizes unknown
     info["formats"] = base + [afmt("140", "mp4a.40.2", 9 * MB),
                               afmt("140-1", "mp4a.40.2", 900 * MB, "pl", -1),
                               afmt("140-2", "mp4a.40.2", 1_100 * MB, "de", -1)]
-    assert cli.format_list(info)[3] == "audio (mp4, aac; extra tracks m4a, aac, ~900 MB–1.1 GB each):"
+    assert videofile.format_list(info)[3] == "audio (mp4, aac; extra tracks m4a, aac, ~900 MB–1.1 GB each):"
     info["formats"] = base + [afmt("140", "mp4a.40.2", 9 * MB)]
-    assert cli.format_list(info)[3:-1] == ["audio (mp4, aac):", "  in the video: en (original)"]
+    assert videofile.format_list(info)[3:-1] == ["audio (mp4, aac):", "  in the video: en (original)"]
     # the original without aac: its own codec in the video, the extra tracks still aac
     info["formats"] = base + [afmt("251", "opus", 8 * MB), afmt("140-1", "mp4a.40.2", 9 * MB, "pl", -1)]
-    assert cli.format_list(info)[3] == "audio (mp4, opus; extra tracks m4a, aac, ~9 MB each):"
+    assert videofile.format_list(info)[3] == "audio (mp4, opus; extra tracks m4a, aac, ~9 MB each):"
     info["formats"] = base + [afmt("140", "mp4a.40.2", 5 * MB, "pl", -1),
                               afmt("140-1", "mp4a.40.2", 5 * MB, "de", -1)]   # no original known
-    assert cli.format_list(info)[3:-1] == ["audio (mp4, aac; extra tracks m4a, aac, ~5 MB each):",
-                                             "  in the video: pl",   # the first: the main audio
-                                             "  tracks: de"]
+    assert videofile.format_list(info)[3:-1] == ["audio (mp4, aac; extra tracks m4a, aac, ~5 MB each):",
+                                                   "  in the video: pl",   # the first: the main audio
+                                                   "  tracks: de"]
     info["formats"] = base + [afmt("140", "mp4a.40.2", 5 * MB, None, -1),
                               afmt("140-1", "mp4a.40.2", 5 * MB, "de", -1, **kind("dubbed", "de"))]
-    assert cli.format_list(info)[4] == "  in the video: unknown language"   # no role: none marked
+    assert videofile.format_list(info)[4] == "  in the video: unknown language"   # no role: none marked
     info["formats"] = base + [afmt("140", "mp4a.40.2", 5 * MB),
                               afmt("140-1", "mp4a.40.2", 5 * MB, None, -1)]
-    assert cli.format_list(info)[5] == "  dubbed: unknown language"
+    assert videofile.format_list(info)[5] == "  dubbed: unknown language"
     # a single track has nothing to mark it by: the original
     info["formats"] = base + [afmt("140", "mp4a.40.2", 5 * MB, "pl", -1)]
-    assert cli.format_list(info)[3:-1] == ["audio (mp4, aac):", "  in the video: pl (original)"]
+    assert videofile.format_list(info)[3:-1] == ["audio (mp4, aac):", "  in the video: pl (original)"]
     info["formats"] = base
-    assert cli.format_list(info)[1:] == [
+    assert videofile.format_list(info)[1:] == [
         "image (mp4, AV1 else H.264):",   # no audio: no sizes with it
         "  1080p, 25 fps  (1080p25)  av1  ~300 MB", "audio: none", "subtitles: none"]   # no audio: no default
     info["formats"] = [vfmt("244", 480, "vp9", 50 * MB)]
-    assert cli.format_list(info)[1] == ("image: nothing a download can take "
-                                        "(no av1 or h264 up to 1080p)")
+    assert videofile.format_list(info)[1] == ("image: nothing a download can take "
+                                              "(no av1 or h264 up to 1080p)")
     del info["formats"]
-    assert cli.format_list(info)[1:] == [   # --video formats: now, without the day
+    assert videofile.format_list(info)[1:] == [   # --video formats: now, without the day
         "YouTube sent no video or audio formats without a message. This usually passes, so "
         "try again later."]
-    assert cli.format_list(info, saved=True)[1:] == [   # --json show:full: the saved data
+    assert videofile.format_list(info, saved=True)[1:] == [   # --json show:full: the saved data
         "YouTube sent no video or audio formats on 05.11.2026 without a message. This usually "
         "passes, so make the page again later."]
 
@@ -1362,7 +1362,7 @@ def test_video_formats_option_fetches_only_the_video_data(capsys, monkeypatch, i
         def sanitize_info(self, i): return i
 
     monkeypatch.setattr(cli.yt_dlp, "YoutubeDL", Fake)
-    monkeypatch.setattr(cli.shutil, "which", lambda name: None)
+    monkeypatch.setattr(videofile.shutil, "which", lambda name: None)
     code = cli.main(["--video", "formats", "TESTVIDEO02", "TESTVIDEO01",
                      "PLeBgIYTbh-CzUlJnPXenyingrNSXQgFoa", "--cookies", "firefox"])
     out = capsys.readouterr().out
@@ -1411,7 +1411,7 @@ def test_video_formats_name_qualities_as_youtube(info):
 
 
 def test_youtube_quality_names():
-    q = cli.quality_from_size
+    q = videofile.quality_from_size
     assert [q(1920, 1080), q(1920, 804), q(1080, 1920), q(3440, 1440), q(1440, 1080),
             q(640, 360), q(256, 144), q(1080, 1350)] == [1080, 1080, 1080, 2160, 1080, 360,
                                                          144, 1080]
@@ -1420,12 +1420,12 @@ def test_youtube_quality_names():
                {"width": 1920, "height": 1080},
                {"width": 2560, "height": 1072},                             # from the size
                {"height": 480}]                                             # no size: the height
-    assert list(cli.youtube_qualities(formats).values()) == [1080, 1080, 1080, 1440, 480]
+    assert list(videofile.youtube_qualities(formats).values()) == [1080, 1080, 1080, 1440, 480]
     # YouTube's name wins over the size rule (which would give 720p for 1000x640),
     # also for a format of the same size without a name
     formats = [{"width": 1000, "height": 640, "format_note": "480p"}, {"width": 1000, "height": 640}]
-    assert list(cli.youtube_qualities(formats).values()) == [480, 480]
-    assert cli.quality_from_size(1000, 640) == 720
+    assert list(videofile.youtube_qualities(formats).values()) == [480, 480]
+    assert videofile.quality_from_size(1000, 640) == 720
 
 
 def test_languages_table_joins_subtitles_to_audio(info):
@@ -1710,7 +1710,7 @@ def test_a_fetch_keeps_youtube_s_reason_while_there_are_no_formats(monkeypatch, 
         "date": today}                                    # none given: the day only
     for said, kept in (([""], {}), (["", SME], {"message": SME})):   # only yt-dlp's advice: none
         fresh = {"id": "x"}
-        cli.note_no_formats(fresh, said)
+        videofile.note_no_formats(fresh, said)
         assert fresh[fetching.NO_FORMATS_KEY] == {"date": today, **kept}
     # formats came (a reason said anyway): no key
 
@@ -1732,8 +1732,8 @@ def test_the_one_wording_on_the_page_in_about_and_in_show(info):
     assert summary == "Video formats · none in the data"
     assert inner == f'\n<div class="none">{said}</div>'
     assert row(html, "Video file") == f"not downloaded; {said}"
-    assert cli.format_list(info, saved=True)[1:] == [
+    assert videofile.format_list(info, saved=True)[1:] == [
         "YouTube sent no video or audio formats on 14.12.2026 with the message: A <b> & B."]
-    assert cli.format_list(info)[1:] == [   # --video formats: now, without the day
+    assert videofile.format_list(info)[1:] == [   # --video formats: now, without the day
         "YouTube sent no video or audio formats with the message: A <b> & B."]
 
