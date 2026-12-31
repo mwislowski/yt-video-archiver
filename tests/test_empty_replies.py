@@ -97,11 +97,14 @@ def test_the_page_says_where(info):
     info["comments"][2][common.REPLIES_MISSING_KEY] = DAY    # N2
     html = rendered(info)
     n2 = html[html.index('id="comment-N2"'):html.index('id="comment-N2r1"')]
-    assert '<div class="foot">' in n2 and "replies not received" in n2 and DAY not in n2
+    # beside replies that came before: with the day (the user, 31.12.2026)
+    assert f"2 replies · replies not received on {common.format_date(DAY)}</div>" in n2
     assert html.count("replies not received") == 1
     assert row(html, "Comments").endswith("; complete; replies of 1 thread not received")
-    info["comments"][0][common.REPLIES_MISSING_KEY] = DAY
-    assert "; replies of 2 threads not received" in row(rendered(info), "Comments")
+    info["comments"][0][common.REPLIES_MISSING_KEY] = DAY    # no replies saved: no day
+    html = rendered(info)
+    assert html.count("replies not received</div>") == 1
+    assert "; replies of 2 threads not received" in row(html, "Comments")
     # --json show
     texts = show.contents_comments(info, {})[0][2]
     assert texts[0].endswith(", replies of 2 threads not received")

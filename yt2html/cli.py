@@ -302,7 +302,8 @@ def update_transcript(info: dict, args: argparse.Namespace, whole: bool,
             fixed = (saved or {}).get("fixed")
             # the transcript's notes go with it; those of this download come
             gaps = transcripts.without_transcript_gaps(info.get(common.NOT_SAVED_KEY) or {})
-            transcript = transcripts.fetch_transcript(ydl, data, gaps, targets, not_before)
+            transcript = transcripts.fetch_transcript(ydl, data, gaps, targets, not_before,
+                                                      kept=args.page_kept)
             if transcript is None and saved:
                 olang = data.get(common.OLANG_KEY)
                 if not olang or (transcripts.base_language(olang)
@@ -345,7 +346,8 @@ def update_transcript(info: dict, args: argparse.Namespace, whole: bool,
             url = None
         named = transcripts.split_keys(transcripts.source_keys(
             args.transcript, transcript.get("language"), set(transcripts.own_of(transcript))))[1]
-        transcripts.add_sources(ydl, data, transcript, url, targets, gaps, not_before, named)
+        transcripts.add_sources(ydl, data, transcript, url, targets, gaps, not_before, named,
+                                kept=args.page_kept)
         fetching.set_gaps(info, gaps)
         return ([f"translation {language}" for language in transcripts.translations_of(transcript)
                  if language not in before]
@@ -726,8 +728,10 @@ def archive(source: str, args: argparse.Namespace, playlist: dict | None = None,
         keyed, reuse = kept.get("keyed"), not args.overwrite
         view = shown(note=True)
         if args.no_avatars is None and without_avatars() and keyed:
+            # (the channels' own avatars are in every page, also when they commented)
             had = {fetching.image_key(url)
-                   for url in fetching.comment_avatar_urls(view)} & set(keyed)
+                   for url in (fetching.comment_avatar_urls(view)
+                               - set(fetching.channel_avatar_urls(view)))} & set(keyed)
             if had:
                 common.log("  Note: the page has "
                            f"{common.plural(len(view.get('comments') or []), 'comment')}, more "

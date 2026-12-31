@@ -945,3 +945,8 @@ def test_a_note_when_the_default_leaves_out_avatars_the_page_had(capsys, tmp_pat
     assert "Note:" not in out
     _, out, _ = made(capsys, tmp_path, monkeypatch, by_many(info, 502), "b")
     assert "Note:" not in out
+    # the channel's own avatar stays in every page: not a comment avatar the page
+    # had, though the channel commented too (the user, 31.12.2026)
+    by_many(info, 502)["comments"][7]["author_thumbnail"] = info[common.CHANNEL_AVATAR_KEY]
+    _, out, _ = made(capsys, tmp_path, monkeypatch, info, "b")
+    assert "Note:" not in out

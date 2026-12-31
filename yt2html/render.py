@@ -136,8 +136,13 @@ def render_comment(c: dict, children: dict, avatars: AvatarStyles,
     replies = children.get(c.get("id"), [])
     if replies:
         foot.append(f'{len(replies)} {"reply" if len(replies) == 1 else "replies"}')
-    if c.get(common.REPLIES_MISSING_KEY):   # no more words (the user, 29.12.2026)
-        foot.append("replies not received")
+    missing = c.get(common.REPLIES_MISSING_KEY)
+    if missing:
+        # the day only beside replies, which came before (the user, 29.12.2026:
+        # no more words; 31.12.2026: "1 reply · replies not received" read as a
+        # contradiction)
+        foot.append("replies not received"
+                    + (f" on {common.esc(common.format_date(missing))}" if replies else ""))
     if foot:
         parts.append(f'<div class="foot">{" · ".join(foot)}</div>')
     parts.append("</div></article>")

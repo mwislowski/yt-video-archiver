@@ -44,6 +44,29 @@ def test_what_the_page_asks_for_is_added(capsys, saved, youtube):
     assert page.stat().st_mtime_ns == stamp
 
 
+def test_refused_again_the_page_stays(capsys, saved, youtube):
+    """The console does not say the page is made without the translation, nor
+    names plain --json add, which would not ask for it (the user, 31.12.2026)."""
+    folder = saved.parent
+    assert run(capsys, ID, "-o", str(folder), "--json", "use:given", "--transcript",
+               "plain,dual:pl")[0] == 0
+    for _ in range(2):   # (the first run writes the data in today's form)
+        youtube["fail_translations"] = 1
+        code, out = run(capsys, ID, "-o", str(folder), "--json", "add:kept")
+    assert code == 0 and "Nothing new for the saved data; the page stays as it is: " in out
+    assert ("(HTTP 429 Too Many Requests).\n[yt2html]   YouTube refuses auto-translated captions "
+            "to downloads at times (HTTP 429); try again later.\n") in out
+    assert "The page is made without it" not in out and "--json add" not in out
+    # data without the transcript: it comes, its translation is refused, the same words
+    data = json.loads(saved.read_text("utf-8"))
+    del data[common.TRANSCRIPT_KEY], data[common.NOT_SAVED_KEY]
+    saved.write_text(json.dumps(data), encoding="utf-8")
+    youtube["fail_translations"] = 1
+    code, out = run(capsys, ID, "-o", str(folder), "--json", "add:kept")
+    assert code == 0 and "Replaced page: " in out and "No translation into 'pl'" in out
+    assert "The page is made without it" not in out and "--json add" not in out
+
+
 def test_nothing_to_keep(capsys, saved, youtube, tmp_path):
     # data without a page
     code, out = run(capsys, ID, "-o", str(saved.parent), "--json", "add:kept")

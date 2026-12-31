@@ -136,14 +136,14 @@ def contents_comments(info: dict, gaps: dict, page=None) -> list[tuple]:
                                          "(--json refresh:given asks again)"])]
     saved = info["comments"]
     count_text, _ = fetching.youtube_comment_count(info)
-    text = f"{len(saved)}" + (f" of {count_text}" if count_text else "")
+    text = common.format_int(len(saved)) + (f" of {count_text}" if count_text else "")
     text += {"complete": "", "interrupted": ", interrupted (Ctrl+C)",
-             "limited": f", limited to {info.get(common.LIMIT_KEY)}"}[status]
+             "limited": f", limited to {common.format_int(info.get(common.LIMIT_KEY))}"}[status]
     if empty := render.empty_threads(saved):
         text += f", replies of {common.plural(empty, 'thread')} not received"
     gone = sum(1 for c in saved if c.get(common.MISSING_SINCE_KEY))
     if gone:
-        text += f", {gone} not on YouTube"
+        text += f", {common.format_int(gone)} not on YouTube"
     texts = [text + (day if status == "interrupted" else "")]
     if status == "interrupted":
         texts.append("(--json refresh:given gets the rest)")

@@ -240,6 +240,15 @@ def test_data_folded_as_the_downloaded_row_and_in_full(capsys, tmp_path, info):
     assert "              updated 24.11.2026 10:12 (translation pl)\n" in out
 
 
+def test_the_numbers_of_the_comments_as_on_the_page(info):
+    comment = info["comments"][0]
+    info["comments"] = [{**comment, "id": f"c{i}", common.MISSING_SINCE_KEY: "2026-12-31"}
+                        for i in range(1189)]
+    info[common.YT_COUNT_KEY], info[common.LIMIT_KEY] = "2,177", 1189
+    text = show.contents_comments(info, {})[0][2][0]
+    assert text == "1\u00a0189 of 2\u00a0177, limited to 1\u00a0189, 1\u00a0189 not on YouTube"
+
+
 def test_other_states(capsys, tmp_path, saved):
     data = json.loads(saved.read_text(encoding="utf-8"))
     data[common.UPDATES_KEY] = [{"date": "2026-11-26", "unavailable": True}]

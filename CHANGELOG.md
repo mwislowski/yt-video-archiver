@@ -4,6 +4,16 @@ All notable changes to this project. Versions before 1.0: the third number for f
 
 ## [Unreleased]
 
+### Changed
+
+- **A comment whose replies YouTube did not send says on which day, when the page has replies that came before:** `1 reply · replies not received on 31.12.2026` (before: `1 reply · replies not received`, which read as a contradiction). Without earlier replies it stays `replies not received`.
+- **After a refused translation `--json add:kept` only says to try again later.** Before, it said that the page is made without the translation, though the page stayed as it was, and named `--json add`, which alone does not ask for what the pages ask for.
+- **`--json show` writes the numbers of comments as the page does:** `1 189 of 1 177` (before: `1189 of 1 177`).
+
+### Fixed
+
+- **No more note about comment avatars the existing page did not have.** A page made with `avatars:no` holds the channel's own avatar; when the channel had commented too, a page of more than 500 comments made again by default said that it was made `without the comment avatars the existing page had`.
+
 ## [0.18.1] - 2026-12-31
 
 ### Added

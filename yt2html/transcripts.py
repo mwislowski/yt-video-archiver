@@ -712,7 +712,7 @@ def age_gated(ydl, info: dict) -> bool:
 
 def fetch_transcript(ydl: yt_dlp.YoutubeDL, info: dict, gaps: dict,
                      translate_to: list[str] | None = None,
-                     not_before: float = 0.0) -> dict | None:
+                     not_before: float = 0.0, kept: bool = False) -> dict | None:
     """Download the transcript as caption cues (and its translations if asked).
 
     YouTube's own transcript panel (get_transcript API) requires a token that
@@ -760,13 +760,13 @@ def fetch_transcript(ydl: yt_dlp.YoutubeDL, info: dict, gaps: dict,
                                and not original_uncertain(info))}
     translate_to = [target for target in translate_to or []   # the original itself: not
                     if base_language(key_code(target)) != base_language(lang)]
-    add_sources(ydl, info, transcript, url, translate_to, gaps, not_before)
+    add_sources(ydl, info, transcript, url, translate_to, gaps, not_before, kept=kept)
     return transcript
 
 
 def add_sources(ydl: yt_dlp.YoutubeDL, info: dict, transcript: dict, url: str | None,
                 keys: list[str], gaps: dict, not_before: float = 0.0,
-                named: list[str] | None = None) -> None:
+                named: list[str] | None = None, kept: bool = False) -> None:
     """The versions in other languages (source_keys()): translations of the
     transcript's track at `url`, and subtitles of their own. A translation
     that does not come is not replaced by other subtitles (the user,
@@ -777,7 +777,7 @@ def add_sources(ydl: yt_dlp.YoutubeDL, info: dict, transcript: dict, url: str | 
     translations, tracks = split_keys(keys)
     told = set(tracks) | set(named or [])
     if translations and url:
-        add_translations(ydl, info, transcript, url, translations, gaps, not_before)
+        add_translations(ydl, info, transcript, url, translations, gaps, not_before, kept)
         for code in translations:
             others = [f"{code}.{kind}" for kind in TRACK_KINDS
                       if f"{code}.{kind}" not in told and subtitles_in(info, code, kind)]
@@ -838,10 +838,14 @@ def json3_url(formats: list[dict]) -> str | None:
 
 
 def add_translations(ydl: yt_dlp.YoutubeDL, info: dict, transcript: dict, url: str,
-                     targets: list[str], gaps: dict, not_before: float = 0.0) -> None:
+                     targets: list[str], gaps: dict, not_before: float = 0.0,
+                     kept: bool = False) -> None:
     """Translations of the transcript (its track at `url`) into `targets`,
     added to it; what does not come is noted in `gaps` with the reason and
-    whether YouTube refused it (asked for again by --json add)."""
+    whether YouTube refused it (asked for again by --json add). `kept`
+    (--json add:kept): a refusal says only to try again later; the page as a
+    rule stays, and --json add alone would not ask for the page's versions
+    (the user, 31.12.2026)."""
     translations = transcript.setdefault("translations", {})
     for target in targets:
         try:
@@ -852,10 +856,12 @@ def add_translations(ydl: yt_dlp.YoutubeDL, info: dict, transcript: dict, url: s
             refused = isinstance(reason, TranslationRefused)
             common.log(f"No translation into '{target}': {reason}.")
             if refused:
-                common.log("  The page is made without it and counts as finished; to add the "
+                hint = (common.TRANSLATION_HINT if "HTTP 429" in str(reason)
+                        else " Try again later.")
+                common.log(f" {hint}" if kept else
+                           "  The page is made without it and counts as finished; to add the "
                            "translation later: --json add (keeps the comments) or --page ovr."
-                           + (common.TRANSLATION_HINT
-                              if "HTTP 429" in str(reason) else " Try again later."))
+                           + hint)
             fetching.note_gap(gaps, gap_key(target), str(reason), again=refused)
 
 
