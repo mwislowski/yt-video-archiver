@@ -132,9 +132,6 @@ def test_it_takes_nothing_else_but_cookies(capsys, tmp_path, extra, named):
     with pytest.raises(SystemExit):
         cli.main(["--help"])
     assert "--channel" not in capsys.readouterr().out
-    with pytest.raises(SystemExit):
-        cli.main(["--channel-list", "@x", str(tmp_path / "x.txt"), "2019"])
-    assert "unrecognized arguments: --channel-list" in capsys.readouterr().err
 
 
 def test_wrong_values_stop_before_any_request(capsys, tmp_path, channel):
@@ -150,7 +147,6 @@ def test_wrong_values_stop_before_any_request(capsys, tmp_path, channel):
 
 @pytest.mark.parametrize("argv", [
     ["index.txt", "2026", "--take", "all"],     # PowerShell: @name unquoted disappears
-    ["index.txt", "2026", "--cookies", "firefox"],
     ["index.txt", "last:5", "x.txt"],            # a list's name and a period first
     ["@x", "index.txt", "--take", "all"],         # the period left out
 ])

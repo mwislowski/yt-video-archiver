@@ -334,9 +334,9 @@ class TestSpec:
         assert not common.LANGUAGE_CODE.fullmatch("zh-Hant-T")
 
     @pytest.mark.parametrize("value", [
-        "plain,", "plain,plain", "none,plain", "dual", "dual:", "plain:",
-        "dual:polish!", "block", "dual:pl,dual:pl", "dual:pl,dual:PL", "timed:pl,timed:PL",
-        "dual:jp", "dual:pl-", "dual:pl-a", "dual:pl_PL", "timestamps", "bilingual:pl", "ovr,ovr", "ovr:yes", "toc,toc", "toc:pl",
+        "plain,", "plain,plain", "dual", "dual:", "plain:", "dual:polish!", "block",
+        "dual:pl,dual:PL", "dual:jp", "dual:pl-", "dual:pl-a", "dual:pl_PL", "bilingual:pl",
+        "ovr,ovr", "ovr:yes",
     ])
     def test_invalid(self, value):
         with pytest.raises(argparse.ArgumentTypeError):

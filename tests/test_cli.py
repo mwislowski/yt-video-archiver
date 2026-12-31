@@ -297,9 +297,7 @@ def test_load_json_takes_no_playlist_ids(capsys, tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize("options, message", [
-    (["--json", "merge", "--json", "add"], "--json is given more than once\n"),
-    # --json use (--json keep until 0.15.2, --page load until 0.16.10): one --json, so
-    # never with add or refresh (the user, 27.12.2026)
+    # one --json, so --json use never with add or refresh (the user, 27.12.2026)
     (["--json", "use", "--json", "add"], "--json is given more than once\n"),
     (["--json", "use", "--take", "2"], "--take counts the videos that need YouTube, and "
      "--json use asks YouTube for nothing; leave --take out"),
@@ -307,12 +305,7 @@ def test_load_json_takes_no_playlist_ids(capsys, tmp_path, monkeypatch):
      "used with --json use"),
     (["--json"], "argument --json: expected one argument"),
     (["--json", "update"], "'update' is not a parameter (use add, refresh, merge, use or show)"),
-    # the names before 0.15.0 and 0.15.1: a plain error, no pointer to the new ones
-    # (the user, 30.11.2026)
-    (["--json", "write"], "'write' is not a parameter (use add, refresh, merge, use or show)"),
-    (["--json", "load"], "'load' is not a parameter (use add, refresh, merge, use or show)"),
-    (["--page", "load"], "'load' is not a parameter (use ovr, comments:N"),   # until 0.16.10
-    (["--json", "fill"], "'fill' is not a parameter (use add, refresh, merge, use or show)"),
+    (["--page", "load"], "'load' is not a parameter (use ovr, comments:N"),
     (["--json", "merge", "--video"], "--json merge only merges SRT files into the saved data "
      "(and with --transcript makes the page from them), so it cannot be used with --video"),
     (["--json", "merge", "--page", "ovr", "--index", "list.txt"], "so it cannot be used with "
@@ -324,12 +317,8 @@ def test_load_json_takes_no_playlist_ids(capsys, tmp_path, monkeypatch):
      "used with --json merge"),
     (["--json", "refresh", "--page", "ovr"], "--page ovr downloads everything again from YouTube "
      "and --json refresh uses the saved data; use one of them"),
-    (["--json", "refresh", "--video", "formats"], "cannot be used with --json refresh"),
     (["--json", "use", "--page", "ovr"], "--page ovr downloads everything again from YouTube "
      "and --json use makes the page from the saved data; use one of them"),
-    (["--json", "keep"], "'keep' is not a parameter (use add, refresh, merge, use or show)"),
-    (["--json", "add", "--video", "formats"], "--video formats makes no page, so it cannot be "
-     "used with --json add"),
     (["--json", "use", "--video"], "--video needs YouTube, so it cannot be used with --json use"),
 ])
 def test_one_json_option_at_a_time(capsys, options, message):

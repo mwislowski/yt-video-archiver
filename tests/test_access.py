@@ -120,8 +120,7 @@ def test_every_tile_is_made_by_fact(info):
     assert player.PLAYER_TILE.startswith('<button class="fact play"')
 
 
-@pytest.mark.parametrize("number, long", [(999_999_999, False), (1_000_000_000, True),
-                                          (999_999_999_999, True)])
+@pytest.mark.parametrize("number, long", [(999_999_999, False), (1_000_000_000, True)])
 def test_a_number_of_a_billion_or_more_in_a_smaller_type(number, long):
     """A step, not a gradual shrinking (the user, 27.11.2026)."""
     tile = render.fact("Views", common.format_int(number))

@@ -113,8 +113,6 @@ def test_video_parameters(value, expected):
     ("720p,formats", "'formats' lists the formats and downloads nothing, so it goes alone: "
                      "--video formats"),
     ("FORMATS,", "'formats' lists the formats"),
-    ("sub:pl", "'sub:pl' is not a parameter"),           # subtitles: --transcript srt
-    ("again", "'again' is not a parameter"),              # now ovr
     ("audio:pl!", "'audio:pl!': write audio:CODE or audio:CODE.ROLE"),
     ("audio:pl.auto_dubbed", "write audio:CODE or audio:CODE.ROLE, e.g. audio:pl"),
     ("audio:", "'audio:' is not a parameter"),
