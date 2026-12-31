@@ -7,7 +7,7 @@ import re
 
 import pytest
 
-from yt2html import cli, common, datafile, render, transcripts
+from yt2html import cli, common, datafile, merge, render, transcripts
 
 TODAY = dt.date.today()
 STARTS = (0, 6000, 120000)   # the transcript's lines in the test data (conftest.info)
@@ -255,19 +255,19 @@ def test_srt_files_as_editors_write_them(tmp_path):
     path.write_bytes("﻿1\r\n00:00:00,000 --> 00:00:02,000\r\nfirst\r\n  second \r\n\r\n\r\n"
                      "00:00:06.000 --> 00:00:08,000\r\nthird\r\n\r\n3\r\n"
                      "01:02:03,450 --> 01:02:05,000\r\nfourth\r\n".encode("utf-8"))
-    assert cli.srt_cues(path) == [{"start": 0.0, "text": "first second"},
-                                  {"start": 6.0, "text": "third"},
-                                  {"start": 3723.45, "text": "fourth"}]
+    assert merge.srt_cues(path) == [{"start": 0.0, "text": "first second"},
+                                    {"start": 6.0, "text": "third"},
+                                    {"start": 3723.45, "text": "fourth"}]
     path.write_text("1\n00:00:00,000 --> 00:00:01,000\nx\n\nnot a block\nat all\n",
                     encoding="utf-8")
     with pytest.raises(ValueError, match=r"x.srt is not an SRT file \(block 2: 'not a block'\)"):
-        cli.srt_cues(path)
+        merge.srt_cues(path)
     path.write_text("", encoding="utf-8")
     with pytest.raises(ValueError, match="x.srt is not an SRT file"):
-        cli.srt_cues(path)
+        merge.srt_cues(path)
     path.write_text("1\n2\n00:00:00,000 --> 00:00:01,000\nx\n", encoding="utf-8")
     with pytest.raises(ValueError, match="not an SRT file"):   # the timing line comes second at most
-        cli.srt_cues(path)
+        merge.srt_cues(path)
 
 
 def test_a_pattern_merges_every_file(capsys, tmp_path, saved):

@@ -7,7 +7,7 @@ import shlex
 
 import pytest
 
-from yt2html import cli, common, fetching, index, render, videofile
+from yt2html import cli, common, fetching, index, render, show, videofile
 
 ID = "TESTVIDEO01"
 OTHER = "OTHERVIDEO1"
@@ -222,14 +222,14 @@ def test_data_folded_as_the_downloaded_row_and_in_full(capsys, tmp_path, info):
         {"date": "2026-11-25", "time": "18:40", "refreshed": True, "comments": {"new": 2}},
         {"date": "2026-11-26", "time": "09:05", "unavailable": True}]
     data[common.UNAVAILABLE_KEY] = {"status": "private", "reason": "Private <video>"}
-    assert cli.show_data(data)[1:] == [
+    assert show.show_data(data)[1:] == [
         "updated or refreshed 2× (24.11–25.11.2026), last 25.11.2026 18:40",
         "no longer on YouTube 26.11.2026 09:05",
         "no longer on YouTube: Private <video>"]          # not escaped, said once
     # the page's row: YouTube's words escaped
     assert render.folded_runs(data[common.UPDATES_KEY], {2: "Private <video>"})[-1] == (
         "no longer on YouTube 26.11.2026 09:05 “Private &lt;video&gt;”")
-    assert cli.show_data(data, "full")[1:] == [
+    assert show.show_data(data, "full")[1:] == [
         "updated 24.11.2026 10:12 (translation pl)",
         "refreshed 25.11.2026 18:40 (2 new comments)",
         "no longer on YouTube 26.11.2026 09:05",
@@ -342,10 +342,10 @@ def test_the_hints_keep_the_page_as_it_is(capsys, tmp_path, saved, youtube):
 
 def test_the_hints_for_a_page_without_a_transcript(tmp_path, info):
     options = {"schema": 1, "transcript": "", "sections": "", "page": "", "original": {}}
-    assert cli.kept_page(options, "dual:fr") == " --transcript plain,dual:fr"
-    assert cli.kept_page(options) == ""
-    assert cli.kept_page(options, load=True) == " --json use"
-    assert cli.kept_page(None, load=True) == " --json use --transcript"   # as before
+    assert common.kept_page(options, "dual:fr") == " --transcript plain,dual:fr"
+    assert common.kept_page(options) == ""
+    assert common.kept_page(options, load=True) == " --json use"
+    assert common.kept_page(None, load=True) == " --json use --transcript"   # as before
 
 
 def test_a_page_not_made_from_its_data(capsys, tmp_path, saved):
@@ -493,7 +493,7 @@ def test_the_full_map_has_the_formats_as_saved(capsys, tmp_path, saved):
      ("video file", "not saved", ["HTTP Error 403: Forbidden, 23.11.2026"])),
 ])
 def test_the_state_of_each_part(info, change, row):
-    rows = cli.show_contents({**info, **change})
+    rows = show.show_contents({**info, **change})
     assert row in rows
     assert [label for label, _, _ in rows if label == row[0]] == [row[0]]   # once
 
@@ -505,7 +505,7 @@ def test_chapters_without_the_video_page_and_a_translation_partly_saved(info):
                                 "own": {"file": "x.fr.own.srt"}}}
     info[common.NOT_SAVED_KEY] = {**FAILED[common.NOT_SAVED_KEY], "transcript fr": {
         "reason": "YouTube refused to send it", "date": "2026-11-14", "again": True}}
-    rows = cli.show_contents(info)
+    rows = show.show_contents(info)
     assert ("markers", "saved", ["chapters (3), origin unknown; walkthroughs (1)"]) in rows
     assert ("transcript fr", "partly saved",
             ["own translation; not saved: YouTube refused to send it, 14.11.2026"]) in rows
@@ -513,17 +513,17 @@ def test_chapters_without_the_video_page_and_a_translation_partly_saved(info):
 
 def test_a_note_no_part_reads_is_shown_too(info):
     info[common.NOT_SAVED_KEY] = {"thumbnail": {"reason": "HTTP 404", "again": False}}
-    assert cli.show_contents(info)[-1] == ("thumbnail", "not saved",
-                                           ["HTTP 404 (not asked for again)"])
+    assert show.show_contents(info)[-1] == ("thumbnail", "not saved",
+                                            ["HTTP 404 (not asked for again)"])
 
 
 def test_a_transcript_noted_as_missing_without_a_reason(info):
     del info[common.TRANSCRIPT_KEY]
     info[common.NOT_SAVED_KEY] = {"transcript": {"again": False}}
     assert ("transcript", "not saved", ["reason unknown (not asked for again)"]) in \
-        cli.show_contents(info)
+        show.show_contents(info)
     del info[common.NOT_SAVED_KEY]
-    rows = cli.show_contents(info)
+    rows = show.show_contents(info)
     assert ("transcript", "not asked for", []) in rows
     assert not [label for label, _, _ in rows if label.startswith("transcript ")]
 
@@ -569,18 +569,18 @@ def test_brief(capsys, tmp_path, saved, info):
 
 
 def test_a_long_line_puts_its_remark_below_and_nothing_else():
-    width = cli.SHOW_WIDTH - cli.SHOW_INDENT
+    width = show.SHOW_WIDTH - show.SHOW_INDENT
     short = ("transcript it", "not saved", ["YouTube has none (not asked for again)"])
     long_reason = "x" * (width - 40)
     long_row = ("transcript it", "not saved", [f"{long_reason} (not asked for again)"])
-    assert cli.contents_lines([short]) == [
+    assert show.contents_lines([short]) == [
         "transcript it       not saved: YouTube has none (not asked for again)"]
-    assert cli.contents_lines([long_row]) == [
+    assert show.contents_lines([long_row]) == [
         f"transcript it       not saved: {long_reason}",
         "                    (not asked for again)"]
     # a long name has no remark to move: it stays whole
     name = ("video file", "saved", ["y" * width])
-    assert cli.contents_lines([name]) == [f"video file          saved: {'y' * width}"]
+    assert show.contents_lines([name]) == [f"video file          saved: {'y' * width}"]
 
 
 def test_the_texts_of_show_fit_the_width(info):
@@ -600,8 +600,8 @@ def test_the_texts_of_show_fit_the_width(info):
                                           "reason": "YouTube offers no such audio track",
                                           "date": "2026-11-22", "again": False}}}]
     for change in states:
-        for line in cli.contents_lines(cli.show_contents({**info, **change})):
-            assert cli.SHOW_INDENT + len(line) <= cli.SHOW_WIDTH, line
+        for line in show.contents_lines(show.show_contents({**info, **change})):
+            assert show.SHOW_INDENT + len(line) <= show.SHOW_WIDTH, line
 
 
 def test_the_parts_of_a_copy_as_development_names_them():
@@ -610,17 +610,17 @@ def test_the_parts_of_a_copy_as_development_names_them():
     text = (Path(__file__).parent.parent / "docs" / "DEVELOPMENT.md").read_text(encoding="utf-8")
     part = text.split("### The parts of a copy")[1].split("\n#")[0]
     named = [line.split("`")[1] for line in part.splitlines() if line.startswith("| `")]
-    assert named == [name for name, _, _ in cli.ELEMENTS]
+    assert named == [name for name, _, _ in show.ELEMENTS]
 
 
 def test_a_line_of_exactly_the_width_stays_whole():
-    width = cli.SHOW_WIDTH - cli.SHOW_INDENT
+    width = show.SHOW_WIDTH - show.SHOW_INDENT
     head = "transcript it       not saved: "
     remark = " (not asked for again)"
     reason = "x" * (width - len(head) - len(remark))
     line = head + reason + remark
     assert len(line) == width
-    assert cli.contents_lines([("transcript it", "not saved", [reason + remark])]) == [line]
+    assert show.contents_lines([("transcript it", "not saved", [reason + remark])]) == [line]
 
 
 def test_a_part_only_partly_saved_counts_in_the_summary(capsys, tmp_path, saved):
@@ -635,7 +635,7 @@ def test_a_part_only_partly_saved_counts_in_the_summary(capsys, tmp_path, saved)
 def test_a_transcript_by_the_author(info):
     info[common.TRANSCRIPT_KEY]["kind"] = "manual"
     assert ("transcript", "saved", ["en (English, by the author), 3 lines"]) in \
-        cli.show_contents(info)
+        show.show_contents(info)
 
 
 def test_comments_not_all_there_with_the_day(info):
@@ -644,14 +644,14 @@ def test_comments_not_all_there_with_the_day(info):
     info[common.NOT_SAVED_KEY] = {"comments": {"reason": "Comments are turned off.",
                                                "date": "2026-11-20", "again": False}}
     assert ("comments", "not saved", ["Comments are turned off, 20.11.2026",
-                                      "(--json refresh asks again)"]) in cli.show_contents(info)
+                                      "(--json refresh asks again)"]) in show.show_contents(info)
     del info[common.NOT_SAVED_KEY]   # no day (data saved before): YouTube's text as it is
     assert ("comments", "not saved", ["Comments are turned off.",
-                                      "(--json refresh asks again)"]) in cli.show_contents(info)
+                                      "(--json refresh asks again)"]) in show.show_contents(info)
     info.update(comments=info["comments"] or [{"id": "a", "text": "x"}], comment_count=None)
     info[common.NOT_SAVED_KEY] = {"comments": {"reason": "interrupted (Ctrl+C)",
                                                "date": "2026-11-21", "again": True}}
-    rows = cli.show_contents(info)
+    rows = show.show_contents(info)
     assert ("comments", "partly saved", ["1 of 9, interrupted (Ctrl+C), 21.11.2026",
                                          "(--json refresh gets the rest)"]) in rows
 
@@ -743,15 +743,15 @@ def test_the_images_in_contents(capsys, tmp_path, saved):
     html.unlink()   # no page: no line
     code, out = run(capsys, ID, "-o", str(tmp_path), "--json", "show:full")
     assert "images" not in out.split("  Next to it:")[0]
-    assert cli.contents_images({}, {}, {"avatars": {"reason": "r"}}) == [
+    assert show.contents_images({}, {}, {"avatars": {"reason": "r"}}) == [
         ("images", "partly saved", ["r", "(each page build tries again)"])]
 
 
 def test_all_images_missing_fit_the_width(info):
     notes = {key: {"reason": f"120 of 120 {key}{render.IMAGES_MISSING}", "date": "2026-11-27"}
              for key in render.IMAGE_PARTS}
-    for line in cli.contents_lines(cli.contents_images(info, {}, notes)):
-        assert cli.SHOW_INDENT + len(line) <= cli.SHOW_WIDTH, line
+    for line in show.contents_lines(show.contents_images(info, {}, notes)):
+        assert show.SHOW_INDENT + len(line) <= show.SHOW_WIDTH, line
 
 
 def test_the_hints_in_the_current_folder(capsys, tmp_path, saved, monkeypatch):
@@ -765,7 +765,7 @@ def test_the_hints_in_the_current_folder(capsys, tmp_path, saved, monkeypatch):
     code, out = run(capsys, saved.name, "--json", "show")
     assert f"(to try again: yt2html {ID} --json add --video audio:de)" in out
     assert f'(to make the page: yt2html "{saved.name}" --json use --transcript)' in out
-    assert cli.show_hints(dict(data, id="-abcdefghij"), tmp_path) == [
+    assert show.show_hints(dict(data, id="-abcdefghij"), tmp_path) == [
         f'to try again: yt2html https://www.youtube.com/watch?v=-abcdefghij -o "{tmp_path}" '
         f'--json add --video audio:de']
 
@@ -780,7 +780,7 @@ def test_the_summary_counts_each_quality():
     found = [video("720p, 30 fps"), video("1080p, 25 fps"), video("720p, 30 fps"),
              video("480p, 15 fps", described=False)]
     assert ("video in 4 (1080p 25 fps: 1; 720p 30 fps: 2; 480p 15 fps: 1; 1 not described)"
-            in cli.show_summary(found, []))
+            in show.show_summary(found, []))
 
 
 def test_the_same_hint_once(tmp_path, monkeypatch):
@@ -789,9 +789,9 @@ def test_the_same_hint_once(tmp_path, monkeypatch):
     info = {"id": ID, common.NOT_SAVED_KEY: {
         "transcript de": {"reason": "refused", "date": "2026-12-08", "again": True},
         "transcript ru": {"reason": "refused", "date": "2026-12-08", "again": True}}}
-    assert len(cli.show_hints(info, tmp_path)) == 2   # no page: one version each
+    assert len(show.show_hints(info, tmp_path)) == 2   # no page: one version each
     monkeypatch.setattr(render, "read_page_options",
                         lambda page: {"transcript": "plain,dual:de,dual:ru,toc", "page": ""})
-    assert cli.show_hints(info, tmp_path, tmp_path / "page.html") == [
+    assert show.show_hints(info, tmp_path, tmp_path / "page.html") == [
         f'to try again: yt2html {ID} -o "{tmp_path}" --json add --transcript '
         f"plain,dual:de,dual:ru,toc"]

@@ -9,13 +9,15 @@ avatars, photos) are embedded as data URIs, so the result is one file that
 works offline, like a page saved with SingleFile. The video itself is not
 downloaded.
 
-Layout of this file: a video's data put together; --video formats and
---json show; --json add and --json merge; the options and the run. The
-settings, the keys of the data and the formatting helpers are in common.py,
-what comes from YouTube and how (yt-dlp, the watch page, images) in
-fetching.py, the transcript in transcripts.py, the saved data in
-datafile.py, the video file in videofile.py, the page in render.py, the
-players in player.py, the index of a list file in index.py.
+This file is the command itself: a video's data put together, the runs
+of --video formats and --json show, one video's page made, added to,
+refreshed or merged (archive()), the options, and the run. The parts are
+modules of their own: the settings, the keys of the data and the helpers
+in common.py, what comes from YouTube and how in fetching.py, the
+transcript in transcripts.py, the saved data in datafile.py, the video
+file in videofile.py, the players in player.py, the page in render.py,
+--json show in show.py, --json merge in merge.py, the index of a list
+file in index.py.
 
 Usage (installed as a command, or with "uv run yt2html" in the project):
     yt2html URL [URL ...] [options]
@@ -35,13 +37,12 @@ import re
 import subprocess
 import sys
 import time
-from collections import Counter
 from pathlib import Path
 
 import yt_dlp
 
 import yt2html
-from yt2html import common, datafile, fetching, render, transcripts, videofile
+from yt2html import common, datafile, fetching, index, merge, render, show, transcripts, videofile
 
 
 # --------------------------------------------------------------------------
@@ -107,7 +108,7 @@ def fetch_info(url: str, args: argparse.Namespace) -> dict:
 
 
 # --------------------------------------------------------------------------
-# --video formats, --json show
+# The runs of --video formats and --json show
 # --------------------------------------------------------------------------
 
 def list_formats(args: argparse.Namespace) -> int:
@@ -149,510 +150,6 @@ def list_formats(args: argparse.Namespace) -> int:
     return 1 if failed else 0
 
 
-# --json show (the user's decisions, 25.11.2026): what the saved data hold,
-# by the four options, with the files next to them; read only, without YouTube.
-
-SRT_KIND = re.compile(rf"\.({common.LANGUAGE_CODE_PATTERN})\."
-                      r"(author|auto-generated|translated|own|fixed)\.srt$", re.IGNORECASE)
-SHOW_INDENT = 14   # "  Next to it: " and the lines under it
-
-
-def show_lines(label: str, lines: list[str]) -> list[str]:
-    """One part of a video's block: the label, then its lines under each other."""
-    lines = lines or ["none"]
-    head = f"  {label + ':':<{SHOW_INDENT - 2}}"
-    return [head + lines[0]] + [" " * SHOW_INDENT + line for line in lines[1:]]
-
-
-def show_data(info: dict, level: str = "standard") -> list[str]:
-    """The Data part: the download and the later runs (the playlist is in
-    Contents). show:full names each run with its time and what it did;
-    standard folds them as the Downloaded row does (folded_runs(); the user,
-    07.12.2026 and 13.12.2026: what they added is in Contents)."""
-    epoch = info.get("epoch")
-    when = (render.date_time(dt.datetime.fromtimestamp(epoch)) if epoch else
-            common.format_date(info[common.ARCHIVED_KEY]) if info.get(common.ARCHIVED_KEY) else "date unknown")
-    version = (info.get(common.DOWNLOAD_KEY) or {}).get("yt2html")
-    updates, before, first = datafile.copy_runs(info)
-    lines = [f"downloaded {when}" + (f" (yt2html {version})" if version else "")
-             + (", again (--page ovr)" if first else "")]
-
-    def run_line(update: dict) -> str:
-        done = list(update.get("added") or [])
-        comments = update.get("comments") or {}
-        done += [common.plural(comments[key], word) + after for key, word, after in
-                 (("new", "new comment", ""), ("gone", "comment", " gone"),
-                  ("back", "comment", " back")) if comments.get(key)]
-        return (f"{datafile.run_event(update)} {common.format_date(update['date'])} "
-                f"{update.get('time') or ''}".rstrip()
-                + (f" ({', '.join(done)})" if done else ""))
-
-    def runs(updates: list[dict]) -> list[str]:
-        return ([run_line(update) for update in updates] if level == "full"
-                else render.folded_runs(updates, {}))
-
-    lines += runs(updates)
-    if first:   # the copies before this one
-        lines += [f"before it: downloaded {common.format_date(first)}"]
-        lines += [f"before it: {line}" for line in runs(before)]
-    unavailable = info.get(common.UNAVAILABLE_KEY)
-    if unavailable:
-        lines.append(f"no longer on YouTube: {unavailable.get('reason') or 'reason unknown'}")
-    return lines
-
-
-# The state of a part of the copy (notes 5.4, the user's decisions 26.11.2026):
-# what the data hold, what a command asked for and did not get (NOT_SAVED_KEY),
-# and, for the full map only, what no command asked for.
-SAVED, PARTLY_SAVED, NOT_SAVED, NOT_ASKED = "saved", "partly saved", "not saved", "not asked for"
-CONTENTS_LABEL_WIDTH = 18   # "extra audio en", "transcript fr"; a longer label shifts its line
-SHOW_LEVELS = ("brief", "standard", "full")   # --json show:LEVEL; standard when not given
-
-
-def gap_state_text(entry: dict) -> str:
-    """A NOT_SAVED_KEY entry for Contents: the reason, the day, and whether
-    the same command asks for it again."""
-    day = f", {common.format_date(entry['date'])}" if entry.get("date") else ""
-    return (f"{entry.get('reason') or 'reason unknown'}{day}"
-            + ("" if entry.get("again") else " (not asked for again)"))
-
-
-def contents_playlist(info: dict, gaps: dict, page=None) -> list[tuple]:
-    playlist = info.get(common.PLAYLIST_KEY)
-    if not playlist:
-        return [("playlist", NOT_ASKED, ["downloaded on its own"])]
-    return [("playlist", SAVED, [f"video {playlist.get('position') or '?'} of "
-                                 f"{playlist.get('count') or '?'} in "
-                                 f"{playlist.get('title') or playlist.get('id') or '?'}"])]
-
-
-def contents_video_page(info: dict, gaps: dict, page=None) -> list[tuple]:
-    status = fetching.watch_page_status(info)
-    if status == "read":
-        return [("video page", SAVED, [])]
-    note = gaps.get(common.WATCH_PAGE_GAP) or {}
-    day = f", {common.format_date(note['date'])}" if note.get("date") else ""
-    if status == "partial":
-        return [("video page", PARTLY_SAVED,
-                 [f"{note.get('reason')}{day}", "(transcript language guessed)"])]
-    return [("video page", NOT_SAVED, [f"{note.get('reason')}{day}",
-                                       "(--page ovr downloads it anew)"])]
-
-
-def contents_markers(info: dict, gaps: dict, page=None) -> list[tuple]:
-    """Chapters first, then the other timestamp lists, as in "About this copy"."""
-    lists = fetching.marker_lists_of(info)
-    read = fetching.watch_page_status(info) != "failed"
-    parts = []
-    for item in sorted(lists, key=lambda m: m.get("id") != "chapters"):
-        count = len(item.get("items") or [])
-        if item.get("id") == "chapters":
-            origin = (render.CHAPTER_ORIGINS.get(item.get("source"), "origin unclear") if read
-                      else "origin unknown")
-            parts.append(f"chapters ({count}), {origin}")
-        else:
-            parts.append(f"{(item.get('title') or 'timestamps').lower()} ({count})")
-    earlier = fetching.earlier_markers(info)
-    return [("markers", SAVED, ["; ".join(parts) or "none"]
-             + ([f"earlier: {earlier}"] if earlier else []))]
-
-
-def contents_cards(info: dict, gaps: dict, page=None) -> list[tuple]:
-    if common.CARDS_KEY in info:
-        cards = info[common.CARDS_KEY]
-        return [("info cards", SAVED, [str(len(cards)) if cards else "none"])]
-    if common.CARDS_GAP in gaps:
-        return [("info cards", NOT_SAVED, [gap_state_text(gaps[common.CARDS_GAP])])]
-    return [("info cards", NOT_ASKED, [])]
-
-
-def contents_transcript(info: dict, gaps: dict, page=None) -> list[tuple]:
-    """The transcript, then each of its sources (a translation, YouTube's or
-    one's own, subtitles of their own) with what is noted of it."""
-    note = transcripts.transcript_gap(info)
-    if not info.get(common.TRANSCRIPT_KEY):
-        rows = [("transcript", NOT_SAVED, [gap_state_text(note)]) if note else
-                ("transcript", NOT_ASKED, [])]
-    else:
-        transcript = info[common.TRANSCRIPT_KEY]
-        kind = "auto-generated" if transcript.get("kind") == "auto" else "by the author"
-        name = transcript.get("name") or transcript.get("language") or "language unknown"
-        rows = [("transcript", SAVED,
-                 [f"{transcript.get('language') or '?'} ({name}, {kind}), "
-                  f"{common.plural(len(transcript.get('cues') or []), 'line')}"])]
-    transcript = info.get(common.TRANSCRIPT_KEY) or {}
-    youtube, own = transcripts.translations_of(transcript), transcripts.own_of(transcript)
-    tracks = transcript.get("tracks") or {}
-    noted = transcripts.transcript_gaps(info)
-    for source in sorted(set(youtube) | set(own) | set(tracks) | set(noted)):
-        saved = []
-        if source in youtube:
-            saved.append("YouTube's translation")
-        if source in own:
-            day = (own[source].get("own") or {}).get("date")
-            saved.append("own translation" + (f", {common.format_date(day)}" if day else ""))
-        if source in tracks:
-            saved.append("subtitles of their own")
-        note = noted.get(source)
-        if saved and note:
-            rows.append((f"transcript {source}", PARTLY_SAVED,
-                         ["; ".join(saved) + f"; not saved: {gap_state_text(note)}"]))
-        elif saved:
-            rows.append((f"transcript {source}", SAVED, ["; ".join(saved)]))
-        else:
-            rows.append((f"transcript {source}", NOT_SAVED, [gap_state_text(note)]))
-    return rows
-
-
-def contents_comments(info: dict, gaps: dict, page=None) -> list[tuple]:
-    status = datafile.comment_status(info)
-    if status == "not-downloaded":
-        return [("comments", NOT_ASKED, ["--page comments:no"])]
-    note = gaps.get(common.COMMENTS_GAP) or {}
-    day = f", {common.format_date(note['date'])}" if note.get("date") else ""
-    if status in ("turned-off", "unavailable"):
-        reason = datafile.comments_gap_reason(info) or ""
-        return [("comments", NOT_SAVED, [f"{reason.rstrip('.') if day else reason}{day}",
-                                         "(--json refresh asks again)"])]
-    saved = info["comments"]
-    count_text, _ = fetching.youtube_comment_count(info)
-    text = f"{len(saved)}" + (f" of {count_text}" if count_text else "")
-    text += {"complete": "", "interrupted": ", interrupted (Ctrl+C)",
-             "limited": f", limited to {info.get(common.LIMIT_KEY)}"}[status]
-    if empty := render.empty_threads(saved):
-        text += f", replies of {common.plural(empty, 'thread')} not received"
-    gone = sum(1 for c in saved if c.get(common.MISSING_SINCE_KEY))
-    if gone:
-        text += f", {gone} not on YouTube"
-    texts = [text + (day if status == "interrupted" else "")]
-    if status == "interrupted":
-        texts.append("(--json refresh gets the rest)")
-    closed = info.get(common.COMMENTS_CLOSED_KEY) or []
-    if closed and not closed[-1].get("until"):
-        texts.append(f"turned off on YouTube since {common.format_date(closed[-1]['from'])}")
-    return [("comments", PARTLY_SAVED if status == "interrupted" else SAVED, texts)]
-
-
-def contents_images(info: dict, gaps: dict, page=None) -> list[tuple]:
-    """The images, from the notes the page keeps (`page`: page_image_notes(),
-    None without a page or its notes: no line)."""
-    if page is None:
-        return []
-    notes = [page[key] for key in render.IMAGE_PARTS if key in page]
-    if not notes:
-        return [("images", SAVED, [])]
-    days = sorted(n["date"] for n in notes if n.get("date"))
-    return [("images", PARTLY_SAVED, [n.get("reason") or "reason unknown" for n in notes]
-             + [(f"(since {common.format_date(days[0])}; " if days else "(")
-                + "each page build tries again)"])]
-
-
-def contents_video_file(info: dict, gaps: dict, page=None) -> list[tuple]:
-    record = info.get(common.VIDEO_KEY) or {}
-    video = record.get("video") or {}
-    note = gaps.get("video")
-    rows = []
-    if video:
-        what = " ".join(str(v) for v in (video.get("quality"), video.get("codec")) if v)
-        if video.get("audio"):
-            what += f" + {video['audio']}" + (f" {video['audio_codec']}"
-                                               if video.get("audio_codec") else "")
-        when = common.format_date(video["date"]) if video.get("date") else "found next to the page"
-        parameters = render.video_parameters(info)
-        rows.append(("video file", SAVED, [f"{what or video.get('file') or 'video'}, {when}"
-                                           + (f" (--video {parameters})" if parameters else "")]))
-    elif note:
-        rows.append(("video file", NOT_SAVED, [gap_state_text(note)]))
-    else:
-        rows.append(("video file", NOT_ASKED, []))
-    return rows
-
-
-def contents_extra_audio(info: dict, gaps: dict, page=None) -> list[tuple]:
-    rows = [(f"extra audio {track['audio']}", SAVED, [track["role"]] if track.get("role") else [])
-            for track in (info.get(common.VIDEO_KEY) or {}).get("extra_audio") or []]
-    rows += [(f"extra audio {key.partition(' ')[2]}", NOT_SAVED, [gap_state_text(entry)])
-             for key, entry in sorted(gaps.items()) if key.partition(" ")[0] == "audio"]
-    return rows or [("extra audio", NOT_ASKED, [])]
-
-
-# The parts of a copy, in the order of "About this copy" (notes 5.4, the user's
-# decisions 26.11.2026): its name in --json show, the first word of the
-# NOT_SAVED_KEY entries it reads ("" for none), and how to tell its state.
-# The list is the one place that knows them (docs/DEVELOPMENT.md, *The parts
-# of a copy*, names the same ones; a test keeps the two together).
-ELEMENTS = (
-    ("playlist", "", contents_playlist),
-    ("video page", "watch", contents_video_page),
-    ("markers", "", contents_markers),
-    ("info cards", "cards", contents_cards),
-    ("transcript", "transcript", contents_transcript),
-    ("comments", "comments", contents_comments),
-    ("images", "", contents_images),
-    ("video file", common.VIDEO_GAP, contents_video_file),
-    ("extra audio", "audio", contents_extra_audio),
-)
-
-
-def show_contents(info: dict, page=None) -> list[tuple]:
-    """Each part of the copy (ELEMENTS) with its state: [(label, state,
-    [text, …])]; a note no part reads comes last under its own key, so
-    nothing noted is left out. `page`: the image notes of the page next to
-    the data (contents_images())."""
-    gaps = info.get(common.NOT_SAVED_KEY) or {}
-    rows = [row for _, _, describe in ELEMENTS for row in describe(info, gaps, page)]
-    owned = {notes for _, notes, _ in ELEMENTS if notes}
-    rows += [(key, NOT_SAVED, [gap_state_text(entry)]) for key, entry in sorted(gaps.items())
-             if key.partition(" ")[0] not in owned]
-    return rows
-
-
-SHOW_WIDTH = 100   # a line of --json show, at most, unless a name or YouTube's text is longer
-
-
-def contents_lines(rows: list[tuple]) -> list[str]:
-    """The Contents part's lines: the label in its column, the state and
-    what it holds; more lines under the text. A line longer than SHOW_WIDTH
-    puts its closing remark in brackets on the next line (nothing else is
-    broken: names and commands stay whole, to be found and copied)."""
-    lines = []
-    for label, state, texts in rows:
-        head = f"{label:<{CONTENTS_LABEL_WIDTH}}  "
-        texts = [text for text in texts if text]
-        first = head + state + (f": {texts[0]}" if texts else "")
-        remark = re.search(r" (\([^()]*\))$", first)
-        if remark and SHOW_INDENT + len(first) > SHOW_WIDTH:
-            first, texts = first[:remark.start()], texts[:1] + [remark.group(1)] + texts[1:]
-        lines.append(first)
-        lines += [" " * len(head) + text for text in texts[1:]]
-    return lines
-
-
-def show_versions(transcript: dict) -> list[str]:
-    """The --transcript versions --json use can show from the data: plain
-    and timed, then for each source the shortest version that takes it
-    (dual for a translation, plain for subtitles of their own)."""
-    if not transcript.get("cues"):
-        return []
-    versions = ["plain", "timed"]
-    if transcripts.has_fixes(transcript):   # the corrected original, and YouTube's text beside it
-        language = transcript.get("language") or "und"
-        versions += [f"timed:{language}.fixed", f"timed:{language}.{transcripts.original_kind(transcript)}"]
-    youtube, own = transcripts.translations_of(transcript), transcripts.own_of(transcript)
-    for code in sorted(set(youtube) | set(own)):
-        if code in own:
-            versions.append(f"dual:{code}")
-        if code in youtube:
-            versions.append(f"dual:{code}.translated" if code in own else f"dual:{code}")
-    versions += [f"plain:{key}" for key in sorted(transcript.get("tracks") or {})]
-    return versions
-
-
-def show_transcript(info: dict) -> list[str]:
-    """The Transcript part, beside Contents: the corrections and the versions
-    --json use can show; none without a transcript."""
-    transcript = info.get(common.TRANSCRIPT_KEY)
-    if not transcript:
-        return []
-    lines = []
-    fixed = transcript.get("fixed") or {}
-    if fixed.get("cues"):
-        lines.append(f"corrections: {fixed.get('file') or 'file unknown'}"
-                     + (f" ({common.format_date(fixed['date'])})" if fixed.get("date") else ""))
-    lines.append("possible: " + (", ".join(show_versions(transcript)) or "none"))
-    return lines
-
-
-def kept_page(options: dict | None, version: str | None = None, load: bool = False) -> str:
-    """The --page and --transcript that make the page again as it is, from
-    its options (read_page_options(); the user, 17.12.2026: a command that
-    asks again must not take the page's sections away), with `version` added
-    to its versions and, with `load`, --json use first. For a page without
-    options (or none): as before, `version` beside the original, or the
-    transcript with load."""
-    if options is None:
-        return ((" --json use" if load else "")
-                + (f" --transcript plain,{version}" if version else
-                   " --transcript" if load else ""))
-    versions = [item for item in (options.get("transcript") or "").split(",") if item]
-    if version and version not in versions:
-        versions = (versions or ["plain"]) + [version]
-    return ((" --json use" if load else "")
-            + (f" --page {options['page']}" if options.get("page") else "")
-            + (f" --transcript {','.join(versions)}" if versions else ""))
-
-def again_as_it_is(page: Path | None) -> str:
-    """The --json use that makes a page from its data again as it is: with
-    the page's own options (use:kept; the user, 28.12.2026), else (no page)
-    with the transcript."""
-    return " --json use:kept" if page else kept_page(None, load=True)
-
-
-def show_hints(info: dict, folder: Path = Path(common.DEFAULT_OUTPUT_DIR),
-               page: Path | None = None) -> list[str]:
-    """The commands that ask again for what is noted with `again`, for data
-    in `folder` (review D1: with its -o, and an id starting with "-" as an
-    address), keeping the `page` next to them as it is (kept_page()). A
-    translation into a language of one's own translation is named
-    `.translated`: without a kind the version takes one's own
-    (source_keys()). Each command once: a page that shows both of two
-    refused translations gives the same one for each (the user, 30.12.2026)."""
-    hints = []
-    video = common.command_source(info.get("id") or "") + folder_option(folder)
-    own = transcripts.own_of(info.get(common.TRANSCRIPT_KEY) or {})
-    options = render.read_page_options(page)
-    for key, entry in sorted((info.get(common.NOT_SAVED_KEY) or {}).items()):
-        kind, _, source = key.partition(" ")
-        if entry.get("again") and source and kind == "transcript":
-            version = (f"plain:{source}" if "." in source else
-                       f"dual:{source}.translated" if source in own else f"dual:{source}")
-            hints.append(f"to try again: yt2html {video} --json add{kept_page(options, version)}")
-        elif entry.get("again") and kind == "audio":
-            hints.append(f"to try again: yt2html {video} --json add --video audio:{source}"
-                         + kept_page(options))
-        elif entry.get("again") and key == common.VIDEO_GAP:
-            parameters = render.video_parameters(info)
-            hints.append(f"to try again: yt2html {video} --json add --video"
-                         + (f" {parameters}" if parameters else "") + kept_page(options))
-    return list(dict.fromkeys(hints))
-
-
-def show_files(info: dict, folder: Path, mark: str | None = None) -> tuple[list[str], dict]:
-    """The Next to it part: the page (whether it was made from these data,
-    `mark`: made_from()), the video files (whether the data describe them:
-    the Video file row and the yellow marks need it), the extra audio and the
-    SRT files; and what the summary counts."""
-    ident = info.get("id")
-    record = info.get(common.VIDEO_KEY) or {}
-    video = record.get("video") or {}
-    pages = common.files_with_id(folder, ident, (".html",))
-    found = {"page": bool(pages), "behind": bool(pages) and not render.made_from(pages[0], mark)}
-    parts = ["no page" if not pages else
-             "page (not made from these data)" if found["behind"] else "page"]
-    videos = videofile.video_files(folder, ident)
-    found["described"] = False
-    for path in videos:
-        same = bool(video.get("quality")) and video.get("size") == path.stat().st_size
-        found["described"] = found["described"] or same
-        parts.append(f"{path.suffix.lstrip('.')} ({'described' if same else 'not described'})")
-    missing = [video["file"]] if video.get("file") and not videos else []
-    for track in record.get("extra_audio") or []:
-        key = (track["audio"], track.get("role"))
-        if common.file_by_suffix(folder, ident, videofile.audio_suffix(key), "audio files"):
-            parts.append(videofile.audio_suffix(key).lstrip("."))
-        else:
-            missing.append(track.get("file") or videofile.audio_suffix(key).lstrip("."))
-    srt = common.files_with_id(folder, ident, (".srt",))
-    if srt:
-        kinds = [f"{m.group(1)} ({m.group(2).lower()})" if (m := SRT_KIND.search(p.name))
-                 else p.name for p in srt]
-        parts.append(f"{common.plural(len(srt), 'SRT')}: {', '.join(kinds)}")
-    lines = [", ".join(parts)]
-    if missing:
-        lines.append("missing: " + ", ".join(missing))
-    found["missing"] = bool(missing)
-    return lines, found
-
-
-def show_block(info: dict, data_path: Path, level: str = "standard") -> tuple[list[str], dict]:
-    """The block of one video at `level` (SHOW_LEVELS: brief is one line),
-    and what the summary counts of it."""
-    size = data_path.stat().st_size
-    size_text = f"{size / 1e6:.1f} MB" if size >= 1e6 else f"{-(-size // 1000)} kB"
-    head = f"{info.get('title') or '(no title)'} [{info.get('id') or '?'}]"
-    pages = common.files_with_id(data_path.parent, info.get("id"), (".html",))
-    rows = show_contents(info, render.page_image_notes(pages[0]) if pages else None)
-    files, found = show_files(info, data_path.parent, render.data_mark(data_path.read_bytes()))
-    record = info.get(common.TRANSCRIPT_KEY) or {}
-    video = (info.get(common.VIDEO_KEY) or {}).get("video") or {}
-    found.update(not_saved=any(state in (NOT_SAVED, PARTLY_SAVED) for _, state, _ in rows),
-                 transcript=bool(record.get("cues")), youtube=sorted(transcripts.translations_of(record)),
-                 own=bool(transcripts.own_of(record)), fixed=bool((record.get("fixed") or {}).get("cues")),
-                 quality=video.get("quality") if info.get(common.VIDEO_KEY) else None,
-                 video=bool(videofile.video_files(data_path.parent, info.get("id"))))
-    if level == "brief":
-        return [f"{head}  {show_brief(rows, found)}"], found
-    if level != "full":
-        rows = [row for row in rows if row[1] != NOT_ASKED]
-    hints = show_hints(info, data_path.parent, pages[0] if pages else None)
-    if not found["page"] or found["behind"]:   # a page there: again as it is
-        hints.append(f'to make the page{" from these data" if found["page"] else ""}: '
-                     f'yt2html "{data_path.name}"{folder_option(data_path.parent)}'
-                     + again_as_it_is(pages[0] if pages else None))
-    transcript = show_transcript(info)
-    # show:full: what --video could take, as YouTube offered it then (the
-    # user, 16.12.2026; --video formats asks YouTube now)
-    day = videofile.formats_day(info)
-    formats = ([f"as on YouTube on {common.format_date(day)} (saved data):" if day
-                else "as on YouTube when saved:"] + videofile.format_list(info, saved=True)[1:]
-               if level == "full" else [])
-    lines = ([f"{head}  ({data_path.name}, {size_text})"]
-             + show_lines("Data", show_data(info, level)) + show_lines("Contents", contents_lines(rows))
-             + (show_lines("Transcript", transcript) if transcript else [])
-             + (show_lines("Formats", formats) if formats else [])
-             + show_lines("Next to it", files) + [f"  ({hint})" for hint in hints])
-    return lines, found
-
-
-def show_brief(rows: list[tuple], found: dict) -> str:
-    """--json show:brief: only what is missing, by the names of Contents,
-    and the page and files next to it; "all saved" when nothing is."""
-    parts = []
-    for state in (NOT_SAVED, PARTLY_SAVED):
-        labels = list(dict.fromkeys(label for label, row_state, _ in rows if row_state == state))
-        if labels:
-            parts.append(f"{state}: {', '.join(labels)}")
-    if not found["page"]:
-        parts.append("no page")
-    elif found["behind"]:
-        parts.append("page not made from these data")
-    if found["missing"]:
-        parts.append("files missing")
-    return "; ".join(parts) or "all saved"
-
-
-def show_summary(found: list[dict], without: list[str]) -> str:
-    """The last line for several videos: what the data and the files have."""
-    parts = []
-    translations = Counter(code for f in found for code in f["youtube"])
-    texts = [f"translation {code} in {n}" for code, n in sorted(translations.items())]
-    for key, word in (("own", "own translations"), ("fixed", "corrections")):
-        n = sum(1 for f in found if f[key])
-        if n:
-            texts.append(f"{word} in {n}")
-    no_transcript = sum(1 for f in found if not f["transcript"])
-    if no_transcript:
-        texts.append(f"no transcript in {no_transcript}")
-    parts.append(", ".join(texts) or "no translations")
-    videos = [f for f in found if f["video"]]
-    if videos:
-        qualities = Counter(f["quality"] for f in videos if f["quality"])
-        # "720p 30 fps: 48": the quality without its comma, the number after a colon,
-        # the items apart by semicolons (the user, 15.12.2026)
-        detail = ["; ".join(f"{q.replace(', ', ' ')}: {n}" for q, n in sorted(
-            qualities.items(), key=lambda item: -int(re.match(r"\d*", item[0]).group() or 0)))]
-        undescribed = sum(1 for f in videos if not f["described"])
-        if undescribed:
-            detail.append(f"{undescribed} not described")
-        detail = "; ".join(d for d in detail if d)
-        parts.append(f"video in {len(videos)}" + (f" ({detail})" if detail else ""))
-    else:
-        parts.append("no video files")
-    for key, word in (("not_saved", "something not saved in"), ("missing", "files missing in")):
-        n = sum(1 for f in found if f[key])
-        if n:
-            parts.append(f"{word} {n}")
-    pages = sum(1 for f in found if not f["page"])
-    if pages:
-        parts.append(f"no page for {pages}")
-    behind = sum(1 for f in found if f["behind"])
-    if behind:
-        parts.append(f"a page not made from its data for {behind}")
-    if without:
-        parts.append(f"no saved data for {len(without)} ({', '.join(without)})")
-    return f"{common.plural(len(found), 'video')}: " + "; ".join(parts)
-
-
 def show_saved(args: argparse.Namespace) -> int:
     """--json show: a block for each saved data file (the sources as for
     --json use, or the videos of --index FILE: its video lines and the
@@ -663,7 +160,6 @@ def show_saved(args: argparse.Namespace) -> int:
     output_dir = Path(args.output_dir)
     without = []
     if args.index is not None:
-        from yt2html import index   # (here: that module imports this one)
         ids, notes = index.saved_list_videos(args)
         for note in notes:
             common.log(note)
@@ -681,7 +177,7 @@ def show_saved(args: argparse.Namespace) -> int:
         try:
             data_path = saved_data_path(source, output_dir)
             info = datafile.read_saved(data_path)
-            lines, facts = show_block(info, data_path, level)
+            lines, facts = show.show_block(info, data_path, level)
         except (OSError, ValueError) as error:
             common.log(f"FAILED: {source}: {getattr(error, 'strerror', None) or error}")
             failed += 1
@@ -692,66 +188,22 @@ def show_saved(args: argparse.Namespace) -> int:
         found.append(facts)
     if len(found) > 1 or (found and without):
         print()
-        print(show_summary(found, without), flush=True)
+        print(show.show_summary(found, without), flush=True)
     elif without:
         print(f"No saved data for {', '.join(without)}.")
     return 1 if failed else 0
 
 
 # --------------------------------------------------------------------------
-# Playlists and what a run learns about them
+# The videos of a playlist in a run
 # --------------------------------------------------------------------------
-#
-# The index of a list file (--index FILE, --index-only FILE) is made by the
-# module index.
-
-class Run:
-    """What this run learned: the playlists read (for "About this copy" of
-    their videos and for the index)."""
-
-    def __init__(self):
-        self.playlists: dict[str, dict] = {}  # playlist id -> its list (read_playlist())
-
-
-# --------------------------------------------------------------------------
-# Command line
-# --------------------------------------------------------------------------
-
-def entry_video_id(entry: dict) -> str | None:
-    """The video id of one entry of a flat playlist, None if it is not a video
-    (e.g. a nested playlist or a channel)."""
-    video_id = entry.get("id") or ""
-    if common.VIDEO_ID.fullmatch(video_id):
-        return video_id
-    return common.video_id_from_url(entry.get("url") or "")
-
-
-def read_playlist(source: str, args: argparse.Namespace, run: Run) -> dict:
-    """Read a playlist's list (no video) and keep it in `run`: its id,
-    title, address, channel (with the link the video pages use), count as
-    YouTube gives it (unavailable videos included), description and the
-    videos ({"id", "url"}, in playlist order, also twice if listed twice)."""
-    common.log(f"Fetching playlist {source}")
-    info = fetching.fetch_playlist(source, args)
-    playlist_id = common.playlist_id_from_url(source) or source
-    ids = [video_id for video_id in map(entry_video_id, info["entries"]) if video_id]
-    section = {"playlist_id": playlist_id, "title": info.get("title") or playlist_id,
-               "url": f"{common.YOUTUBE}/playlist?list={playlist_id}",
-               "channel": info.get("channel") or info.get("uploader"),
-               "channel_url": info.get("channel_url") or info.get("uploader_url"),  # by id first
-               "count": info.get("playlist_count"), "description": info.get("description"),
-               "entries": [{"id": video_id, "url": f"{common.YOUTUBE}/watch?v={video_id}"}
-                           for video_id in ids]}
-    run.playlists[playlist_id] = section
-    return section
-
 
 def playlist_videos(source: str, args: argparse.Namespace, seen: set[str],
-                    run: Run) -> list[str]:
+                    run: fetching.Run) -> list[str]:
     """Watch URLs of the videos of a playlist, without those already in `seen`
     (videos given earlier in this run or twice in the playlist); adds the
     new ones to `seen`."""
-    section = read_playlist(source, args, run)
+    section = fetching.read_playlist(source, args, run)
     urls = []
     for entry in section["entries"]:
         if entry["id"] not in seen:
@@ -764,7 +216,7 @@ def playlist_videos(source: str, args: argparse.Namespace, seen: set[str],
     return urls
 
 
-def playlist_context(run: Run, source: str, url: str) -> dict | None:
+def playlist_context(run: fetching.Run, source: str, url: str) -> dict | None:
     """The playlist a video comes from, for "About this copy": its id, title,
     the video's position (first occurrence) and the number of videos."""
     section = run.playlists.get(common.playlist_id_from_url(source) or source)
@@ -778,7 +230,7 @@ def playlist_context(run: Run, source: str, url: str) -> dict | None:
 
 
 # --------------------------------------------------------------------------
-# --json add: the saved data a source names, the transcript added to them
+# --json add and --page ovr: the saved data a source names, the transcript added, what replaced data held
 # --------------------------------------------------------------------------
 
 def update_data_path(source: str, output_dir: Path) -> Path | None:
@@ -787,12 +239,12 @@ def update_data_path(source: str, output_dir: Path) -> Path | None:
     brackets in the output folder; None when there is none. Raises ValueError
     for a file name that leads nowhere."""
     path = Path(source)
-    other = not_a_page(source)
+    other = render.not_a_page(source)
     if other:   # (an .html file without an id; its page would be read as saved data)
         raise ValueError(other)
     if path.is_file():   # (other names with an id came as URLs: update_source())
         return path
-    if "://" not in source and has_wildcards(source):   # (a URL has its "?")
+    if "://" not in source and common.has_wildcards(source):   # (a URL has its "?")
         raise ValueError(f"no file matches {source}")
     video_id = common.video_id_from_url(source)
     if not video_id:
@@ -848,8 +300,8 @@ def update_transcript(info: dict, args: argparse.Namespace, whole: bool,
                 fetching.set_gaps(info, gaps)
                 return []
             info[common.TRANSCRIPT_KEY] = transcript
-            drop_own_versions(transcript, own, fixed, (saved or {}).get("language"))
-            kept = keep_youtube_translations(transcript, saved or {}, transcripts.split_keys(targets)[0], gaps)
+            merge.drop_own_versions(transcript, own, fixed, (saved or {}).get("language"))
+            kept = merge.keep_youtube_translations(transcript, saved or {}, transcripts.split_keys(targets)[0], gaps)
             fetching.set_gaps(info, gaps)
             return (["transcript"] + [f"translation {language}"
                                       for language in transcripts.translations_of(transcript)
@@ -879,258 +331,86 @@ def update_transcript(info: dict, args: argparse.Namespace, whole: bool,
                    if key not in before])
 
 
-def keep_youtube_translations(transcript: dict, saved: dict, asked: list[str],
-                              gaps: dict) -> set[str]:
-    """--transcript ovr: a translation of YouTube's that the command asks for
-    and that did not come now (refused, or no longer offered) stays as saved
-    when it still fits the transcript downloaded again (the same lines at the
-    same times), instead of its note in `gaps`; one that no longer fits
-    is dropped with a message. Those not asked for go, as ovr asks. Returns
-    the languages kept."""
-    kept = set()
-    earlier = transcripts.translations_of(saved)
-    for language in asked:
-        if language in transcripts.translations_of(transcript) or language not in earlier:
-            continue
-        reason = (gaps.get(transcripts.gap_key(language)) or {}).get("reason")
-        try:
-            check_own_cues(earlier[language].get("cues") or [], transcript)
-        except ValueError as problem:
-            common.log(f"  YouTube's translation into '{language}' did not come now, and the saved "
-                       f"one is dropped: it no longer fits the transcript ({problem}).")
-            continue
-        transcript.setdefault("translations", {})[language] = earlier[language]
-        gaps.pop(transcripts.gap_key(language), None)
-        kept.add(language)
-        common.log(f"  YouTube's translation into '{language}' did not come now"
-                   + (f" ({reason})" if reason else "") + "; the saved one stays.")
-    return kept
-
-
-def drop_own_versions(transcript: dict, own: dict, fixed: dict | None,
-                      language: str | None) -> None:
-    """--transcript ovr replaces what is saved with YouTube's: one's own
-    translations and corrections are dropped, even those that still fit (the
-    user, 07.12.2026: who gives ovr expects it; --json merge brings them
-    back, knowingly). One line says what was dropped and whether it fits the
-    new transcript, by --json merge's rule (check_own_cues())."""
-    def misfit(cues: list) -> str | None:
-        saved = transcript.get("cues") or []
-        if len(cues) != len(saved):
-            return f"{common.plural(len(cues), 'line')} in it, {len(saved)} now"
-        try:
-            check_own_cues(cues, transcript)
-        except ValueError:
-            return "its lines start at other times"
-        return None
-
-    fits, parts = [], []
-    for code, entry in own.items():
-        why = ("the transcript is now in that language"
-               if transcripts.base_language(code) == transcripts.base_language(transcript.get("language"))
-               else misfit(entry.get("cues") or []))
-        if why:
-            parts.append(f"{code} (does not fit: {why})")
-        else:
-            fits.append(code)
-    if fits:
-        parts.insert(0, ", ".join(fits) + (" (fit" if len(fits) > 1 else " (fits")
-                     + " the new transcript)")
-    if (fixed or {}).get("cues"):
-        why = misfit(fixed["cues"])
-        parts.append(f"{language or 'the'} corrections ("
-                     + (f"do not fit: {why})" if why else "fit)"))
-    if parts:
-        common.log("  Note: --transcript ovr: your own versions are dropped: " + ", ".join(parts)
-                   + "; --json merge brings back the ones that fit.")
+def replaced_data_note(path: Path, fresh: dict, video: bool = False) -> str:
+    """--page ovr --json add: the saved data at `path` are replaced by fresh
+    ones; what only they had is lost and named (review A8; the user,
+    27.11.2026), part by part in the order of ELEMENTS: the transcript or what
+    the fresh one lacks, the comments and their history, the info cards, the
+    record of the files still there (of a file deleted: nothing, the user's
+    own decision), the notes of what did not come that this run does not ask
+    for again (`video`: --video is given, so its own notes are made anew).
+    The history of the changes on YouTube is not lost: carry_history()."""
+    old = datafile.readable_saved(path)
+    if old is None:
+        return f"Replacing saved data that could not be read: {path}"
+    lost = []
+    transcript = old.get(common.TRANSCRIPT_KEY) or {}
+    now = fresh.get(common.TRANSCRIPT_KEY) or {}
+    if transcript and not now:
+        lost += datafile.transcript_parts(transcript)
+    elif transcript:
+        own = sorted(transcripts.own_of(transcript))
+        if own:
+            lost.append(f"own translation{'s' if len(own) > 1 else ''} {', '.join(own)}")
+        if (transcript.get("fixed") or {}).get("cues"):
+            lost.append("own corrections of the transcript")
+        youtube = sorted(set(transcripts.translations_of(transcript)) - set(transcripts.translations_of(now)))
+        if youtube:
+            lost.append(f"YouTube's translation{'s' if len(youtube) > 1 else ''} into "
+                        f"{', '.join(youtube)}")
+        tracks = sorted(set(transcript.get("tracks") or {}) - set(now.get("tracks") or {}))
+        if tracks:
+            lost.append(f"subtitles {', '.join(tracks)}")
+    comments = old.get("comments") if isinstance(old.get("comments"), list) else []
+    if comments and not isinstance(fresh.get("comments"), list):
+        lost.append(common.plural(len(comments), "comment"))
+    elif comments:
+        gone = sum(1 for c in comments if c.get(common.MISSING_SINCE_KEY))
+        if gone:
+            lost.append(f"{common.plural(gone, 'comment')} no longer on YouTube")
+        archived = old.get(common.ARCHIVED_KEY) or ""
+        told = sum(1 for c in comments if not c.get(common.MISSING_SINCE_KEY) and (
+            any(c.get(key) for key in (common.EDITS_KEY, common.MISSING_HISTORY_KEY))
+            # added by a refresh, or an earlier, more exact time
+            or (datafile.first_time(c).get("date") or archived) > archived
+            or datafile.first_time(c).get("text", "") != (c.get("_time_text") or "")))
+        if told:
+            lost.append(f"the history of {common.plural(told, 'comment')}")
+    if old.get(common.COMMENTS_CLOSED_KEY):
+        lost.append("when the comments were turned off")
+    if old.get(common.CARDS_KEY) and common.CARDS_KEY not in fresh:
+        lost.append(common.plural(len(old[common.CARDS_KEY]), "info card"))
+    folder, ident = path.parent, old.get("id") or fresh.get("id")
+    record = old.get(common.VIDEO_KEY) or {}
+    files = []
+    if record.get("video") and videofile.video_files(folder, ident):
+        image = record["video"]
+        what = " ".join(str(v) for v in (image.get("quality"), image.get("codec")) if v)
+        files.append("the video file" + (f" ({what})" if what else ""))
+    tracks = [track["audio"] + (f" ({track['role']})" if track.get("role") else "")
+              for track in record.get("extra_audio") or []
+              if common.file_by_suffix(folder, ident, videofile.audio_suffix((track["audio"], track.get("role"))),
+                                       "audio files")]
+    if tracks:
+        files.append(f"extra audio {', '.join(tracks)}")
+    if files:
+        lost.append("the record of " + " and of ".join(files))
+    again = set(fresh.get(common.NOT_SAVED_KEY) or {})
+    notes = sorted(key for key in old.get(common.NOT_SAVED_KEY) or {} if key not in again
+                   and not (video and key.partition(" ")[0] in (common.VIDEO_GAP, "audio")))
+    if notes:
+        lost.append(f"the notes of what did not come: {', '.join(notes)}")
+    try:
+        since = f" from {common.format_date(old.get(common.ARCHIVED_KEY))}" if old.get(common.ARCHIVED_KEY) else ""
+    except ValueError:
+        since = ""
+    return (f"Replacing the saved data{since}: {path}"
+            + (f" (lost: {'; '.join(lost)})" if lost else ""))
 
 
 # --------------------------------------------------------------------------
-# --json merge: a translation of one's own (an SRT file) into the saved data
+# One video: its page made, added to, refreshed, merged (archive())
 # --------------------------------------------------------------------------
-
-# "Title [ID].pl.own.srt", a translation of one's own, and "Title [ID].en.fixed.srt",
-# the transcript with one's own corrections (the user, 25.11.2026): the words set
-# them apart from the kinds of YouTube's subtitles in file names (author,
-# auto-generated, translated)
-OWN_SRT = re.compile(rf"\.({common.LANGUAGE_CODE_PATTERN})\.(own|fixed)\.srt$", re.IGNORECASE)
-SRT_TIMING = re.compile(r"^\s*(\d+):(\d{2}):(\d{2})[,.](\d{3})\s*-->")
-
-
-def srt_cues(path: Path) -> list[dict]:
-    """The lines of an SRT file as transcript cues: [{start (s), text}], the
-    text of a line on one line. Raises ValueError for what is not SRT or a
-    line without text."""
-    raw = path.read_bytes().decode("utf-8-sig").replace("\r\n", "\n").replace("\r", "\n")
-    cues = []
-    for block in re.split(r"\n\s*\n", raw.strip()):
-        lines = block.split("\n")
-        at = next((i for i, line in enumerate(lines[:2]) if SRT_TIMING.match(line)), None)
-        if at is None:
-            raise ValueError(f"{path.name} is not an SRT file (block {len(cues) + 1}: "
-                             f"{lines[0][:40]!r})")
-        h, m, sec, ms = map(int, SRT_TIMING.match(lines[at]).groups())
-        text = " ".join(" ".join(lines[at + 1:]).split())
-        if not text:
-            raise ValueError(f"line {len(cues) + 1} of {path.name} has no text")
-        cues.append({"start": round(h * 3600 + m * 60 + sec + ms / 1000, 3), "text": text})
-    return cues
-
-
-def check_own_cues(cues: list[dict], transcript: dict) -> None:
-    """The translation must have the transcript's lines: as many, each from
-    the same moment (so the file was made from the same captions); raises
-    ValueError otherwise."""
-    saved = transcript.get("cues") or []
-    track = render.transcript_title(transcript, None)
-    if len(cues) != len(saved):
-        raise ValueError(f"{common.plural(len(cues), 'line')} in the file, {len(saved)} in the "
-                         f"transcript ({track}): not made from the transcript's captions")
-    for number, (cue, line) in enumerate(zip(cues, saved), 1):
-        if round(cue["start"] * 1000) != round(float(line.get("start") or 0) * 1000):
-            raise ValueError(f"line {number} starts at {transcripts.srt_time(round(cue['start'] * 1000))}, "
-                             f"the transcript's at {transcripts.srt_time(round(float(line.get('start') or 0) * 1000))} "
-                             f"({track}): not made from the transcript's captions")
-
-
-def merge_fixed(path: Path, info: dict, data_path: Path, transcript: dict, language: str,
-                same: bool, page_next: bool = False, outcome: dict | None = None) -> Path:
-    """--json merge of "Title [ID].en.fixed.srt": the transcript's text with
-    one's own corrections (the user, 25.11.2026: obvious mistakes of
-    automatic captions), at its lines and times, so every translation still
-    fits; kept beside YouTube's text ("fixed"), which stays in the data. The
-    page shows it, with a note. The file merged before, unchanged: the data
-    stay as they are (same_merge())."""
-    if not same:
-        raise ValueError(f"'{language}' is not the language of the transcript "
-                         f"({render.transcript_title(transcript, None)}): corrections are in its "
-                         f"language, "
-                         f"'.{transcript.get('language')}.fixed.srt'; a translation of your own "
-                         f"is '.{language}.own.srt'")
-    cues = srt_cues(path)
-    check_own_cues(cues, transcript)
-    earlier = transcript.get("fixed") or {}
-    if not same_merge(earlier, earlier, cues, path, outcome, "the corrections"):
-        if earlier.get("date"):
-            common.log(f"  Replaces the corrections added on {common.format_date(earlier['date'])}.")
-        transcript["fixed"] = {"cues": cues, "file": path.name,
-                               "date": dt.date.today().isoformat()}
-        datafile.note_update(info, {}, ["own corrections of the transcript"])
-        common.write_atomically(data_path, datafile.data_text(info))
-        common.log(f"Updated metadata: {data_path} (own corrections of the transcript, "
-                   f"{common.plural(len(cues), 'line')})")
-    page = common.existing_page(data_path.parent, info.get("id"))
-    if not page_next and not render.page_shows(page, data_path):
-        folder = folder_option(data_path.parent)
-        common.log(f"  The page is unchanged; to show it: yt2html \"{data_path.name}\"{folder}"
-                   f"{again_as_it_is(page)}")
-    return data_path
-
-
-def same_merge(entry: dict | None, record: dict | None, cues: list[dict], path: Path,
-               outcome: dict | None, what: str) -> bool:
-    """Whether --json merge is given a file merged before and not changed
-    since (`entry`: what the data have, `record`: its file and date): the
-    same lines from a file of the same name. The data then stay as they are,
-    their date and their history too (the user, 30.12.2026: "*.own.srt"
-    merges all the files of a video each time); said in the console and
-    noted in `outcome` for the summary."""
-    if not entry or entry.get("cues") != cues or (record or {}).get("file") != path.name:
-        return False
-    day = (record or {}).get("date")
-    common.log(f"  The same as {what}" + (f" added on {common.format_date(day)}" if day else "")
-               + "; the saved data stay as they are.")
-    if outcome is not None:
-        outcome["unchanged"] = True
-    return True
-
-
-def merge_own_translation(source: str, args: argparse.Namespace,
-                          outcome: dict | None = None) -> Path | None:
-    """--json merge: a translation of one's own, "Title [ID].CODE.own.srt",
-    into the saved data next to it (the ".info.json" file with the same id),
-    as one's own translation into CODE ("own", beside YouTube's in that
-    language, which stays: the user, 25.11.2026); the page is made after it
-    only with --transcript (archive()), else --json use shows it. Nothing is asked of YouTube. It replaces an earlier
-    one of one's own. Raises ValueError, with nothing saved, when the file
-    does not fit the data."""
-    path = Path(source)
-    if not path.is_file():
-        raise ValueError(f"no file matches {source}" if has_wildcards(source)
-                         else f"no such file: {source}")
-    named = OWN_SRT.search(path.name)
-    if not named:
-        raise ValueError(f"{path.name}: the name ends with '.CODE.own.srt' (a translation of "
-                         "your own, e.g. 'Title [ID].pl.own.srt') or '.CODE.fixed.srt' (the "
-                         "transcript with your corrections, e.g. 'Title [ID].en.fixed.srt')")
-    fix = named.group(2).lower() == "fixed"
-    language = videofile.standard_code(named.group(1))
-    if not videofile.recognised_code(language, set()):
-        raise ValueError(f"{path.name}: '{named.group(1)}' is not a language code "
-                         "(e.g. pl, en, pt-BR)")
-    video_id = common.id_in_name(path.name, playlists=False)
-    if not video_id:
-        raise ValueError(f"{path.name}: no [VIDEO_ID] in the name")
-    data_path = common.file_with_id(path.parent, video_id, (".info.json",), "saved data files")
-    if not data_path:
-        raise ValueError(f"no saved data for {video_id} next to the file "
-                         f"(looked for *[{video_id}]*.info.json in {path.parent})")
-    common.log(f"Merging {path.name} into {data_path}")
-    info = datafile.read_saved(data_path)
-    transcript = info.get(common.TRANSCRIPT_KEY)
-    if not transcript:
-        raise ValueError("the saved data have no transcript to translate (download it "
-                         "with --json add --transcript first)")
-    same = transcripts.base_language(language) == transcripts.base_language(transcript.get("language"))
-    if fix:
-        return merge_fixed(path, info, data_path, transcript, language, same,
-                           bool(args.transcript), outcome)
-    if same:
-        raise ValueError(f"'{language}' is the language of the transcript itself "
-                         f"({render.transcript_title(transcript, None)}); corrections to it go in "
-                         f"'{OWN_SRT.sub('', path.name)}.{transcript.get('language')}.fixed.srt'")
-    earlier = transcripts.own_of(transcript).get(language)
-    cues = srt_cues(path)
-    check_own_cues(cues, transcript)
-    if not same_merge(earlier, (earlier or {}).get("own"), cues, path, outcome,
-                      f"the own translation into '{language}'"):
-        if earlier:
-            common.log(f"  Replaces the own translation into '{language}' added on "
-                       f"{common.format_date(earlier['own']['date'])}.")
-        transcripts.set_own(transcript, language, {
-            "language": language,
-            "name": (info.get(common.TRANSLATIONS_KEY) or {}).get(language) or language,
-            "cues": cues, "own": {"file": path.name, "date": dt.date.today().isoformat()}})
-        datafile.note_update(info, {}, [f"own translation {language}"])
-        common.write_atomically(data_path, datafile.data_text(info))
-        common.log(f"Updated metadata: {data_path} (own translation into '{language}', "
-                   f"{common.plural(len(cues), 'line')})")
-    page = common.existing_page(data_path.parent, info.get("id"))
-    if not args.transcript and not render.page_shows(page, data_path, f"{language}.own"):
-        # the page as it is, with the translation (the user, 27.12.2026: a hint
-        # does not take the page's sections away, as those of --json show)
-        folder = "" if args.output_dir == common.DEFAULT_OUTPUT_DIR else f' -o "{args.output_dir}"'
-        options = render.read_page_options(page)
-        common.log(f"  The page is unchanged; to show the translation: yt2html \"{data_path.name}\""
-                   f"{folder}{kept_page(options, f'dual:{language}', load=True)}")
-    return data_path
-
-
-def merged_later(source: str, sources: list[str]) -> bool:
-    """Whether another SRT file of the same video comes after this one among
-    the --json merge sources (its page is then made after that one)."""
-    video_id = common.id_in_name(Path(source).name, playlists=False)
-    later = sources[sources.index(source) + 1:] if source in sources else []
-    return any(common.id_in_name(Path(other).name, playlists=False) == video_id for other in later)
-
-
-def data_page_args(args: argparse.Namespace) -> argparse.Namespace:
-    """The options of --json merge as those of --json use, for the page made
-    from the merged data when --transcript is given."""
-    use = argparse.Namespace(**vars(args))
-    use.json, use.merge_json, use.load_page = "use", False, True
-    return use
-
 
 KEPT_MISSING = "no existing page to take --page and --transcript from"
 
@@ -1176,12 +456,12 @@ def archive(source: str, args: argparse.Namespace, playlist: dict | None = None,
     images already downloaded.
     """
     if getattr(args, "merge_json", False):
-        merged = merge_own_translation(source, args, outcome)
-        if not args.transcript or merged_later(source, args.sources):
+        merged = merge.merge_own_translation(source, args, outcome)
+        if not args.transcript or merge.merged_later(source, args.sources):
             return merged
         # with --transcript, the page from the merged data, as --json use makes it,
         # once for a video: after the last of its files in the command
-        return archive(str(merged), data_page_args(args), playlist, outcome)
+        return archive(str(merged), merge.data_page_args(args), playlist, outcome)
     outcome = {} if outcome is None else outcome
     output_dir = Path(args.output_dir)
     adding = args.update_json or args.refresh_json     # to saved data, if there are any
@@ -1314,9 +594,9 @@ def archive(source: str, args: argparse.Namespace, playlist: dict | None = None,
     if deferred and args.video is None:
         # (the options of this command: --json use alone would leave them out;
         # the user, 30.12.2026)
-        again = (f"yt2html {common.command_source(info.get('id') or '')}{folder_option(output_dir)}"
-                 f" --json use" + kept_page({"page": render.format_page_spec(args.page), "transcript":
-                                             render.format_transcript_spec(args.transcript or [])}))
+        again = (f"yt2html {common.command_source(info.get('id') or '')}{common.folder_option(output_dir)}"
+                 f" --json use" + common.kept_page({"page": render.format_page_spec(args.page), "transcript":
+                                                    render.format_transcript_spec(args.transcript or [])}))
         common.log(f"{nothing}; the page stays as it is: {found} "
                    f"(to make it again with these options: {again})")
         if not render.made_from(found, read_mark):
@@ -1336,9 +616,9 @@ def archive(source: str, args: argparse.Namespace, playlist: dict | None = None,
 
     if replaced:
         common.log(replaced_data_note(replaced, info, args.video is not None))
-        old = readable_saved(replaced)
+        old = datafile.readable_saved(replaced)
         if old is not None:
-            carry_history(old, info)
+            datafile.carry_history(old, info)
     if not deferred and found and not args.load_page and not fetching.connected():
         raise fetching.NoConnection("the connection was lost before the page was made again")
 
@@ -1495,115 +775,8 @@ def archive(source: str, args: argparse.Namespace, playlist: dict | None = None,
 
 
 # --------------------------------------------------------------------------
-# The history of replaced data, the options of the command, the run
+# The options of the command, the run
 # --------------------------------------------------------------------------
-
-def readable_saved(path: Path) -> dict | None:
-    """Saved data in today's form (read_saved()), None when they cannot be read."""
-    try:
-        info = datafile.read_saved(path)
-    except (OSError, ValueError):
-        return None
-    return info if isinstance(info, dict) else None
-
-
-def replaced_data_note(path: Path, fresh: dict, video: bool = False) -> str:
-    """--page ovr --json add: the saved data at `path` are replaced by fresh
-    ones; what only they had is lost and named (review A8; the user,
-    27.11.2026), part by part in the order of ELEMENTS: the transcript or what
-    the fresh one lacks, the comments and their history, the info cards, the
-    record of the files still there (of a file deleted: nothing, the user's
-    own decision), the notes of what did not come that this run does not ask
-    for again (`video`: --video is given, so its own notes are made anew).
-    The history of the changes on YouTube is not lost: carry_history()."""
-    old = readable_saved(path)
-    if old is None:
-        return f"Replacing saved data that could not be read: {path}"
-    lost = []
-    transcript = old.get(common.TRANSCRIPT_KEY) or {}
-    now = fresh.get(common.TRANSCRIPT_KEY) or {}
-    if transcript and not now:
-        lost += datafile.transcript_parts(transcript)
-    elif transcript:
-        own = sorted(transcripts.own_of(transcript))
-        if own:
-            lost.append(f"own translation{'s' if len(own) > 1 else ''} {', '.join(own)}")
-        if (transcript.get("fixed") or {}).get("cues"):
-            lost.append("own corrections of the transcript")
-        youtube = sorted(set(transcripts.translations_of(transcript)) - set(transcripts.translations_of(now)))
-        if youtube:
-            lost.append(f"YouTube's translation{'s' if len(youtube) > 1 else ''} into "
-                        f"{', '.join(youtube)}")
-        tracks = sorted(set(transcript.get("tracks") or {}) - set(now.get("tracks") or {}))
-        if tracks:
-            lost.append(f"subtitles {', '.join(tracks)}")
-    comments = old.get("comments") if isinstance(old.get("comments"), list) else []
-    if comments and not isinstance(fresh.get("comments"), list):
-        lost.append(common.plural(len(comments), "comment"))
-    elif comments:
-        gone = sum(1 for c in comments if c.get(common.MISSING_SINCE_KEY))
-        if gone:
-            lost.append(f"{common.plural(gone, 'comment')} no longer on YouTube")
-        archived = old.get(common.ARCHIVED_KEY) or ""
-        told = sum(1 for c in comments if not c.get(common.MISSING_SINCE_KEY) and (
-            any(c.get(key) for key in (common.EDITS_KEY, common.MISSING_HISTORY_KEY))
-            # added by a refresh, or an earlier, more exact time
-            or (datafile.first_time(c).get("date") or archived) > archived
-            or datafile.first_time(c).get("text", "") != (c.get("_time_text") or "")))
-        if told:
-            lost.append(f"the history of {common.plural(told, 'comment')}")
-    if old.get(common.COMMENTS_CLOSED_KEY):
-        lost.append("when the comments were turned off")
-    if old.get(common.CARDS_KEY) and common.CARDS_KEY not in fresh:
-        lost.append(common.plural(len(old[common.CARDS_KEY]), "info card"))
-    folder, ident = path.parent, old.get("id") or fresh.get("id")
-    record = old.get(common.VIDEO_KEY) or {}
-    files = []
-    if record.get("video") and videofile.video_files(folder, ident):
-        image = record["video"]
-        what = " ".join(str(v) for v in (image.get("quality"), image.get("codec")) if v)
-        files.append("the video file" + (f" ({what})" if what else ""))
-    tracks = [track["audio"] + (f" ({track['role']})" if track.get("role") else "")
-              for track in record.get("extra_audio") or []
-              if common.file_by_suffix(folder, ident, videofile.audio_suffix((track["audio"], track.get("role"))),
-                                       "audio files")]
-    if tracks:
-        files.append(f"extra audio {', '.join(tracks)}")
-    if files:
-        lost.append("the record of " + " and of ".join(files))
-    again = set(fresh.get(common.NOT_SAVED_KEY) or {})
-    notes = sorted(key for key in old.get(common.NOT_SAVED_KEY) or {} if key not in again
-                   and not (video and key.partition(" ")[0] in (common.VIDEO_GAP, "audio")))
-    if notes:
-        lost.append(f"the notes of what did not come: {', '.join(notes)}")
-    try:
-        since = f" from {common.format_date(old.get(common.ARCHIVED_KEY))}" if old.get(common.ARCHIVED_KEY) else ""
-    except ValueError:
-        since = ""
-    return (f"Replacing the saved data{since}: {path}"
-            + (f" (lost: {'; '.join(lost)})" if lost else ""))
-
-
-def carry_history(old: dict, fresh: dict) -> None:
-    """--page ovr --json add (the user, 27.11.2026): the history of the
-    changes on YouTube goes into the fresh data, which YouTube cannot give
-    again: the runs (UPDATES_KEY), with this one as the copy made again
-    ("replaced": the day of the copy before), and the earlier titles and
-    descriptions and timestamp lists (PREVIOUS_KEY), with the saved ones when
-    the fresh differ."""
-    now = dt.datetime.now()
-    today = now.date().isoformat()
-    previous = list(old.get(common.PREVIOUS_KEY) or [])
-    for key in ("title", "description"):
-        if old.get(key) is not None and fresh.get(key) is not None and old[key] != fresh[key]:
-            previous.append({"until": today, key: old[key]})
-    fetching.keep_earlier_markers(old, fresh.get(common.MARKERS_KEY), previous)
-    if previous:
-        fresh[common.PREVIOUS_KEY] = previous
-    fresh[common.UPDATES_KEY] = list(old.get(common.UPDATES_KEY) or []) + [{
-        "date": today, "time": now.strftime("%H:%M"), "yt2html": yt2html.__version__, "added": [],
-        "replaced": old.get(common.ARCHIVED_KEY) or today}]
-
 
 PAGE_SWITCHES = ("snap", "cards", "avatars")
 
@@ -1720,7 +893,7 @@ def json_parameter(value: str) -> str:
     text = value.strip().lower()
     name, colon, level = text.partition(":")
     if colon and name == "show":
-        if level.strip() not in SHOW_LEVELS:
+        if level.strip() not in show.SHOW_LEVELS:
             raise argparse.ArgumentTypeError(
                 f"'{value}': show takes brief, standard (the default) or full after the colon")
         return f"show:{level.strip()}"
@@ -1958,47 +1131,12 @@ def add_once(items: list, new: tuple) -> None:
     items.append(new)
 
 
-def with_scheme(text: str) -> str:
-    """A YouTube address copied without "https://" (a "/" after the host:
-    "YouTube.Rewind.2018.mp4" is a file name, review C3) gets it; anything
-    else stays as it is. In the command and in a list file alike (review D5)."""
-    if "://" not in text and text.lower().startswith(common.YOUTUBE_HOSTS) and "/" in text:
-        return "https://" + text
-    return text
-
-
-def folder_option(folder: Path) -> str:
-    """` -o "FOLDER"` for a command shown to the user, when the files are
-    not in the current folder."""
-    return "" if folder == Path(common.DEFAULT_OUTPUT_DIR) else f' -o "{folder}"'
-
-
-def has_wildcards(text: str) -> bool:
-    return "*" in text or "?" in text
-
-
-def not_a_page(source: str) -> str | None:
-    """Why an .html file that is there cannot be a video's page, for --json
-    use, add, refresh and show (the user, 30.12.2026: "*.html" in a folder
-    with an index): an index made by this program (its INDEX_TAG, whatever
-    its name), or a name without a video's id (how pages, data and files are
-    found). None for a page, and for anything that is not such a file."""
-    path = Path(source)
-    if "://" in source or path.suffix.lower() != ".html" or not path.is_file():
-        return None
-    if render.INDEX_TAG in render.read_page_metadata(path):
-        return "an index, not a video's page"
-    if not common.id_in_name(path.name, playlists=False):
-        return "not a video's page: no [VIDEO_ID] in its name"
-    return None
-
-
 def expand_pattern(source: str) -> list[str]:
     """--json use paths with * or ?, expanded by the program (Windows shells
     pass them on as they are), sorted. Square brackets stay literal, since
     every page name ends with "[VIDEO_ID]". A pattern without matches is kept;
     saved_data_path() reports it."""
-    if not has_wildcards(source):
+    if not common.has_wildcards(source):
         return [source]
     pattern = re.sub(r"[][]", lambda m: f"[{m.group(0)}]", source)
     return sorted(glob.glob(pattern)) or [source]
@@ -2012,14 +1150,14 @@ def saved_data_path(source: str, output_dir: Path) -> Path:
     path = Path(source)
     if path.is_file() and path.name.lower().endswith(".json"):   # (else a name with the id)
         return path
-    other = not_a_page(source)
+    other = render.not_a_page(source)
     if other:
         raise ValueError(other)
     if "://" in source:   # an address: its video's id, as with --json add (review D6)
         video_id = common.video_id_from_url(source)
         if not video_id:
             raise ValueError(f"not the address of a YouTube video: {source}")
-    elif has_wildcards(source):
+    elif common.has_wildcards(source):
         raise ValueError(f"no file matches {source}")
     else:
         video_id = (source if common.VIDEO_ID.fullmatch(source)
@@ -2079,7 +1217,7 @@ def data_file_key(source: str, output_dir: Path) -> str:
     try:
         return str(saved_data_path(source, output_dir).resolve())
     except ValueError:
-        video_id = (None if has_wildcards(source)
+        video_id = (None if common.has_wildcards(source)
                     else common.video_id_from_url(source) if "://" in source
                     else source if common.VIDEO_ID.fullmatch(source)
                     else common.id_in_name(source, playlists=False))
@@ -2098,7 +1236,7 @@ def collect_sources(args: argparse.Namespace) -> list[str]:
     files = args.load_page or args.merge_json or args.show_json   # file names as they are
     what = "file" if files else "URL"
     seen = set()
-    args.sources = [placed_source(with_scheme(source), args.output_dir)
+    args.sources = [placed_source(common.with_scheme(source), args.output_dir)
                     for source in args.sources]
     passed = []
 
@@ -2107,10 +1245,10 @@ def collect_sources(args: argparse.Namespace) -> list[str]:
         page (an index next to the pages: not_a_page()), each said once; a
         file named as it is fails for the same reason later."""
         found = expand_pattern(source)
-        if not has_wildcards(source) or args.merge_json:
+        if not common.has_wildcards(source) or args.merge_json:
             return found
         for path in found:
-            other = not_a_page(path)
+            other = render.not_a_page(path)
             if other:
                 common.log(f"Skipped ({other}): {path}")
                 passed.append(path)
@@ -2161,8 +1299,6 @@ def channel_values(values: list[str], parser: argparse.ArgumentParser) -> None:
     missing) or a list's name and a period where the channel and the list's
     name should be mean that the channel is missing; in PowerShell, @name
     unquoted is a variable and disappears (the user, 01.12.2026)."""
-    from yt2html import index   # (here: that module imports this one)
-
     def fits(check, text):
         try:
             check(text)
@@ -2339,7 +1475,6 @@ def parse_args(argv=None) -> argparse.Namespace:
                 and getattr(args, action.dest) not in (action.default, [])]
         if used:
             parser.error(f"{option} {what}, so it cannot be used with {', '.join(used)}")
-        from yt2html import index   # (here: that module imports this one)
         try:
             if special == "channel":
                 channel, name, period = args.channel
@@ -2451,7 +1586,6 @@ def parse_args(argv=None) -> argparse.Namespace:
             parser.error(f"--index{'-only' if args.index is None else ''} takes the videos "
                          f"from the list file; add {args.sources[0]} to the file instead of "
                          "giving it in the command")
-        from yt2html import index   # (here: that module imports this one)
         try:
             args.list = index.read_list_file(list_file)
             index.settle_own_files(args.list, Path(args.output_dir))
@@ -2591,10 +1725,8 @@ def run_command(argv=None) -> int:
     """One run of the program: what main() does, inside the service log."""
     args = parse_args(argv)
     if getattr(args, "channel_job", None):
-        from yt2html import index
         return index.channel_list(args)
     if getattr(args, "reversed", None):
-        from yt2html import index
         return index.write_reverse(*args.reversed)
     counts = {"saved": 0, "skipped": 0, "failed": 0, "left": 0, "unchanged": 0}
     without_data = []   # --json use --index: videos of the list without saved data
@@ -2603,7 +1735,7 @@ def run_command(argv=None) -> int:
     transcripts.caption_cache.clear()   # caption tracks: once per run
     datafile.run_entries.clear()     # the runs of UPDATES_KEY: one per video per command
 
-    run = Run()
+    run = fetching.Run()
 
     def attempt(source: str, action):
         """Run one step; a failure is reported and counted, the run goes on."""
@@ -2779,7 +1911,6 @@ def run_command(argv=None) -> int:
         return show_saved(args)
     listing = args.index is not None or args.index_only is not None
     if listing:
-        from yt2html import index   # (here: that module imports this one)
         try:
             lists, unread = index.start(args, run)   # the playlists, before any download
         except KeyboardInterrupt:

@@ -36,7 +36,7 @@ from pathlib import Path
 import yt_dlp
 
 import yt2html
-from yt2html import cli, common, fetching, player, render, videofile
+from yt2html import common, fetching, player, render, videofile
 
 
 # --------------------------------------------------------------------------
@@ -117,7 +117,7 @@ def link_line(text: str) -> tuple[str, str] | None:
     video extension and no folder."""
     # an address copied without "https://" has a "/" after the host
     # ("YouTube.Rewind.2018.mp4" is a file name: review C3)
-    text = cli.with_scheme(text)          # copied from the address bar without it
+    text = common.with_scheme(text)          # copied from the address bar without it
     if "://" in text:
         video_id = common.video_id_from_url(text)
         if video_id:
@@ -411,7 +411,7 @@ def playlist_data(section: dict) -> dict:
         "read": dt.datetime.now().strftime("%Y-%m-%dT%H:%M")}
 
 
-def read_playlists(listing: ListFile, args: argparse.Namespace, run: cli.Run,
+def read_playlists(listing: ListFile, args: argparse.Namespace, run: fetching.Run,
                    kept: dict[str, dict]) -> tuple[dict[str, dict | None], int]:
     """Each playlist of the list: read from YouTube (only the list of its
     videos; kept in `run` for the download), else as the earlier index kept
@@ -423,7 +423,7 @@ def read_playlists(listing: ListFile, args: argparse.Namespace, run: cli.Run,
             continue
         url = f"{common.YOUTUBE}/playlist?list={item.ref}"
         try:
-            found[item.ref] = playlist_data(cli.read_playlist(url, args, run))
+            found[item.ref] = playlist_data(fetching.read_playlist(url, args, run))
             continue
         except Exception as error:
             reason = fetching.failure_reason(error)
@@ -447,7 +447,7 @@ def when_text(moment: str) -> str:
         return moment
 
 
-def videos_to_download(listing: ListFile, run: cli.Run) -> list[tuple[str, str | None]]:
+def videos_to_download(listing: ListFile, run: fetching.Run) -> list[tuple[str, str | None]]:
     """(watch URL, playlist id or None) of each YouTube video of the list, in
     its order, each once: the video lines and the videos of the playlists
     read in this run."""
@@ -1350,7 +1350,7 @@ def render_index(listing: ListFile, playlists: dict[str, dict | None], output_di
     return page, builder
 
 
-def start(args: argparse.Namespace, run: cli.Run) -> tuple[dict[str, dict | None], int]:
+def start(args: argparse.Namespace, run: fetching.Run) -> tuple[dict[str, dict | None], int]:
     """Before any download: the playlists of the list (see read_playlists())."""
     path = index_path(args.index or args.index_only, Path(args.output_dir))
     return read_playlists(args.list, args, run, kept_playlists(path))
@@ -1779,7 +1779,7 @@ def channel_list(args: argparse.Namespace) -> int:
         entries = fetch_channel(url, args)
         channel = next(entries)
         for entry in entries:
-            video_id = cli.entry_video_id(entry)
+            video_id = fetching.entry_video_id(entry)
             if not video_id or entry.get("live_status") == "is_upcoming":
                 continue
             read += 1

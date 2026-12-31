@@ -1147,6 +1147,22 @@ def read_page_metadata(path: Path) -> dict[str, str]:
     return {name: html.unescape(value) for name, value in META_RE.findall(head)}
 
 
+def not_a_page(source: str) -> str | None:
+    """Why an .html file that is there cannot be a video's page, for --json
+    use, add, refresh and show (the user, 30.12.2026: "*.html" in a folder
+    with an index): an index made by this program (its INDEX_TAG, whatever
+    its name), or a name without a video's id (how pages, data and files are
+    found). None for a page, and for anything that is not such a file."""
+    path = Path(source)
+    if "://" in source or path.suffix.lower() != ".html" or not path.is_file():
+        return None
+    if INDEX_TAG in read_page_metadata(path):
+        return "an index, not a video's page"
+    if not common.id_in_name(path.name, playlists=False):
+        return "not a video's page: no [VIDEO_ID] in its name"
+    return None
+
+
 PAGE_THUMBNAIL_RE = re.compile(r'<img class="thumbnail" src="(data:image/[^"]+)"')
 # an avatar's CSS class with its key (AvatarStyles), another image with its key
 PAGE_AVATAR_RE = re.compile(r'\{background-image:url\("(data:image/[^"]+)"\)\}/\*([0-9a-f]+)\*/')

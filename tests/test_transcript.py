@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from yt2html import cli, common, fetching, render, transcripts, videofile
+from yt2html import cli, common, fetching, merge, render, show, transcripts, videofile
 
 from conftest import (ORIGINAL_CAPTIONS, FakeHTTPError, FakeYDL, caption_formats,
                       translated_captions, watch_page)
@@ -327,9 +327,9 @@ class TestSpec:
     def test_codes_with_more_parts_everywhere(self):
         # one pattern (the user, 28.12.2026): --olang, the names of SRT files too
         assert cli.olang_code("zh-hant-tw") == "zh-Hant-TW"
-        found = cli.OWN_SRT.search("Title [TESTVIDEO01].zh-Hant-TW.own.srt")
+        found = merge.OWN_SRT.search("Title [TESTVIDEO01].zh-Hant-TW.own.srt")
         assert found.groups() == ("zh-Hant-TW", "own")
-        found = cli.SRT_KIND.search("Title [TESTVIDEO01].zh-Hant-TW.translated.srt")
+        found = show.SRT_KIND.search("Title [TESTVIDEO01].zh-Hant-TW.translated.srt")
         assert found.group(1) == "zh-Hant-TW"
         assert not common.LANGUAGE_CODE.fullmatch("zh-Hant-T")
 

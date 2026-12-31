@@ -117,7 +117,7 @@ def test_a_command_made_from_a_kept_page_still_asks_for_srt(capsys, tmp_path, da
     assert run(capsys, ID, "-o", str(tmp_path), "--json", "use:kept")[0] == 0
     kept = options(tmp_path)["transcript"]
     assert kept == "plain,dual:pl,srt" and not list(tmp_path.glob("*.srt"))
-    assert cli.kept_page(options(tmp_path), "dual:fr") == " --transcript plain,dual:pl,srt,dual:fr"
+    assert common.kept_page(options(tmp_path), "dual:fr") == " --transcript plain,dual:pl,srt,dual:fr"
     # given in a command, they are written; the row names them
     assert run(capsys, ID, "-o", str(tmp_path), "--json", "use", "--transcript", kept)[0] == 0
     assert len(list(tmp_path.glob("*.srt"))) == 2
@@ -177,13 +177,13 @@ def test_an_index_named_as_it_is_fails_with_the_reason(capsys, tmp_path, data, m
 
 
 def test_not_a_page(tmp_path):
-    assert cli.not_a_page("https://www.youtube.com/watch?v=" + ID) is None
-    assert cli.not_a_page(str(tmp_path / "missing.html")) is None   # (reported as before)
+    assert render.not_a_page("https://www.youtube.com/watch?v=" + ID) is None
+    assert render.not_a_page(str(tmp_path / "missing.html")) is None   # (reported as before)
     for name, why in ((f"Title [{ID}].html", None), ("notes.txt", None), ("list.json", None),
                       ("NOTES.HTML", "not a video's page: no [VIDEO_ID] in its name")):
         (tmp_path / name).write_text("<html><title>Mine</title></html>", encoding="utf-8")
-        assert cli.not_a_page(str(tmp_path / name)) == why, name
+        assert render.not_a_page(str(tmp_path / name)) == why, name
     marked = tmp_path / f"Title [{OTHER}].html"   # the mark counts, not the name
     marked.write_text(f'<html><meta name="{render.INDEX_TAG}" content="list">'
                       "<title>Series</title></html>", encoding="utf-8")
-    assert cli.not_a_page(str(marked)) == "an index, not a video's page"
+    assert render.not_a_page(str(marked)) == "an index, not a video's page"

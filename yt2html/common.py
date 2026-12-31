@@ -602,6 +602,15 @@ def is_channel_url(url: str) -> bool:
         return False
 
 
+def with_scheme(text: str) -> str:
+    """A YouTube address copied without "https://" (a "/" after the host:
+    "YouTube.Rewind.2018.mp4" is a file name, review C3) gets it; anything
+    else stays as it is. In the command and in a list file alike (review D5)."""
+    if "://" not in text and text.lower().startswith(YOUTUBE_HOSTS) and "/" in text:
+        return "https://" + text
+    return text
+
+
 _SEVERAL_NOTED: set[tuple] = set()
 
 
@@ -647,8 +656,48 @@ def existing_page(output_dir: Path, video_id: str | None) -> Path | None:
     return file_with_id(output_dir, video_id, (".html",), "pages")
 
 
+def has_wildcards(text: str) -> bool:
+    return "*" in text or "?" in text
+
+
+# --------------------------------------------------------------------------
+# A command shown to the user: its parts
+# --------------------------------------------------------------------------
+
 def command_source(video_id: str) -> str:
     """A video in a command shown to the user: its id, or its address when
     the id starts with "-" (taken for an option; PowerShell 5.1 may drop a
     "--" before it)."""
     return f"{YOUTUBE}/watch?v={video_id}" if video_id.startswith("-") else video_id
+
+
+def folder_option(folder: Path) -> str:
+    """` -o "FOLDER"` for a command shown to the user, when the files are
+    not in the current folder."""
+    return "" if folder == Path(DEFAULT_OUTPUT_DIR) else f' -o "{folder}"'
+
+
+def kept_page(options: dict | None, version: str | None = None, load: bool = False) -> str:
+    """The --page and --transcript that make the page again as it is, from
+    its options (read_page_options(); the user, 17.12.2026: a command that
+    asks again must not take the page's sections away), with `version` added
+    to its versions and, with `load`, --json use first. For a page without
+    options (or none): as before, `version` beside the original, or the
+    transcript with load."""
+    if options is None:
+        return ((" --json use" if load else "")
+                + (f" --transcript plain,{version}" if version else
+                   " --transcript" if load else ""))
+    versions = [item for item in (options.get("transcript") or "").split(",") if item]
+    if version and version not in versions:
+        versions = (versions or ["plain"]) + [version]
+    return ((" --json use" if load else "")
+            + (f" --page {options['page']}" if options.get("page") else "")
+            + (f" --transcript {','.join(versions)}" if versions else ""))
+
+
+def again_as_it_is(page: Path | None) -> str:
+    """The --json use that makes a page from its data again as it is: with
+    the page's own options (use:kept; the user, 28.12.2026), else (no page)
+    with the transcript."""
+    return " --json use:kept" if page else kept_page(None, load=True)

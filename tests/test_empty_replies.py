@@ -8,7 +8,7 @@ import re
 
 import pytest
 
-from yt2html import cli, common, datafile, fetching
+from yt2html import cli, common, datafile, fetching, show
 from test_about import rendered, row
 
 DAY = "2026-12-29"
@@ -103,14 +103,14 @@ def test_the_page_says_where(info):
     info["comments"][0][common.REPLIES_MISSING_KEY] = DAY
     assert "; replies of 2 threads not received" in row(rendered(info), "Comments")
     # --json show
-    texts = cli.contents_comments(info, {})[0][2]
+    texts = show.contents_comments(info, {})[0][2]
     assert texts[0].endswith(", replies of 2 threads not received")
 
 
 def test_the_page_without_them(info):
     html = rendered(info)
     assert "not received" not in html
-    assert "not received" not in cli.contents_comments(info, {})[0][2][0]
+    assert "not received" not in show.contents_comments(info, {})[0][2][0]
 
 
 def test_a_refresh_does_not_take_their_replies_for_gone(comments):

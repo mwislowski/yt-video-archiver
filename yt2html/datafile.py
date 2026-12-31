@@ -161,6 +161,15 @@ def read_saved(path: Path) -> dict:
     return info
 
 
+def readable_saved(path: Path) -> dict | None:
+    """Saved data in today's form (read_saved()), None when they cannot be read."""
+    try:
+        info = read_saved(path)
+    except (OSError, ValueError):
+        return None
+    return info if isinstance(info, dict) else None
+
+
 def data_text(info: dict) -> bytes:
     """The data file's content: saved_form(), as JSON."""
     return common.utf8(json.dumps(saved_form(info), ensure_ascii=False, indent=1))
@@ -527,6 +536,27 @@ def run_event(update: dict) -> str:
     return ("downloaded again" if update.get("replaced") else
             "no longer on YouTube" if update.get("unavailable") else
             "refreshed" if update.get("refreshed") else "updated")
+
+
+def carry_history(old: dict, fresh: dict) -> None:
+    """--page ovr --json add (the user, 27.11.2026): the history of the
+    changes on YouTube goes into the fresh data, which YouTube cannot give
+    again: the runs (UPDATES_KEY), with this one as the copy made again
+    ("replaced": the day of the copy before), and the earlier titles and
+    descriptions and timestamp lists (PREVIOUS_KEY), with the saved ones when
+    the fresh differ."""
+    now = dt.datetime.now()
+    today = now.date().isoformat()
+    previous = list(old.get(common.PREVIOUS_KEY) or [])
+    for key in ("title", "description"):
+        if old.get(key) is not None and fresh.get(key) is not None and old[key] != fresh[key]:
+            previous.append({"until": today, key: old[key]})
+    fetching.keep_earlier_markers(old, fresh.get(common.MARKERS_KEY), previous)
+    if previous:
+        fresh[common.PREVIOUS_KEY] = previous
+    fresh[common.UPDATES_KEY] = list(old.get(common.UPDATES_KEY) or []) + [{
+        "date": today, "time": now.strftime("%H:%M"), "yt2html": yt2html.__version__, "added": [],
+        "replaced": old.get(common.ARCHIVED_KEY) or today}]
 
 
 # --------------------------------------------------------------------------

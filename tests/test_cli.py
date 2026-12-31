@@ -372,8 +372,8 @@ def test_load_takes_an_address_as_add_does(capsys, tmp_path, monkeypatch):
         assert f"Reading {Path('out') / 'Title [TESTVIDEO01].info.json'}" in out
     code, out = run(capsys, "--json", "use", "https://www.youtube.com/@someone", "-o", "out")
     assert code == 1 and "not the address of a YouTube video: https://www.youtube.com/@" in out
-    assert cli.with_scheme("YouTube.Rewind.2018.mp4") == "YouTube.Rewind.2018.mp4"
-    assert cli.with_scheme("m.youtube.com/watch?v=x") == "https://m.youtube.com/watch?v=x"
+    assert common.with_scheme("YouTube.Rewind.2018.mp4") == "YouTube.Rewind.2018.mp4"
+    assert common.with_scheme("m.youtube.com/watch?v=x") == "https://m.youtube.com/watch?v=x"
 
 
 @pytest.mark.parametrize("argv, message", [

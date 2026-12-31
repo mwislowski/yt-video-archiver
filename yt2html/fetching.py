@@ -319,6 +319,43 @@ def fetch_playlist(url: str, args: argparse.Namespace) -> dict:
         return {**info, "entries": list(info.get("entries") or [])}
 
 
+class Run:
+    """What this run learned: the playlists read (for "About this copy" of
+    their videos and for the index)."""
+
+    def __init__(self):
+        self.playlists: dict[str, dict] = {}  # playlist id -> its list (read_playlist())
+
+
+def entry_video_id(entry: dict) -> str | None:
+    """The video id of one entry of a flat playlist, None if it is not a video
+    (e.g. a nested playlist or a channel)."""
+    video_id = entry.get("id") or ""
+    if common.VIDEO_ID.fullmatch(video_id):
+        return video_id
+    return common.video_id_from_url(entry.get("url") or "")
+
+
+def read_playlist(source: str, args: argparse.Namespace, run: Run) -> dict:
+    """Read a playlist's list (no video) and keep it in `run`: its id,
+    title, address, channel (with the link the video pages use), count as
+    YouTube gives it (unavailable videos included), description and the
+    videos ({"id", "url"}, in playlist order, also twice if listed twice)."""
+    common.log(f"Fetching playlist {source}")
+    info = fetch_playlist(source, args)
+    playlist_id = common.playlist_id_from_url(source) or source
+    ids = [video_id for video_id in map(entry_video_id, info["entries"]) if video_id]
+    section = {"playlist_id": playlist_id, "title": info.get("title") or playlist_id,
+               "url": f"{common.YOUTUBE}/playlist?list={playlist_id}",
+               "channel": info.get("channel") or info.get("uploader"),
+               "channel_url": info.get("channel_url") or info.get("uploader_url"),  # by id first
+               "count": info.get("playlist_count"), "description": info.get("description"),
+               "entries": [{"id": video_id, "url": f"{common.YOUTUBE}/watch?v={video_id}"}
+                           for video_id in ids]}
+    run.playlists[playlist_id] = section
+    return section
+
+
 class TakeReached(Exception):
     """--take: a video would ask YouTube, but the run has taken its number."""
 

@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 
 import yt2html
-from yt2html import cli, common, datafile, fetching, player, render, transcripts, videofile
+from yt2html import cli, common, datafile, fetching, player, render, show, transcripts, videofile
 
 URL = "https://www.youtube.com/watch?v=TESTVIDEO01"
 MB = 1_000_000
@@ -1423,7 +1423,7 @@ def test_a_video_file_that_fails_is_noted_and_the_tracks_go_on(tmp_path, youtube
         "reason": "HTTP Error 403: Forbidden", "date": dt.date.today().isoformat(), "again": True}}
     assert "video" not in data[common.VIDEO_KEY]
     assert [e["audio"] for e in data[common.VIDEO_KEY]["extra_audio"]] == ["pl", "de-DE"]
-    lines, _ = cli.show_block(data, page(tmp_path).with_suffix(
+    lines, _ = show.show_block(data, page(tmp_path).with_suffix(
         ".info.json"))
     assert ("              video file          not saved: HTTP Error 403: Forbidden, "
             f"{dt.date.today().strftime('%d.%m.%Y')}") in lines
@@ -1481,7 +1481,7 @@ def test_video_skipped_notes_what_it_asked_for(tmp_path, youtube, monkeypatch, c
     assert saved_data(tmp_path)[common.NOT_SAVED_KEY] == {"video": {
         "reason": "no AV1 or H.264 image up to 480p (see Video formats on the page)",
         "date": today, "again": False}}
-    lines, _ = cli.show_block(saved_data(tmp_path), page(tmp_path).with_suffix(".info.json"))
+    lines, _ = show.show_block(saved_data(tmp_path), page(tmp_path).with_suffix(".info.json"))
     assert not [line for line in lines if "to try again" in line]   # YouTube does not have it
     # no formats at all: noted too, to try again
     youtube["fresh"] = [{"format_id": "sb0", "ext": "mhtml", "vcodec": "none", "acodec": "none"}]
@@ -1546,20 +1546,20 @@ def test_the_history_goes_into_the_copy_made_again(tmp_path, youtube, capsys):
     assert runs[2]["replaced"] == first and runs[2]["date"] == today and len(runs) == 3
     assert (f";<br>before it: downloaded {common.format_date(first)}; updated or refreshed 2× "
             "(20.11–22.11.2026), last 22.11.2026 21:15</dd>") in page(tmp_path).read_text("utf-8")
-    lines = cli.show_data(data, "full")
+    lines = show.show_data(data, "full")
     assert lines[0].endswith(", again (--page ovr)")
     assert lines[1:] == [f"before it: downloaded {common.format_date(first)}",
                          "before it: updated 20.11.2026 18:02 (translation pl)",
                          "before it: refreshed 22.11.2026 21:15 (2 new comments)"]
     # show:standard folds them, as the page does (the user, 13.12.2026)
-    assert cli.show_data(data)[1:] == [
+    assert show.show_data(data)[1:] == [
         f"before it: downloaded {common.format_date(first)}",
         "before it: updated or refreshed 2× (20.11–22.11.2026), last 22.11.2026 21:15"]
     # a later run of this copy comes before "before it"; made again twice: the first copy
     data[common.UPDATES_KEY] += [{"date": "2026-11-28", "time": "09:00", "added": ["x"]}]
-    assert cli.show_data(data, "full")[1] == "updated 28.11.2026 09:00 (x)"
+    assert show.show_data(data, "full")[1] == "updated 28.11.2026 09:00 (x)"
     data[common.UPDATES_KEY] += [{"date": "2026-11-29", "replaced": today}]
-    lines = cli.show_data(data, "full")
+    lines = show.show_data(data, "full")
     assert lines[1:3] == [f"before it: downloaded {common.format_date(first)}",
                           "before it: updated 20.11.2026 18:02 (translation pl)"]
     assert re.fullmatch(rf"before it: downloaded again {common.format_date(today)} \d\d:\d\d",
@@ -1569,7 +1569,7 @@ def test_the_history_goes_into_the_copy_made_again(tmp_path, youtube, capsys):
 
 def test_carry_history_without_any():
     fresh = {"title": "T"}
-    cli.carry_history({"title": "T"}, fresh)
+    datafile.carry_history({"title": "T"}, fresh)
     assert common.PREVIOUS_KEY not in fresh
     run = fresh[common.UPDATES_KEY][0]
     assert run["replaced"] == dt.date.today().isoformat() and run["added"] == []

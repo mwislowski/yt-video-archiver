@@ -6,7 +6,7 @@ import datetime as dt
 import json
 
 import yt2html
-from yt2html import cli, common, datafile, fetching, render, transcripts
+from yt2html import cli, common, datafile, fetching, render, show, transcripts
 from conftest import caption_formats
 
 BUILT = dt.datetime(2026, 11, 27, 12, 0)
@@ -111,7 +111,7 @@ def test_a_page_from_the_data_file_is_the_page_from_the_whole_data(info):
     html = rendered(saved)
     assert "auto-dubbed" in html and "Video formats" in html
     # the copy's parts (--json show:full) say the same
-    assert cli.show_contents(saved) == cli.show_contents(full)
+    assert show.show_contents(saved) == show.show_contents(full)
 
 
 def test_the_data_file_keeps_what_the_program_reads(info):

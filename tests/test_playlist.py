@@ -154,7 +154,7 @@ def test_watch_url_with_list_is_one_video(tmp_path, youtube):
     ({"_type": "url", "url": "https://www.youtube.com/@channel"}, None),
 ])
 def test_entry_video_id(item, expected):
-    assert cli.entry_video_id(item) == expected
+    assert fetching.entry_video_id(item) == expected
 
 
 class FakePlaylistYDL:

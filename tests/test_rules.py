@@ -159,10 +159,7 @@ def test_a_page_rule_reaches_the_index_only_on_purpose():
 
 PACKAGE = ROOT / "yt2html"
 LAYERS = ["common", "fetching", "transcripts", "datafile", "videofile", "player", "render",
-          "cli", "index"]
-# Imports inside functions, against the layers: (the module, what it imports).
-# cli starts the index, which is built on cli: the one circle left.
-INSIDE_FUNCTIONS = {("cli", "index")}
+          "show", "merge", "index", "cli"]
 
 
 def module_tree(name: str) -> ast.Module:
@@ -208,7 +205,7 @@ def test_a_module_imports_only_the_modules_below_it():
         tree = module_tree(name)
         assert own_imports(tree, at_the_top=True) <= set(LAYERS[:place]), name
         inside |= {(name, other) for other in own_imports(tree, at_the_top=False)}
-    assert inside == INSIDE_FUNCTIONS
+    assert inside == set()       # (no import inside a function, which would hide a circle)
 
 
 def global_reads(table: symtable.SymbolTable) -> set[str]:

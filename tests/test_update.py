@@ -8,7 +8,7 @@ import re
 import pytest
 
 import yt2html
-from yt2html import cli, common, datafile, fetching, render, transcripts, videofile
+from yt2html import cli, common, datafile, fetching, render, show, transcripts, videofile
 from conftest import caption_formats
 
 URL = "https://www.youtube.com/watch?v=TESTVIDEO01"
@@ -747,28 +747,28 @@ def test_earlier_timestamps_are_kept(info, capsys):
     assert row.endswith(f"; earlier, kept in the saved data: chapters (3), walkthroughs (2) until "
                         f"{common.format_date(today)}; walkthroughs (2) until "
                         f"{common.format_date(today)}")
-    assert cli.contents_markers(info, {})[0][2][1] == (
+    assert show.contents_markers(info, {})[0][2][1] == (
         f"earlier: chapters (3), walkthroughs (2) until {common.format_date(today)}; "
         f"walkthroughs (2) until {common.format_date(today)}")
     info[common.MARKERS_KEY], info["description"] = [], "No times."
     assert render.about_markers(info).startswith("none; earlier, kept in the saved data: ")
     info.pop(common.PREVIOUS_KEY)
-    assert cli.contents_markers(info, {})[0][2] == ["none"]
+    assert show.contents_markers(info, {})[0][2] == ["none"]
 
 
 def test_a_copy_made_again_keeps_the_earlier_timestamps(info, capsys):
     old = {**info, common.MARKERS_KEY: lists(3)}
     old.pop(common.PREVIOUS_KEY, None)
     fresh = {"title": info["title"], "description": info["description"], common.MARKERS_KEY: []}
-    cli.carry_history(old, fresh)
+    datafile.carry_history(old, fresh)
     assert fresh[common.PREVIOUS_KEY] == [{"until": dt.date.today().isoformat(),
                                            common.MARKERS_KEY: lists(3)}]
     fresh = {"title": info["title"], "description": info["description"],
              common.MARKERS_KEY: lists(3)}
-    cli.carry_history(old, fresh)
+    datafile.carry_history(old, fresh)
     assert common.PREVIOUS_KEY not in fresh
     fresh = {"title": info["title"], "description": info["description"]}   # page not read
-    cli.carry_history(old, fresh)
+    datafile.carry_history(old, fresh)
     assert common.PREVIOUS_KEY not in fresh
     # chapters first, whatever YouTube's order
     assert fetching.markers_summary(list(reversed(lists(3, 2)))) == "chapters (3), walkthroughs (2)"

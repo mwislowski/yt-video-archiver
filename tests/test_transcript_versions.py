@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from yt2html import cli, common, datafile, render, transcripts, videofile
+from yt2html import cli, common, datafile, merge, render, transcripts, videofile
 from conftest import caption_formats
 from test_players import FULL, jumps, open_player, spy
 
@@ -1512,10 +1512,10 @@ def test_resolve_versions_edges(info):
 def test_ovr_names_an_own_translation_into_the_new_language(capsys, info):
     transcript = info[common.TRANSCRIPT_KEY]
     cues = [{"start": c["start"], "text": "x"} for c in transcript["cues"]]
-    cli.drop_own_versions(transcript, {transcript["language"]: {"cues": cues}}, None, None)
+    merge.drop_own_versions(transcript, {transcript["language"]: {"cues": cues}}, None, None)
     assert (f"your own versions are dropped: {transcript['language']} (does not fit: the "
             "transcript is now in that language)") in capsys.readouterr().out
-    cli.drop_own_versions(transcript, {}, None, None)
+    merge.drop_own_versions(transcript, {}, None, None)
     assert capsys.readouterr().out == ""                         # nothing own: nothing said
 
 
