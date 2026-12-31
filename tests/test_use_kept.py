@@ -8,14 +8,10 @@ import re
 import pytest
 
 from yt2html import cli, common, render
+from conftest import run
 
 ID = "TESTVIDEO01"
 OTHER = "OTHERVIDEO1"
-
-
-def run(capsys, *argv):
-    code = cli.main(list(argv))
-    return code, capsys.readouterr().out
 
 
 @pytest.fixture

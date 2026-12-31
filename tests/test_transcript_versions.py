@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 from yt2html import cli, common, datafile, merge, render, transcripts, videofile
-from conftest import caption_formats
+from conftest import caption_formats, row
 from test_players import FULL, jumps, open_player, spy
 
 DAY = dt.date(2026, 11, 24)
@@ -22,10 +22,6 @@ def rendered(info, spec):
 
 def sections(html):
     return re.findall(r'<section class="(transcript[^"]*)"([^>]*)>', html)
-
-
-def row(html, name):
-    return re.search(rf"<dt>{name}</dt><dd>(.*?)</dd>", html, re.S).group(1)
 
 
 def titles(html):
@@ -808,7 +804,8 @@ def test_subtitles_of_their_own_on_the_page(info):
                                           "cues": [{"start": 0.5, "text": "Cześć"}]}}
     html = rendered(info, [("plain", None), ("timed", "pl.author"), ("timed", "pl")])
     found = sections(html)
-    assert found == [("transcript original", ' data-columns="original"'), ("transcript with-timestamps", ' data-track="pl" data-columns="track"'),
+    assert found == [("transcript original", ' data-columns="original"'),
+                     ("transcript with-timestamps", ' data-track="pl" data-columns="track"'),
                      ("transcript with-timestamps", ' data-columns="pl"')]
     assert "Polish, by the author" in html and "Cześć" in html
     assert row(html, "Transcript") == (

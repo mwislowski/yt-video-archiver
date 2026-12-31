@@ -12,18 +12,9 @@ import yt_dlp
 from yt_dlp.networking.exceptions import TransportError
 
 from yt2html import cli, common, fetching, transcripts, videofile
-from conftest import REAL_CONNECTED, caption_formats
+from conftest import REAL_CONNECTED, caption_formats, page, run
 
 DNS = "[Errno 11001] getaddrinfo failed"
-
-
-def run(capsys, *argv):
-    code = cli.main(list(argv))
-    return code, capsys.readouterr().out
-
-
-def page(folder):
-    return next(folder.glob("*[[]TESTVIDEO01[]].html"))
 
 
 def with_page(capsys, saved):

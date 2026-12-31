@@ -9,23 +9,10 @@ import pytest
 
 import yt2html
 from yt2html import cli, common, datafile, fetching, render, show, transcripts, videofile
-from conftest import caption_formats
+from conftest import caption_formats, page, row, run
 
 URL = "https://www.youtube.com/watch?v=TESTVIDEO01"
 TODAY = dt.date.today().strftime(common.DATE_FORMAT)
-
-
-def run(capsys, *argv):
-    code = cli.main(list(argv))
-    return code, capsys.readouterr().out
-
-
-def page(folder):
-    return next(folder.glob("*[[]TESTVIDEO01[]].html"))
-
-
-def row(html, name):
-    return re.search(rf"<dt>{name}</dt><dd>(.*?)</dd>", html, re.S).group(1)
 
 
 def test_a_refused_translation_is_added(capsys, saved, youtube):

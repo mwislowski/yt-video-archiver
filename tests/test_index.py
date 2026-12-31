@@ -11,6 +11,7 @@ import pytest
 import yt_dlp
 
 from yt2html import cli, common, fetching, index, player, render, videofile
+from conftest import url
 
 REAL_FETCH_PLAYLIST = fetching.fetch_playlist   # before the fixture replaces it
 
@@ -19,10 +20,6 @@ PLAYLIST_ID = "PLtest1234567890"
 PLAYLIST = f"https://www.youtube.com/playlist?list={PLAYLIST_ID}"
 COURSE = json.loads((DATA / "playlist_kurs.json").read_text(encoding="utf-8"))  # real, flat
 COVER = "data:image/jpeg;base64,Q09WRVI="
-
-
-def url(n: int) -> str:
-    return f"https://www.youtube.com/watch?v=TESTVIDEO0{n}"
 
 
 def entry(n: int) -> dict:
@@ -383,7 +380,8 @@ def test_a_bracket_that_only_looks_like_an_id(tmp_path, capsys):
     listed = write_list(tmp_path, "Tatry [1080p_60fps].mp4\n")
     assert cli.main(["--index-only", listed, "-o", str(tmp_path)]) == 0
     built = (tmp_path / "series.html").read_text("utf-8")
-    assert 'data-file="Tatry%20%5B1080p_60fps%5D.mp4"' in built and "YouTube" not in built.split("<main", 1)[1].split("<footer", 1)[0]
+    assert ('data-file="Tatry%20%5B1080p_60fps%5D.mp4"' in built
+            and "YouTube" not in built.split("<main", 1)[1].split("<footer", 1)[0])
 
 
 def test_a_file_of_ones_own_that_is_not_there(tmp_path):
@@ -1820,8 +1818,9 @@ def test_reverse_a_folder(tmp_path, capsys):
     folder = tmp_path / "videos"
     folder.mkdir()
     for name in ["02 b.mp4", "01 a.MKV", "10 c.webm", "2 d.m4v", "Zebra.mp4", "apple.mp4",
-                 "#1 intro.mp4", "Title [TESTVIDEO01].mp4", "Title [TESTVIDEO01].f399.mp4", "Title [TESTVIDEO01].temp.mp4",
-                 "Title [TESTVIDEO01].pl.dubbed.m4a", "notes.txt", "clip.avi", "x.mp4.part"]:
+                 "#1 intro.mp4", "Title [TESTVIDEO01].mp4", "Title [TESTVIDEO01].f399.mp4",
+                 "Title [TESTVIDEO01].temp.mp4", "Title [TESTVIDEO01].pl.dubbed.m4a", "notes.txt",
+                 "clip.avi", "x.mp4.part"]:
         (folder / name).write_bytes(b"x")
     (folder / "sub").mkdir()
     (folder / "sub" / "inner.mp4").write_bytes(b"x")

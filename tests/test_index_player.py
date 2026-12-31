@@ -581,7 +581,8 @@ SUBTITLE_MEASURE = """() => [...document.querySelectorAll('.index .row')].map(ro
             above: sub && box(sub).top - box(row.querySelector('.head')).top,
             gapBelow: sub && box(row.querySelector('.line')).top - box(sub).bottom,
             subFont: sub && getComputedStyle(sub).fontSize,
-            noteFont: getComputedStyle(row.querySelector('.note') || document.querySelector('.index>.note')).fontSize}; })"""
+            noteFont: getComputedStyle(row.querySelector('.note')
+                                       || document.querySelector('.index>.note')).fontSize}; })"""
 SUBTITLE_LIST = ("> Chapter note.\n= A title\n= Its subtitle\na.webm\n= Another title\nb.webm\n")
 
 

@@ -14,8 +14,7 @@ import pytest
 
 import yt2html
 from yt2html import cli, common, fetching, render
-from conftest import FakeYDL, watch_page
-from test_update import page, row, run
+from conftest import FakeYDL, page, row, run, watch_page
 
 GONE = json.loads((Path(__file__).parent / "data" / "gone_playability.json")
                   .read_text(encoding="utf-8"))

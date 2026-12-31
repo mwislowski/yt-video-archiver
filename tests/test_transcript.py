@@ -289,7 +289,8 @@ class TestFetching:
             def urlopen(self, url):
                 raise OSError("offline")
         # may pass: nothing saved, so the next run tries again
-        with pytest.raises(transcripts.TranscriptError, match=r"could not download the transcript \(offline\); nothing was saved"):
+        with pytest.raises(transcripts.TranscriptError,
+                           match=r"could not download the transcript \(offline\); nothing was saved"):
             transcripts.fetch_transcript(Broken(), english_info(), {})
 
 

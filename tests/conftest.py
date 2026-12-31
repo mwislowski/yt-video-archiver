@@ -11,6 +11,7 @@ from __future__ import annotations
 import datetime as dt
 import io
 import json
+import re
 import time
 import urllib.parse
 
@@ -84,6 +85,37 @@ def offline(monkeypatch, request):
     monkeypatch.setattr(fetching, "fetch_image", lambda url: None)
     monkeypatch.setattr(fetching, "connected", lambda: True)
     monkeypatch.setattr(time, "sleep", lambda seconds: None)
+
+
+# --------------------------------------------------------------------------
+# Small helpers several test files use (a file that needs its own variant
+# under one of these names defines it itself)
+# --------------------------------------------------------------------------
+
+def run(capsys, *argv):
+    """The command run in the test: its exit code and what it printed."""
+    code = cli.main(list(argv))
+    return code, capsys.readouterr().out
+
+
+def url(n: int) -> str:
+    return f"https://www.youtube.com/watch?v=TESTVIDEO0{n}"
+
+
+def page(folder):
+    """The test video's page in the folder."""
+    return next(folder.glob("*[[]TESTVIDEO01[]].html"))
+
+
+def row(html, name):
+    """What a row of About this copy says."""
+    return re.search(rf"<dt>{name}</dt><dd>(.*?)</dd>", html, re.S).group(1)
+
+
+def vfmt(fid, height, vcodec, size, fps=25, **extra):
+    """A video-only format as yt-dlp lists it."""
+    return {"format_id": fid, "ext": "mp4", "height": height, "vcodec": vcodec,
+            "acodec": "none", "fps": fps, "filesize": size, **extra}
 
 
 # --------------------------------------------------------------------------
@@ -455,7 +487,8 @@ def youtube(monkeypatch):
 
         def extract_info(self, url, download):
             seen["extracted"] += 1
-            assert url == "https://www.youtube.com/watch?v=TESTVIDEO01" and not download and not seen["opts"].get("getcomments")
+            assert (url == "https://www.youtube.com/watch?v=TESTVIDEO01" and not download
+                    and not seen["opts"].get("getcomments"))
             return {"id": "TESTVIDEO01",
                     "automatic_captions": {"en-orig": caption_formats("English (Original)")}}
 

@@ -9,7 +9,7 @@ import pytest
 
 import yt2html
 from yt2html import cli, common, datafile, fetching, render, transcripts, videofile
-from conftest import caption_formats, watch_page
+from conftest import caption_formats, vfmt, watch_page
 
 DAY = dt.date(2026, 11, 5)
 BUILT = dt.datetime(2026, 11, 8, 15, 40)
@@ -709,11 +709,6 @@ def test_cookies_have_no_effect_when_building(capsys, tmp_path, info):
 # --------------------------------------------------------------------------
 
 MB = 1_000_000
-
-
-def vfmt(fid, height, vcodec, size, fps=25, **extra):
-    return {"format_id": fid, "ext": "mp4", "height": height, "vcodec": vcodec,
-            "acodec": "none", "fps": fps, "filesize": size, **extra}
 
 
 def afmt(fid, acodec, size, language="en", preference=10, **extra):

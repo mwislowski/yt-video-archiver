@@ -10,11 +10,7 @@ import pytest
 
 import yt2html
 from yt2html import cli, common, fetching
-
-
-def run(capsys, *argv):
-    code = cli.main(list(argv))
-    return code, capsys.readouterr().out
+from conftest import run
 
 
 def test_version(capsys):

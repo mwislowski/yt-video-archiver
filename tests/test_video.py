@@ -13,15 +13,11 @@ import pytest
 
 import yt2html
 from yt2html import cli, common, datafile, fetching, player, render, show, transcripts, videofile
+from conftest import vfmt
 
 URL = "https://www.youtube.com/watch?v=TESTVIDEO01"
 MB = 1_000_000
 TODAY = dt.date.today().strftime(common.DATE_FORMAT)
-
-
-def vfmt(fid, height, vcodec, size, fps=25, **extra):
-    return {"format_id": fid, "ext": "mp4", "height": height, "vcodec": vcodec,
-            "acodec": "none", "fps": fps, "filesize": size, **extra}
 
 
 def afmt(fid, acodec, size, language="en", preference=10):

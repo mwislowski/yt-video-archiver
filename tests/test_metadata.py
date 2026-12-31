@@ -6,12 +6,9 @@ import pytest
 import yt_dlp
 
 from yt2html import cli, common, datafile, fetching, render
+from conftest import url
 
 EPOCH = int(dt.datetime(2026, 11, 6, 14, 5).timestamp())   # local time
-
-
-def url(n: int) -> str:
-    return f"https://www.youtube.com/watch?v=TESTVIDEO0{n}"
 
 
 @pytest.fixture

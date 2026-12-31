@@ -8,14 +8,10 @@ import re
 import pytest
 
 from yt2html import cli, common, datafile, merge, render, transcripts
+from conftest import row, run
 
 TODAY = dt.date.today()
 STARTS = (0, 6000, 120000)   # the transcript's lines in the test data (conftest.info)
-
-
-def run(capsys, *argv):
-    code = cli.main(list(argv))
-    return code, capsys.readouterr().out
 
 
 def stamp(ms):
@@ -43,10 +39,6 @@ def saved(tmp_path, info):
 
 def data(path):
     return json.loads(path.read_text(encoding="utf-8"))
-
-
-def row(html, name):
-    return re.search(rf"<dt>{name}</dt><dd>(.*?)</dd>", html, re.S).group(1)
 
 
 def page(folder):
@@ -333,7 +325,8 @@ def test_own_translations_under_the_languages_table(info):
         "(×1); DE, own translation (×1)")
     assert html.count(", own translation</span>") == 2 and "Polish, auto-translated" in html
     # only YouTube's translation in the command
-    assert '<code class="command">yt2html TESTVIDEO01 --page comments:all,cards:no,avatars:yes --transcript plain,dual:pl</code>' in html
+    assert ('<code class="command">yt2html TESTVIDEO01 --page comments:all,cards:no,avatars:yes '
+            '--transcript plain,dual:pl</code>') in html
     # what the page does not show is not named: neither in the line nor in the command
     html = render.render_page(info, None, {}, dt.date(2026, 11, 5),
                               transcript_spec=[("dual", "pl")])

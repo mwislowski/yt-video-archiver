@@ -4,12 +4,9 @@ import pytest
 import yt_dlp
 
 from yt2html import cli, common, datafile, fetching, videofile
+from conftest import url
 
 PLAYLIST = "https://www.youtube.com/playlist?list=PLtest1234567890"
-
-
-def url(n: int) -> str:
-    return f"https://www.youtube.com/watch?v=TESTVIDEO0{n}"
 
 
 def entry(n: int, **extra) -> dict:

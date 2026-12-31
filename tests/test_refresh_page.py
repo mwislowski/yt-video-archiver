@@ -7,17 +7,13 @@ import datetime as dt
 import json
 
 from yt2html import cli, common, datafile
+from conftest import run
 
 SUMMARY = {"type": "video_summary", "title": "AI-generated video summary",
            "paragraphs": ["A fresh summary."]}
 LICENSE = {"title": "License", "runs": [{"text": "Creative Commons", "url": None}]}
 AVATAR = "https://yt3.ggpht.test/fresh=s176"
 CARD = [{"title": "A card", "url": "https://www.youtube.com/watch?v=CARDVIDEO01"}]
-
-
-def run(capsys, *argv):
-    code = cli.main(list(argv))
-    return code, capsys.readouterr().out
 
 
 def read_now(**more):

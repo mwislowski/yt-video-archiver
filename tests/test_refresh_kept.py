@@ -10,14 +10,9 @@ import json
 import pytest
 
 from yt2html import cli, common, render
-from conftest import caption_formats
+from conftest import caption_formats, run
 
 ID = "TESTVIDEO01"
-
-
-def run(capsys, *argv):
-    code = cli.main(list(argv))
-    return code, capsys.readouterr().out
 
 
 def options(folder):
