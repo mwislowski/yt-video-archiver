@@ -1,0 +1,21 @@
+/* The player on the left (the page player's look, shown by the script):
+   one row of eight equal buttons that wraps in a narrow panel, the speeds
+   lower but as wide, each under a button (the user, 24.12.2026), the title
+   of the file playing; greyed until the first play */
+.player.ix-player .ix-controls button.main{width:50px}   /* (on a video's page two buttons wide) */
+.player.ix-player button[data-do=autoplay][aria-pressed=true]{background:var(--accent);
+  color:var(--on-accent)}
+.ix-player .seek input:disabled{opacity:.45}
+.ix-player .ix-screen{position:relative}
+.ix-player .ix-failed{position:absolute;inset:0;display:flex;flex-direction:column;gap:4px;
+  align-items:center;justify-content:center;padding:16px;color:var(--muted);text-align:center;
+  overflow-wrap:anywhere}
+.ix-player .ix-failed[hidden]{display:none}
+.ix-player .ix-playing{font-size:16px;line-height:22px;font-weight:600;overflow-wrap:anywhere}
+.player-open .index [data-file]{cursor:pointer}
+.player-open .index [data-file]:hover{filter:var(--hover)}
+.index .row.now .name{color:var(--accent-text)}
+.index .row.now .thumb{box-shadow:0 0 0 2px var(--accent)}
+.index .row.now .play{background:var(--accent);color:var(--on-accent)}
+.index .row.failed .thumb,.index .row.failed .play{opacity:.45}
+.player-open .index .row.failed [data-file]{cursor:default;filter:none}

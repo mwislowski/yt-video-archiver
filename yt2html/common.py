@@ -1,6 +1,6 @@
 """What every part of yt2html uses: the settings, the keys of its own data,
-the formatting of numbers, dates and times, text made into HTML, and a file
-written whole or not at all.
+the formatting of numbers, dates and times, text made into HTML, a file
+written whole or not at all, and the text of a file of the package.
 
 The lowest module of the package: it imports none of the others.
 """
@@ -13,6 +13,7 @@ import os
 import re
 import urllib.parse
 import zlib
+from importlib import resources
 from pathlib import Path
 
 
@@ -382,6 +383,13 @@ def write_atomically(path: Path, content: str | bytes) -> None:
         except OSError:
             pass
         raise
+
+
+def asset(name: str) -> str:
+    """The text of a file of the package's folder assets/: the CSS and the
+    scripts of the pages and the index, plain files that the modules read
+    once, when they are loaded."""
+    return (resources.files("yt2html") / "assets" / name).read_text(encoding="utf-8")
 
 
 # --------------------------------------------------------------------------

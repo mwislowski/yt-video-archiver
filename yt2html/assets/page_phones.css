@@ -1,0 +1,12 @@
+/* Phones */
+@media (max-width:600px){
+  .page{padding:12px}
+  .replies{margin-left:20px}
+  .replies .replies{margin-left:12px}
+  .transcript .bi-row{grid-template-columns:48px 1fr}
+  .cards .card-image{width:112px;height:63px}
+  .cards .card-image.round{width:63px;height:63px;margin:0 24.5px}
+  .transcript .bi-row .text + .text{grid-column:2;border-left:0;padding-left:0;color:var(--muted)}
+  .toc a,.toc b{display:block;white-space:normal;padding:3px 0}
+  .toc .sep{display:none}
+}

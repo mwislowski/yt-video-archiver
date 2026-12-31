@@ -1212,76 +1212,7 @@ def playlist_notes(block: PlaylistNotes, depth: int, days: list[dt.date | None],
             + "</div>")
 
 
-INDEX_CSS = """
-/* Index of a list file: rows with a small thumbnail, chapters indented */
-.index{--indent:20px;--thumb-h:72px}
-.index .chapter{display:flex;gap:.5em;font-weight:700;margin:20px 0 6px;overflow-wrap:anywhere}
-.index h2.chapter{font-size:17px;line-height:24px}
-.index h3.chapter{font-size:16px;line-height:22px}
-.index h4.chapter{font-size:15px;line-height:21px}
-.index .num{color:var(--muted);
-  font-variant-numeric:tabular-nums}
-.index .d1{margin-left:var(--indent)}
-.index .d2{margin-left:calc(2 * var(--indent))}
-.index .d3{margin-left:calc(3 * var(--indent))}
-.index .row{display:flex;gap:12px;align-items:flex-start;padding:6px 0}
-.index .row .title{display:flex;gap:.5em}
-.index .row .num{font-weight:600}
-.index .thumb{position:relative;display:flex;flex:none;width:128px;height:var(--thumb-h);
-  border-radius:8px;overflow:hidden;background:var(--chip);align-items:center;
-  justify-content:center;color:var(--muted);font-size:12px;font-weight:600}
-.index .thumb img{width:100%;height:100%;object-fit:cover}
-.index .thumb.empty,.index .thumb.off,.index .play.off{opacity:.45}
-.index .thumb .time{position:absolute;right:4px;bottom:4px;padding:1px 4px;border-radius:4px;
-  background:var(--badge-bg);color:var(--badge-fg);font-size:12px;line-height:16px;
-  font-weight:600;font-variant-numeric:tabular-nums}
-.index .play{display:flex;flex:none;width:28px;height:28px;border-radius:50%;
-  background:var(--chip);color:var(--text);align-items:center;justify-content:center}
-.index .play svg{width:10px;height:12px;margin-left:.6px;fill:currentColor}
-.index .info{min-width:0;flex:1}
-.index .name{font-weight:600;overflow-wrap:anywhere}
-.index a.name{color:var(--text)}
-.index .name .id{font-family:ui-monospace,Consolas,"Cascadia Mono",monospace;font-size:13px}
-.index .line{color:var(--muted);font-size:12px;line-height:18px;margin-top:2px}
-/* a subtitle: the type of a note; title, subtitle and line close together
-   (its -2 px take back the line's 2 px), so a framed row with one line of
-   each is as tall as the thumbnail (the user, 05.12.2026) */
-.index .sub{font-size:13px;line-height:18px;margin-bottom:-2px;overflow-wrap:anywhere}
-.index .line [title]{cursor:help}
-.index .miss{font-style:italic}
-.index .note{background:var(--panel);border-radius:8px;padding:8px 12px;margin-top:6px;
-  margin-bottom:6px;
-  font-size:13px;line-height:18px;overflow-wrap:anywhere}
-.index .row .note{margin-bottom:0}
-/* 12 px under the title and under every chapter, a note or a row next alike
-   (a row has 6 px padding of its own); the title's top level with the player's */
-.index>h1.title{margin:0 0 6px}
-.index>h1.title+.note,.index .chapter+.note{margin-top:12px}
-.index .note p{margin:0 0 6px}
-.index .note p:last-child{margin-bottom:0}
-.index .playlist-note .days{color:var(--muted)}
-.index .note .aside{color:var(--muted)}
-/* !banner above the title: the cards' corners with cards, square with the others */
-.index .banner{display:block;width:100%;height:auto;margin:0 0 16px}
-.index.layout-cards .banner{border-radius:8px}
-/* The layouts (!layout). plain: the note of a row under its thumbnail (or
-   round button), from its left edge to the right; compact: beside it, under
-   the title and the line; both without frames, the notes of chapters too.
-   cards: every row's title, line and note in one frame, at least as tall as
-   the thumbnail (or the button); the notes of chapters framed as well */
-.index.layout-plain .row{display:grid;grid-template-columns:auto minmax(0,1fr);row-gap:0}
-.index.layout-plain .row>.note{grid-column:1/3}
-.index.layout-plain .note,.index.layout-compact .note,.index.layout-cards .row .note{
-  background:none;border-radius:0;padding:0}
-.index.layout-cards .row .info{min-height:var(--thumb-h);padding:8px 12px;border-radius:8px;
-  background:var(--panel)}
-.index.layout-cards .row>.play~.info{min-height:28px}
-.index.layout-cards .row>.play{margin-top:4px}
-@media (max-width:600px){
-  .index{--indent:12px;--thumb-h:54px}
-  .index .thumb{width:96px}
-}
-""" + player.INDEX_PLAYER_CSS
+INDEX_CSS = "\n" + common.asset("index.css") + player.INDEX_PLAYER_CSS
 
 
 def render_banner(listing: ListFile, builder: "Builder") -> str:

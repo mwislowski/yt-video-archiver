@@ -6,7 +6,7 @@ All notable changes to this project. Versions before 1.0: the third number for f
 
 ### Changed
 
-- **The program is a package** (inside the program: the folder `yt2html/` with modules, in place of the files `yt2html*.py`). The installed command and the pages it makes are as before. In the source folder the program runs with `uv run yt2html` (no longer `uv run yt2html.py`).
+- **The program is a package** (inside the program: the folder `yt2html/` with modules, in place of the files `yt2html*.py`; the CSS and the scripts of the pages are files of their own in it). The installed command and the pages it makes are as before. In the source folder the program runs with `uv run yt2html` (no longer `uv run yt2html.py`).
 
 ## [0.18.0] - 2026-12-30
 
