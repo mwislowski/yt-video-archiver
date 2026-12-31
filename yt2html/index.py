@@ -36,7 +36,7 @@ from pathlib import Path
 import yt_dlp
 
 import yt2html
-from yt2html import cli, common, fetching, player, videofile
+from yt2html import cli, common, fetching, player, render, videofile
 
 
 # --------------------------------------------------------------------------
@@ -379,7 +379,7 @@ def check_index_target(list_file: str, output_dir: Path) -> None:
     index.html, a video's page for "Lecture 1 [ID].txt") is a ListFileError:
     replaced, it would be lost, and a video page would then be the index."""
     path = index_path(list_file, output_dir)
-    if path.is_file() and cli.INDEX_TAG not in cli.read_page_metadata(path):
+    if path.is_file() and render.INDEX_TAG not in render.read_page_metadata(path):
         raise ListFileError(f"{path} is not an index made by yt2html, and the index of "
                             f"{Path(list_file).name} would replace it; rename the list file "
                             f"or move that page")
@@ -940,7 +940,7 @@ class Builder:
         """The video's page in the folder and its metadata, read once."""
         if video_id not in self.pages:
             page = common.existing_page(self.output_dir, video_id)
-            self.pages[video_id] = (page, cli.read_page_metadata(page) if page else {})
+            self.pages[video_id] = (page, render.read_page_metadata(page) if page else {})
         return self.pages[video_id]
 
     def removed_from(self, shown: set[str]):
@@ -1324,10 +1324,10 @@ def render_index(listing: ListFile, playlists: dict[str, dict | None], output_di
         '<meta charset="utf-8">',
         '<meta name="viewport" content="width=device-width, initial-scale=1">',
         f'<meta name="generator" content="yt2html {yt2html.__version__} (yt-video-archiver)">',
-        f'<meta name="{cli.INDEX_TAG}" content="list">',
+        f'<meta name="{render.INDEX_TAG}" content="list">',
         f"<title>{common.esc(title)}</title>",
-        f'<meta name="color-scheme" content="{cli.COLOR_SCHEMES.get(theme, "dark")}">',
-        f"<style>{cli.CSS}\n{INDEX_CSS}\n{cli.theme_css(theme)}\n</style>",
+        f'<meta name="color-scheme" content="{render.COLOR_SCHEMES.get(theme, "dark")}">',
+        f"<style>{render.CSS}\n{INDEX_CSS}\n{render.theme_css(theme)}\n</style>",
         "</head>",
         "<body>",
         player.render_index_player(),

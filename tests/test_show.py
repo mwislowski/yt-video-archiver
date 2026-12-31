@@ -7,7 +7,7 @@ import shlex
 
 import pytest
 
-from yt2html import cli, common, fetching, index, videofile
+from yt2html import cli, common, fetching, index, render, videofile
 
 ID = "TESTVIDEO01"
 OTHER = "OTHERVIDEO1"
@@ -29,7 +29,7 @@ def saved(tmp_path, info):
 
 def made_page(page, data_path):
     """A page made from the saved data at `data_path`, as yt2html marks it."""
-    page.write_text(f'<meta name="yt2html:data" content="{cli.data_mark(data_path.read_bytes())}">'
+    page.write_text(f'<meta name="yt2html:data" content="{render.data_mark(data_path.read_bytes())}">'
                     '<meta name="yt2html:not-saved" content="{}"><title>x</title>', encoding="utf-8")
 
 
@@ -227,7 +227,7 @@ def test_data_folded_as_the_downloaded_row_and_in_full(capsys, tmp_path, info):
         "no longer on YouTube 26.11.2026 09:05",
         "no longer on YouTube: Private <video>"]          # not escaped, said once
     # the page's row: YouTube's words escaped
-    assert cli.folded_runs(data[common.UPDATES_KEY], {2: "Private <video>"})[-1] == (
+    assert render.folded_runs(data[common.UPDATES_KEY], {2: "Private <video>"})[-1] == (
         "no longer on YouTube 26.11.2026 09:05 “Private &lt;video&gt;”")
     assert cli.show_data(data, "full")[1:] == [
         "updated 24.11.2026 10:12 (translation pl)",
@@ -329,7 +329,7 @@ def test_the_hints_keep_the_page_as_it_is(capsys, tmp_path, saved, youtube):
     code, _ = run(capsys, *shlex.split(hint)[1:])
     assert code == 0
     page = next(tmp_path.glob("*.html"))
-    assert cli.read_page_options(page)["sections"] == "plain,dual:pl.translated,dual:fr.translated"
+    assert render.read_page_options(page)["sections"] == "plain,dual:pl.translated,dual:fr.translated"
     # a version the page asked for already: not twice
     data = json.loads(saved.read_text(encoding="utf-8"))
     data[common.NOT_SAVED_KEY] = {"transcript pl": {"reason": "YouTube refused (HTTP 429)",
@@ -355,7 +355,7 @@ def test_a_page_not_made_from_its_data(capsys, tmp_path, saved):
     assert "  Next to it: page (not made from these data)\n" in out
     assert (f'(to make the page from these data: yt2html "{saved.name}" -o "{tmp_path}" '
             f'--json use:kept)') in out
-    mark = cli.data_mark(saved.read_bytes())
+    mark = render.data_mark(saved.read_bytes())
     (tmp_path / f"Title [{ID}].html").write_text(
         f'<meta name="yt2html:data" content="{mark}"><title>x</title>', encoding="utf-8")
     code, out = run(capsys, ID, "-o", str(tmp_path), "--json", "show")
@@ -659,17 +659,17 @@ def test_comments_not_all_there_with_the_day(info):
 # The images: notes in the page (commit 6 of the series; the user's decisions 26-27.11.2026)
 
 def test_image_gaps(info):
-    avatars = {url: "data:x" for url in cli.avatar_urls(info)}
+    avatars = {url: "data:x" for url in fetching.avatar_urls(info)}
     extra = {url: "data:x" for url in fetching.extra_image_urls(info)}
-    big = fetching.full_avatar_url(cli.channel_avatar_url(info))   # among the others
+    big = fetching.full_avatar_url(fetching.channel_avatar_url(info))   # among the others
     full = dict(thumbnail="data:t", cover="data:c", avatar_uris=avatars, extra_images=extra,
                 no_avatars=False)
-    assert set(cli.image_gaps(info, **full)) == ({"channel avatar full size"} if big else set())
+    assert set(render.image_gaps(info, **full)) == ({"channel avatar full size"} if big else set())
     full["extra_images"] = dict(extra, **({big: "data:x"} if big else {}))
-    assert cli.image_gaps(info, **full) == {}
+    assert render.image_gaps(info, **full) == {}
     today = dt.date.today().isoformat()
-    some = sorted(cli.comment_avatar_urls(info))
-    gaps = cli.image_gaps(info, None, None, {u: "d" for u in some[1:]}, {}, False)
+    some = sorted(fetching.comment_avatar_urls(info))
+    gaps = render.image_gaps(info, None, None, {u: "d" for u in some[1:]}, {}, False)
     assert gaps == {
         "thumbnail": {"reason": "thumbnail could not be downloaded", "date": today, "again": True},
         "cover": {"reason": "cover could not be downloaded", "date": today, "again": True},
@@ -686,36 +686,36 @@ def test_image_gaps(info):
     before = {"thumbnail": {"reason": "thumbnail could not be downloaded", "date": "2026-11-01"},
               "avatars": {"reason": "5 of 9 comment avatars could not be downloaded",
                           "date": "2026-11-01"}}
-    gaps = cli.image_gaps(info, None, None, {u: "d" for u in some[1:]}, {}, False, before)
+    gaps = render.image_gaps(info, None, None, {u: "d" for u in some[1:]}, {}, False, before)
     assert gaps["thumbnail"]["date"] == "2026-11-01" and gaps["avatars"]["date"] == today
     # the comment avatars left out are not missing
-    assert "avatars" not in cli.image_gaps(info, None, None, {}, {}, True)
+    assert "avatars" not in render.image_gaps(info, None, None, {}, {}, True)
 
 
 def test_the_page_keeps_its_image_notes(tmp_path, info):
     page = tmp_path / "p.html"
-    page.write_text(cli.render_page(info, "data:t", {}, dt.date(2026, 11, 27),
-                                    cover="data:c"), encoding="utf-8")
-    notes = cli.page_image_notes(page)
-    big = fetching.full_avatar_url(cli.channel_avatar_url(info))
-    expected = ({"channel avatar"} if cli.channel_avatar_url(info) else set()) | {"avatars"} | (
+    page.write_text(render.render_page(info, "data:t", {}, dt.date(2026, 11, 27),
+                                       cover="data:c"), encoding="utf-8")
+    notes = render.page_image_notes(page)
+    big = fetching.full_avatar_url(fetching.channel_avatar_url(info))
+    expected = ({"channel avatar"} if fetching.channel_avatar_url(info) else set()) | {"avatars"} | (
         {"images"} if fetching.extra_image_urls(info) else set()) | (
         {"channel avatar full size"} if big else set())
     assert set(notes) == expected and notes["avatars"]["again"] is True
-    avatars = {url: "data:x" for url in cli.avatar_urls(info)}
+    avatars = {url: "data:x" for url in fetching.avatar_urls(info)}
     extra = {url: "data:x" for url in fetching.extra_image_urls(info) | ({big} if big else set())}
-    page.write_text(cli.render_page(info, "data:t", avatars, dt.date(2026, 11, 27),
-                                    cover="data:c", extra_images=extra), encoding="utf-8")
-    assert cli.page_image_notes(page) == {}   # none missing: there all the same
-    assert cli.read_page_metadata(page)["yt2html:not-saved"] == "{}"
+    page.write_text(render.render_page(info, "data:t", avatars, dt.date(2026, 11, 27),
+                                       cover="data:c", extra_images=extra), encoding="utf-8")
+    assert render.page_image_notes(page) == {}   # none missing: there all the same
+    assert render.read_page_metadata(page)["yt2html:not-saved"] == "{}"
     page.write_text("<title>x</title>", encoding="utf-8")   # a page made before
-    assert cli.page_image_notes(page) is None and cli.page_image_notes(None) is None
+    assert render.page_image_notes(page) is None and render.page_image_notes(None) is None
     page.write_text('<meta name="yt2html:not-saved" content="[1]"><title>x</title>',
                     encoding="utf-8")
-    assert cli.page_image_notes(page) is None
+    assert render.page_image_notes(page) is None
     page.write_text('<meta name="yt2html:not-saved" content="{"><title>x</title>',
                     encoding="utf-8")
-    assert cli.page_image_notes(page) is None
+    assert render.page_image_notes(page) is None
 
 
 def test_the_images_in_contents(capsys, tmp_path, saved):
@@ -748,8 +748,8 @@ def test_the_images_in_contents(capsys, tmp_path, saved):
 
 
 def test_all_images_missing_fit_the_width(info):
-    notes = {key: {"reason": f"120 of 120 {key}{cli.IMAGES_MISSING}", "date": "2026-11-27"}
-             for key in cli.IMAGE_PARTS}
+    notes = {key: {"reason": f"120 of 120 {key}{render.IMAGES_MISSING}", "date": "2026-11-27"}
+             for key in render.IMAGE_PARTS}
     for line in cli.contents_lines(cli.contents_images(info, {}, notes)):
         assert cli.SHOW_INDENT + len(line) <= cli.SHOW_WIDTH, line
 
@@ -790,7 +790,7 @@ def test_the_same_hint_once(tmp_path, monkeypatch):
         "transcript de": {"reason": "refused", "date": "2026-12-08", "again": True},
         "transcript ru": {"reason": "refused", "date": "2026-12-08", "again": True}}}
     assert len(cli.show_hints(info, tmp_path)) == 2   # no page: one version each
-    monkeypatch.setattr(cli, "read_page_options",
+    monkeypatch.setattr(render, "read_page_options",
                         lambda page: {"transcript": "plain,dual:de,dual:ru,toc", "page": ""})
     assert cli.show_hints(info, tmp_path, tmp_path / "page.html") == [
         f'to try again: yt2html {ID} -o "{tmp_path}" --json add --transcript '

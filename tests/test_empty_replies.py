@@ -9,7 +9,7 @@ import re
 import pytest
 
 from yt2html import cli, common, datafile, fetching
-from test_about import render, row
+from test_about import rendered, row
 
 DAY = "2026-12-29"
 NOTE = "    Downloading comment API JSON reply thread 3 (3/~7)"
@@ -95,20 +95,20 @@ def test_fetch_info_marks_them(monkeypatch, info, capsys):
 
 def test_the_page_says_where(info):
     info["comments"][2][common.REPLIES_MISSING_KEY] = DAY    # N2
-    html = render(info)
+    html = rendered(info)
     n2 = html[html.index('id="comment-N2"'):html.index('id="comment-N2r1"')]
     assert '<div class="foot">' in n2 and "replies not received" in n2 and DAY not in n2
     assert html.count("replies not received") == 1
     assert row(html, "Comments").endswith("; complete; replies of 1 thread not received")
     info["comments"][0][common.REPLIES_MISSING_KEY] = DAY
-    assert "; replies of 2 threads not received" in row(render(info), "Comments")
+    assert "; replies of 2 threads not received" in row(rendered(info), "Comments")
     # --json show
     texts = cli.contents_comments(info, {})[0][2]
     assert texts[0].endswith(", replies of 2 threads not received")
 
 
 def test_the_page_without_them(info):
-    html = render(info)
+    html = rendered(info)
     assert "not received" not in html
     assert "not received" not in cli.contents_comments(info, {})[0][2][0]
 

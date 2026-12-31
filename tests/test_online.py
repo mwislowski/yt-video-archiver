@@ -13,7 +13,7 @@ import warnings
 import pytest
 
 import yt2html
-from yt2html import cli, common, fetching, index, transcripts, videofile
+from yt2html import cli, common, fetching, index, render, transcripts, videofile
 
 pytestmark = pytest.mark.online
 
@@ -64,8 +64,8 @@ def test_description_chapters_summary_podcast_and_dubbed_transcript(tmp_path):
     assert "<dt>Video page</dt><dd>read</dd>" in html
     # metadata for the index, incl. YouTube's small cover (mqdefault)
     page = next(tmp_path.glob("*[[]Z8lf5oWKfj0[]].html"))
-    meta = cli.read_page_metadata(page)
-    assert meta["yt2html:metadata"] == cli.METADATA_VERSION
+    meta = render.read_page_metadata(page)
+    assert meta["yt2html:metadata"] == render.METADATA_VERSION
     assert re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d", meta["yt2html:archived"])
     assert re.fullmatch(r"\d{4}-\d\d-\d\d", meta["yt2html:published"])
     assert int(meta["yt2html:duration"]) == round(info["duration"])
@@ -150,7 +150,7 @@ def test_srt_made_from_the_transcript_is_youtubes_srt():
         tracks = videofile.subtitle_tracks(info)
         url = next(iter(tracks["author"].values() or tracks["auto-generated"].values()))
         theirs = transcripts.read_url(ydl, transcripts.with_query(url, fmt="srt")).decode("utf-8")
-        ours = cli.cues_srt(transcripts.parse_json3_captions(
+        ours = transcripts.cues_srt(transcripts.parse_json3_captions(
             json.loads(transcripts.read_url(ydl, url)))).decode("utf-8")
 
     def blocks(text):

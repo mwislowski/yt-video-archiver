@@ -510,6 +510,25 @@ def video_added(result: dict, previous: dict) -> list[str]:
     return added
 
 
+def copy_runs(info: dict) -> tuple[list[dict], list[dict], str | None]:
+    """The runs of this copy, those of the copies before it and the day the
+    first copy was downloaded (UPDATES_KEY, split at the last run that made
+    the copy again with --page ovr, which is this copy's download itself)."""
+    updates = info.get(common.UPDATES_KEY) or []
+    made_again = [i for i, u in enumerate(updates) if u.get("replaced")]
+    if not made_again:
+        return updates, [], None
+    return (updates[made_again[-1] + 1:], updates[:made_again[-1]],
+            updates[made_again[0]]["replaced"])
+
+
+def run_event(update: dict) -> str:
+    """A run of UPDATES_KEY as a word: what it did to the data."""
+    return ("downloaded again" if update.get("replaced") else
+            "no longer on YouTube" if update.get("unavailable") else
+            "refreshed" if update.get("refreshed") else "updated")
+
+
 # --------------------------------------------------------------------------
 # The comments in the data: how their download ended, their times
 # --------------------------------------------------------------------------
@@ -594,3 +613,55 @@ def last_refresh(info: dict, comments: bool = False) -> dt.date | None:
 def comments_date(info: dict, archived: dt.date) -> dt.date:
     """The day the comment times ("2 days ago") count from."""
     return last_refresh(info, comments=True) or archived
+
+
+# --------------------------------------------------------------------------
+# The comments as a tree
+# --------------------------------------------------------------------------
+
+def chronological(items: list[dict]) -> list[dict]:
+    """Stable sort by (estimated) timestamp, keeping the given order on ties.
+
+    YouTube only provides relative times ("2 years ago"), so timestamps are
+    coarse. The input order is already correct in most cases; the sort only
+    moves items whose coarse time clearly disagrees (e.g. a pinned comment,
+    which build_comment_tree() then puts first).
+    Missing timestamps inherit the previous item's value.
+    """
+    keyed = []
+    last = float("-inf")
+    for item in items:
+        ts = first_time(item).get("timestamp")
+        if ts is not None:
+            last = ts
+        keyed.append((last, item))
+    keyed.sort(key=lambda pair: pair[0])
+    return [item for _, item in keyed]
+
+
+def first_time(c: dict) -> dict:
+    """The time the comment came with the first time: {text, date?, timestamp}
+    (its time as it is when saved without TIME_KEY)."""
+    return (c.get(common.TIME_KEY) or {}).get("first") or {"text": c.get("_time_text") or "",
+                                                           "timestamp": c.get("timestamp")}
+
+
+def build_comment_tree(comments: list[dict]) -> tuple[list[dict], dict[str, list[dict]]]:
+    """Return (top-level comments oldest first, the pinned one first, as on
+    YouTube; {parent_id: replies oldest first}). A pinned comment YouTube no
+    longer sends (MISSING_SINCE_KEY, after --json refresh) stays in its place
+    in time, its mark a trace of the past (the user, 20.11.2026)."""
+    ids = {c.get("id") for c in comments}
+    roots, children = [], defaultdict(list)
+    for c in comments:
+        parent = c.get("parent") or "root"
+        if parent == "root" or parent not in ids:
+            roots.append(c)
+        else:
+            children[parent].append(c)
+    # Top level arrives newest first (comment_sort=new): reverse it.
+    roots = chronological(list(reversed(roots)))
+    roots.sort(key=lambda c: not (c.get("is_pinned") and not c.get(common.MISSING_SINCE_KEY)))
+    # Replies arrive in YouTube's thread order, which is oldest first.
+    children = {pid: chronological(items) for pid, items in children.items()}
+    return roots, children

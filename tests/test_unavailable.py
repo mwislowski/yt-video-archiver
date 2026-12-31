@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 
 import yt2html
-from yt2html import cli, common, fetching
+from yt2html import cli, common, fetching, render
 from conftest import FakeYDL, watch_page
 from test_update import page, row, run
 
@@ -190,25 +190,25 @@ def test_the_tile_and_the_row_of_several_checks(info):
         {"date": "2026-11-05", "time": "18:00", "unavailable": True},
         {"date": "2026-12-03", "time": "14:05", "unavailable": True},
         {"date": "2026-12-04", "time": "09:00", "added": ["translation pl"]}]
-    assert cli.about_downloaded(info, dt.date(2026, 11, 5)).endswith(
+    assert render.about_downloaded(info, dt.date(2026, 11, 5)).endswith(
         "; no longer on YouTube 05.11.2026 18:00; no longer on YouTube 03.12.2026 14:05 "
         "“Private video”; updated 04.12.2026 09:00")
     # the last check, even on the copy's day; a refresh before it does not count
     info[common.UPDATES_KEY].insert(0, {"date": "2026-11-20", "time": "08:00", "refreshed": True})
     info[common.UPDATES_KEY][1]["date"] = "2026-11-01"
     info[common.UPDATES_KEY][2]["date"] = "2026-11-05"
-    assert cli.refreshed_tile(info, dt.date(2026, 11, 5)) == (
+    assert render.refreshed_tile(info, dt.date(2026, 11, 5)) == (
         '<div class="fact extra warn"><div class="value">05.11.2026</div>'
         '<div class="label">Refreshed</div></div>')
-    assert cli.page_metadata(info, dt.date(2026, 11, 5))["yt2html:unavailable"] == \
+    assert render.page_metadata(info, dt.date(2026, 11, 5))["yt2html:unavailable"] == \
         "2026-11-05T14:05"
 
 
 def test_warning_colours_in_both_themes():
-    for css in (cli.CSS, cli.LIGHT_VARIABLES):
+    for css in (render.CSS, render.LIGHT_VARIABLES):
         assert "--warn-bg:" in css and "--warn-fg:" in css
-    assert ".fact.warn{background:var(--warn-bg)}" in cli.CSS
-    assert ".fact.warn .value{color:var(--warn-fg)}" in cli.CSS
+    assert ".fact.warn{background:var(--warn-bg)}" in render.CSS
+    assert ".fact.warn .value{color:var(--warn-fg)}" in render.CSS
 
 
 THUMB = "data:image/jpeg;base64,T0xE"
@@ -240,5 +240,5 @@ def test_without_a_thumbnail_anywhere_the_placeholder(capsys, saved, youtube, mo
     code, out = run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "refresh")
     assert code == 0 and "Thumbnail could not be downloaded." in out
     assert "Thumbnail not available" in page(saved.parent).read_text("utf-8")
-    assert cli.images_of_page(None) == {}
-    assert cli.images_of_page(tmp_path / "missing.html") == {}
+    assert render.images_of_page(None) == {}
+    assert render.images_of_page(tmp_path / "missing.html") == {}

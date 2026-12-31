@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from yt2html import cli, index
+from yt2html import cli, index, render
 
 ONLINE = Path(__file__).with_name("test_online.py")
 ROOT = Path(__file__).parent.parent
@@ -138,7 +138,7 @@ def test_a_page_rule_reaches_the_index_only_on_purpose():
     # the page (".transcript .note"), not alone (".note"), unless shared on purpose
     of_index = set().union(*map(classes, selectors(index.INDEX_CSS)))
     reaching = []
-    for selector in selectors(cli.CSS):
+    for selector in selectors(render.CSS):
         first = re.split(r"\s*[ >+~]\s*", selector, maxsplit=1)[0]
         named = classes(first)
         if named and named <= of_index and not selector.startswith(SHARED_ON_PURPOSE):
@@ -158,8 +158,8 @@ def test_a_page_rule_reaches_the_index_only_on_purpose():
 # --------------------------------------------------------------------------
 
 PACKAGE = ROOT / "yt2html"
-LAYERS = ["common", "fetching", "transcripts", "datafile", "videofile", "player", "cli",
-          "index"]
+LAYERS = ["common", "fetching", "transcripts", "datafile", "videofile", "player", "render",
+          "cli", "index"]
 # Imports inside functions, against the layers: (the module, what it imports).
 # cli starts the index, which is built on cli: the one circle left.
 INSIDE_FUNCTIONS = {("cli", "index")}

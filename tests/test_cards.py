@@ -6,7 +6,7 @@ import pytest
 from conftest import (FakeYDL, cards_collection, channel_card, infocards_item, link_card,
                       playlist_card, people_item, structured_description, video_card, watch_page)
 
-from yt2html import cli, common, fetching
+from yt2html import cli, common, fetching, render
 
 
 def page_data(contents, cues):
@@ -68,8 +68,8 @@ def test_link_subtitle_equal_to_title_is_not_repeated():
     assert card["details"] == []
 
 
-def render(info):
-    return cli.render_page(info, None, {}, dt.date(2026, 11, 7))
+def rendered(info):
+    return render.render_page(info, None, {}, dt.date(2026, 11, 7))
 
 
 def test_section_after_chapters_and_before_people(info):
@@ -77,7 +77,7 @@ def test_section_after_chapters_and_before_people(info):
         [channel_card(), video_card()], [(66854, "Check out Nonstop Eurotrip!"), (100549, "x")]))
     info[common.EXTRAS_KEY] = fetching.parse_description_extras(
         {"engagementPanels": [structured_description([people_item([("A", "b")])])]})
-    html = render(info)
+    html = rendered(info)
     assert html.index('id="chapters"') < html.index('id="info-cards"') < html.index('<div class="people-list">')
     assert "<h2>Info cards</h2>" in html
     assert ('href="https://www.youtube.com/watch?v=TESTVIDEO01&amp;t=66s"' in html
@@ -89,22 +89,22 @@ def test_section_after_chapters_and_before_people(info):
 
 def test_card_without_time(info):
     info[common.CARDS_KEY] = fetching.parse_cards(page_data([video_card()], None))
-    assert '<li><span class="time"></span>' in render(info)
+    assert '<li><span class="time"></span>' in rendered(info)
 
 
 def test_card_images_are_embedded(info):
     info[common.CARDS_KEY] = fetching.parse_cards(page_data([video_card()], [(1, "")]))
     assert "https://img.test/0KMYAEIXVzA-224" in fetching.extra_image_urls(info)
-    html = cli.render_page(info, None, {}, dt.date(2026, 11, 7), extra_images={
+    html = render.render_page(info, None, {}, dt.date(2026, 11, 7), extra_images={
         "https://img.test/0KMYAEIXVzA-224": "data:image/jpeg;base64,AAAA"})
     key = fetching.image_key("https://img.test/0KMYAEIXVzA-224")
     assert f'<img class="card-image" src="data:image/jpeg;base64,AAAA" data-key="{key}" alt="">' in html
 
 
 def test_no_section_without_cards(info):
-    assert 'id="info-cards"' not in render(info)
+    assert 'id="info-cards"' not in rendered(info)
     info[common.CARDS_KEY] = []
-    assert 'id="info-cards"' not in render(info)
+    assert 'id="info-cards"' not in rendered(info)
 
 
 def test_watch_page_cards_are_read(info, monkeypatch):
@@ -130,7 +130,7 @@ def test_unreadable_watch_page_gives_no_cards(info):
     fetching.add_watch_page_data(Broken(), info)
     assert common.CARDS_KEY not in info   # only their note says so
     assert info[common.NOT_SAVED_KEY]["cards"]["reason"] == "the video page was not read"
-    assert cli.cards_asked(info)
+    assert render.cards_asked(info)
 
 
 def test_no_cards_option_hides_saved_cards(capsys, tmp_path, info, monkeypatch):

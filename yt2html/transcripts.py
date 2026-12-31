@@ -13,6 +13,7 @@ import random
 import re
 import time
 import urllib.parse
+from pathlib import Path
 
 import yt_dlp
 
@@ -850,3 +851,74 @@ def add_translations(ydl: yt_dlp.YoutubeDL, info: dict, transcript: dict, url: s
                            "translation later: --json add (keeps the comments) or --page ovr."
                            + (common.TRANSLATION_HINT if "HTTP 429" in str(reason) else " Try again later."))
             fetching.note_gap(gaps, gap_key(target), str(reason), again=refused)
+
+
+# --------------------------------------------------------------------------
+# The transcript as subtitle files (.srt)
+# --------------------------------------------------------------------------
+
+def cues_srt(cues: list[dict]) -> bytes:
+    """An SRT file of caption cues, one block per line of the transcript (the
+    same lines at the same times): to its end, else (data saved before ends
+    were kept) to the next line's start, the last one 5 s."""
+    blocks = []
+    for i, cue in enumerate(cues):
+        start = round(float(cue.get("start") or 0) * 1000)
+        end = (round(float(cue["end"]) * 1000) if cue.get("end") is not None else
+               round(float(cues[i + 1]["start"]) * 1000) if i + 1 < len(cues) else start + 5000)
+        blocks.append(f"{len(blocks) + 1}\n{srt_time(start)} --> {srt_time(max(end, start))}\n"
+                      f"{cue.get('text') or ''}\n")
+    return common.utf8("\n".join(blocks))
+
+
+def srt_tracks(info: dict, spec: list) -> list[tuple[str, str, list[dict]]]:
+    """--transcript srt: the tracks of the versions the page shows, each once,
+    as (code, kind, cues) for "Title [ID].CODE.KIND.srt": the original
+    (author or auto-generated) and YouTube's translations (translated); a
+    translation of one's own is not written (its .own.srt file is the
+    source)."""
+    transcript = info.get(common.TRANSCRIPT_KEY)
+    if not transcript or not transcript.get("cues"):
+        return []
+    translations = translations_of(transcript)   # YouTube's (one's own: no file)
+    tracks = {}
+    kind = "auto-generated" if transcript.get("kind") == "auto" else "author"
+    own_tracks = transcript.get("tracks") or {}
+    for entry in resolve_versions(spec, transcript)[0]:
+        for language in entry_sources(entry):   # (both columns of dual)
+            if language in (None, ORIGINAL_YOUTUBE):   # the original: YouTube's text
+                tracks.setdefault((transcript.get("language") or "und", kind), transcript["cues"])
+            elif language in own_tracks:   # subtitles of their own: "pl.author"
+                track = own_tracks[language]
+                tracks.setdefault((track.get("language") or split_code(language)[0],
+                                   track.get("kind")), track.get("cues") or [])
+            elif language in translations:
+                tracks.setdefault((language, "translated"),
+                                  translations[language].get("cues") or [])
+    return [(code, kind, cues) for (code, kind), cues in tracks.items()]
+
+
+def write_srt_files(info: dict, spec: list, page: Path) -> list[str]:
+    """The SRT files of srt_tracks() next to the page, as part of it: a file
+    with the video's id and the ending (renamed ones too) is written over
+    only when its text differs (the transcript changed); else it is left as
+    it is, its date too. Returns the files' endings, for the console."""
+    written = []
+    for code, kind, cues in srt_tracks(info, spec):
+        suffix = sub_suffix(code, kind)
+        path = common.file_by_suffix(page.parent, info.get("id"), suffix, "subtitle files") or \
+            page.parent / (page.stem + suffix)
+        content = cues_srt(cues)
+        try:
+            same = path.read_bytes() == content
+        except OSError:
+            same = False
+        if not same:
+            common.write_atomically(path, content)
+            common.log(f"Saved subtitles: {path}")
+            written.append(suffix)
+    return written
+
+
+def sub_suffix(code: str, kind: str) -> str:
+    return f".{code}.{kind}.srt"

@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 import yt2html
-from yt2html import cli, common, datafile, fetching, player, videofile
+from yt2html import cli, common, datafile, fetching, player, render, videofile
 from conftest import (comments_panel, license_contents, people_item, podcast_item,
                       structured_description, summary_item, watch_page)
 
@@ -37,7 +37,7 @@ def test_people_mentioned():
     # only the web link is kept, "send feedback" stays text
     assert people["info"]["links"] == [{"start": 60, "length": 10,
                                         "url": "https://support.google.com/youtube/answer/12825599"}]
-    html = cli.render_attributed(people["info"])
+    html = render.render_attributed(people["info"])
     assert '>Learn more</a> or send feedback' in html
 
 
@@ -151,7 +151,7 @@ def test_podcast_card_with_parts_missing():
 
 def test_podcast_card_on_the_page(info):
     info[common.EXTRAS_KEY] = extras(summary_item("S"), PODCAST_CARD)
-    html = cli.render_page(info, None, {}, DAY)
+    html = render.render_page(info, None, {}, DAY)
     section = re.search(r'<section class="desc-extra playlists">.*?</section>', html).group(0)
     assert section.startswith('<section class="desc-extra playlists"><h2>Podcast</h2>')
     assert "The AI Automation Society Podcast</a></div><div class=\"meta\">8 episodes</div>" in section
@@ -166,7 +166,7 @@ def test_extras_keep_youtube_order():
 def test_page_order_of_sections(info):
     info[common.EXTRAS_KEY] = extras(summary_item("S"), people_item([("A", "")]), podcast_item())
     info[common.LICENSE_KEY] = {"title": "License", "runs": [{"text": "CC BY", "url": "https://x.test"}]}
-    html = cli.render_page(info, None, {}, DAY)
+    html = render.render_page(info, None, {}, DAY)
     order = ["AI-generated video summary", "<h2>Chapters", "<h2>Walkthroughs", "People mentioned",
              "Explore the podcast", "<h2>Transcript", "<h2>License", "<h2>Comments"]
     positions = [html.index(marker) for marker in order]
@@ -175,7 +175,7 @@ def test_page_order_of_sections(info):
 
 def test_people_photo_placeholder_and_full_description(info):
     info[common.EXTRAS_KEY] = extras(people_item([("Person Two", "A rather long description")]))
-    html = cli.render_page(info, None, {}, DAY, extra_images={})
+    html = render.render_page(info, None, {}, DAY, extra_images={})
     assert 'class="photo img-placeholder"' in html
     assert '<div class="about">A rather long description</div>' in html
 
@@ -245,10 +245,10 @@ def test_the_channel_link_is_by_id_not_by_handle(info):
     info["channel_url"] = CHANNEL_BY_ID
     def name(page):
         return re.search(r'<div class="name">(.*?)</div>', page).group(1)
-    assert name(cli.render_page(info, None, {}, DAY)).startswith(
+    assert name(render.render_page(info, None, {}, DAY)).startswith(
         f'<a href="{CHANNEL_BY_ID}" target="_blank" rel="noopener noreferrer">Channel</a>')
     del info["channel_url"]                     # only the handle known: still a link
-    assert name(cli.render_page(info, None, {}, DAY)).startswith(
+    assert name(render.render_page(info, None, {}, DAY)).startswith(
         '<a href="https://www.youtube.com/@Channel" target="_blank" '
         'rel="noopener noreferrer">Channel</a>')
 
@@ -274,7 +274,7 @@ def test_like_count_from_the_player_data(count, expected):
 
 def likes_tile(info):
     return re.search(r'<div class="value">([^<]*)</div><div class="label">Likes',
-                     cli.render_page(info, None, {}, DAY)).group(1)
+                     render.render_page(info, None, {}, DAY)).group(1)
 
 
 def test_zero_likes_shown_as_zero_and_hidden_ones_as_a_dash(info, fake_ydl):
@@ -298,21 +298,21 @@ def test_like_count_of_yt_dlp_wins_and_is_kept_without_the_page(info, fake_ydl):
 
 
 def test_facts_and_snapshot(info):
-    html = cli.render_page(info, None, {}, DAY)
+    html = render.render_page(info, None, {}, DAY)
     assert '<div class="fact extra"><div class="value">05.11.2026</div><div class="label">Snapshot' in html
     assert '<div class="value">9</div><div class="label">Comments' in html
-    hidden = cli.render_page(info, None, {}, DAY, show_snapshot=False)
+    hidden = render.render_page(info, None, {}, DAY, show_snapshot=False)
     assert 'class="label">Snapshot' not in hidden
     assert f"Snapshot 05.11.2026 · made with yt2html {yt2html.__version__}<" in hidden   # the date stays at the bottom
 
 
 def test_themes(info):
-    auto = cli.render_page(info, None, {}, DAY)
+    auto = render.render_page(info, None, {}, DAY)
     assert '<meta name="color-scheme" content="dark light">' in auto
     assert "@media (prefers-color-scheme: light)" in auto
-    light = cli.render_page(info, None, {}, DAY, theme="light")
+    light = render.render_page(info, None, {}, DAY, theme="light")
     assert "@media (prefers-color-scheme: light)" not in light and "--bg:#ffffff" in light
-    dark = cli.render_page(info, None, {}, DAY, theme="dark")
+    dark = render.render_page(info, None, {}, DAY, theme="dark")
     assert "--bg:#ffffff" not in dark
 
 
@@ -320,8 +320,8 @@ def test_both_themes_set_the_same_colour_variables():
     # A variable missing from one theme (or misspelled there) keeps the other theme's colour.
     import re
     names = lambda css: set(re.findall(r"(--[\w-]+):", css))
-    dark = names(cli.CSS.split("}", 1)[0]) - {"--player-w"}
-    assert names(cli.LIGHT_VARIABLES) == dark - {"--on-accent"}
+    dark = names(render.CSS.split("}", 1)[0]) - {"--player-w"}
+    assert names(render.LIGHT_VARIABLES) == dark - {"--on-accent"}
     assert {"--planned"} <= dark
 
 
@@ -334,13 +334,13 @@ def test_no_fixed_colours_outside_the_variables():
                "#3f2a2a", "#c09a9a",             # --warn-bg, --warn-fg
                "#c97a7a"}                        # --age
     import re
-    assert set(re.findall(r"#[0-9a-fA-F]{3,6}\b", cli.CSS)) <= allowed
+    assert set(re.findall(r"#[0-9a-fA-F]{3,6}\b", render.CSS)) <= allowed
 
 
 # Local video player ----------------------------------------------------------
 
 def test_player_tile_panel_and_script(info):
-    html = cli.render_page(info, None, {}, dt.date(2026, 11, 6))
+    html = render.render_page(info, None, {}, dt.date(2026, 11, 6))
     facts = html.split('<div class="facts">', 1)[1]
     assert facts.startswith('<button class="fact play" type="button"><div class="value">▶ Play'
                             '</div><div class="label">Player</div></button>')
@@ -352,10 +352,10 @@ def test_player_tile_panel_and_script(info):
 
 
 def test_player_knows_the_original_video_name(info):
-    names = cli.video_names(info)
-    assert names == [cli.output_path(info, Path(".")).stem]
+    names = videofile.video_names(info)
+    assert names == [videofile.output_path(info, Path(".")).stem]
     assert names[0].endswith("[TESTVIDEO01]")
-    html = cli.render_page(info, None, {}, dt.date(2026, 11, 6))
+    html = render.render_page(info, None, {}, dt.date(2026, 11, 6))
     assert common.esc(json.dumps(names, ensure_ascii=False)) in html
 
 
@@ -386,38 +386,38 @@ def test_player_tile_label_gets_the_quality_and_the_language(info):
          "height": 536, "filesize": 5},
         {"format_id": "140", "vcodec": "none", "acodec": "mp4a.40.2", "language": "en-US",
          "language_preference": 10, "filesize": 3}]
-    html = cli.render_page(info, None, {}, dt.date(2026, 11, 6))
+    html = render.render_page(info, None, {}, dt.date(2026, 11, 6))
     assert ('data-qualities="{&quot;1920x804&quot;: &quot;1080p&quot;, '
             '&quot;1280x536&quot;: &quot;720p&quot;}" data-language="en-US"') in html
     info["formats"][2]["language"] = None   # no language in the data: the tile names none
-    assert 'data-language=""' in cli.render_page(info, None, {}, dt.date(2026, 11, 6))
+    assert 'data-language=""' in render.render_page(info, None, {}, dt.date(2026, 11, 6))
     del info["formats"]
-    assert 'data-qualities="{}" data-language=""' in cli.render_page(info, None, {},
-                                                                        dt.date(2026, 11, 6))
+    assert 'data-qualities="{}" data-language=""' in render.render_page(info, None, {},
+                                                                           dt.date(2026, 11, 6))
     # a size the data do not name: the script's rule and steps are those of
     # quality_from_size() (two copies, kept the same by this test)
     js = player.PAGE_PLAYER_JS
     assert "Math.max(Math.min(w, h), Math.max(w, h) * 9 / 16)" in js
     assert f"var LADDER = {list(videofile.QUALITY_LADDER)};" in js
     # the label never widens the tile; what does not fit is cut off
-    assert ".fact.play .label{opacity:.85}" in cli.CSS     # the rule of every tile:
+    assert ".fact.play .label{opacity:.85}" in render.CSS     # the rule of every tile:
     assert ".fact .value,.fact .label{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}" \
-        in cli.CSS and "width:120px;height:60px;flex:none}" in cli.CSS
+        in render.CSS and "width:120px;height:60px;flex:none}" in render.CSS
 
 
 def test_player_is_hidden_until_a_video_is_found():
     # The tile and the panel show only after the script adds these classes.
-    assert ".fact.play{display:none;" in cli.CSS
-    assert ".has-video .fact.play{display:block}" in cli.CSS
-    assert ".player{display:none}" in cli.CSS
-    assert ".player-open .page > .thumbnail{display:none}" in cli.CSS
+    assert ".fact.play{display:none;" in render.CSS
+    assert ".has-video .fact.play{display:block}" in render.CSS
+    assert ".player{display:none}" in render.CSS
+    assert ".player-open .page > .thumbnail{display:none}" in render.CSS
 
 
 def test_every_timestamp_can_play_the_local_copy(info):
     info["comments"][0]["text"] = "Best part at 1:23"
     info["description"] = "Starts at 0:42 sharp."
-    html = cli.render_page(info, None, {}, dt.date(2026, 11, 6),
-                           transcript_spec=[("timed", None), ("dual", "pl")])
+    html = render.render_page(info, None, {}, dt.date(2026, 11, 6),
+                              transcript_spec=[("timed", None), ("dual", "pl")])
     import re
     links = re.findall(r'<a class="t" data-t="(\d+)" href="([^"]+)"', html)
     times = {int(t) for t, _ in links}
@@ -428,18 +428,18 @@ def test_every_timestamp_can_play_the_local_copy(info):
 
 
 def test_transcript_cues_carry_their_start(info):
-    html = cli.render_page(info, None, {}, dt.date(2026, 11, 6),
-                           transcript_spec=[("timed", None), ("plain", None),
-                                            ("dual", "pl")])
+    html = render.render_page(info, None, {}, dt.date(2026, 11, 6),
+                              transcript_spec=[("timed", None), ("plain", None),
+                                               ("dual", "pl")])
     assert '<div class="cue" data-c="0"><span class="time">' in html
     assert '<div class="bi-row" data-c="0"><span class="time">' in html
     assert '<p><span data-c="0">' in html
-    assert cli.cue_start({"start": 12.3456}) == "12.35"
-    assert cli.cue_start({"start": 4.0}) == "4"
+    assert render.cue_start({"start": 12.3456}) == "12.35"
+    assert render.cue_start({"start": 4.0}) == "4"
 
 
 def test_player_has_follow_chapters_and_the_lines_under_the_video(info):
-    html = cli.render_page(info, None, {}, dt.date(2026, 11, 6))
+    html = render.render_page(info, None, {}, dt.date(2026, 11, 6))
     assert 'data-do="follow"' in html and 'data-do="chapters"' in html
     assert 'data-do="unfollow"' not in html
     assert ('<div class="now-playing" title="Show in the transcript"><div class="chapter"></div>'
@@ -449,7 +449,7 @@ def test_player_has_follow_chapters_and_the_lines_under_the_video(info):
 
 
 def test_player_buttons_repeat_and_no_pop_out(info):
-    html = cli.render_page(info, None, {}, dt.date(2026, 11, 6))
+    html = render.render_page(info, None, {}, dt.date(2026, 11, 6))
     row = html[html.index('<div class="buttons">'):html.index('<div class="buttons speed">')]
     assert re.findall(r'data-do="(\w+)"', row) == ["start", "back", "repeat", "toggle", "next",
                                                     "forward", "end"]
@@ -519,36 +519,36 @@ def test_next_goes_to_the_next_sentence_however_far(chromium):
 def test_css_has_only_printable_characters():
     # A backslash escape in the Python string (e.g. "\2013") once put a control
     # character and a "3" on the page instead of the intended mark.
-    for css in (cli.CSS, cli.LIGHT_VARIABLES):
+    for css in (render.CSS, render.LIGHT_VARIABLES):
         assert all(ch.isprintable() or ch in "\n\t" for ch in css)
         assert "\\" not in css
 
 
 def test_speaker_mark_is_a_grey_bubble():
-    assert ".transcript .speaker{color:var(--muted)}" in cli.CSS
-    rule = cli.CSS.split(".transcript .cue .speaker::before", 1)[1].split("}", 1)[0]
+    assert ".transcript .speaker{color:var(--muted)}" in render.CSS
+    rule = render.CSS.split(".transcript .cue .speaker::before", 1)[1].split("}", 1)[0]
     assert 'content:""' in rule and "background:currentColor" in rule and "mask:url(" in rule
 
 
 def test_subtitles_cycle_and_language_buttons(info):
-    html = cli.render_page(info, None, {}, dt.date(2026, 11, 6))
+    html = render.render_page(info, None, {}, dt.date(2026, 11, 6))
     assert ('data-do="subtitles" aria-pressed="false" title="Show the current sentence under the '
             'video; again: with one line before and after, with two, off">Subtitles'
             '<span class="dots"></span></button><span class="langs"></span></div>') in html
     # the dots are drawn in CSS: hollow and filled ones have the same size
-    assert ".player .dots i{width:6px;height:6px;border-radius:50%;border:1.5px solid currentColor;" in cli.CSS
-    assert ".player .dots i.full{background:currentColor}" in cli.CSS
-    assert ".player .now-playing .line{color:var(--muted);font-size:18px;" in cli.CSS
+    assert ".player .dots i{width:6px;height:6px;border-radius:50%;border:1.5px solid currentColor;" in render.CSS
+    assert ".player .dots i.full{background:currentColor}" in render.CSS
+    assert ".player .now-playing .line{color:var(--muted);font-size:18px;" in render.CSS
     # the translation stands out from the original lines, faintly, only through the variables
-    assert "color:color-mix(in srgb,var(--accent-text) 30%,var(--muted))" in cli.CSS
+    assert "color:color-mix(in srgb,var(--accent-text) 30%,var(--muted))" in render.CSS
 
 
 def test_chapters_toggle_keeps_its_line_and_buttons_only_when_useful():
-    assert ".player .now-playing .chapter.off{visibility:hidden}" in cli.CSS  # reserved line
-    chapter = cli.CSS.split(".player .now-playing .chapter{", 1)[1].split("}", 1)[0]
+    assert ".player .now-playing .chapter.off{visibility:hidden}" in render.CSS  # reserved line
+    chapter = render.CSS.split(".player .now-playing .chapter{", 1)[1].split("}", 1)[0]
     assert "color:var(--accent-text)" in chapter and "opacity:.75" in chapter
     assert "white-space:nowrap" in chapter and "text-overflow:ellipsis" in chapter
-    rule = cli.CSS.split(".player .now-playing{", 1)[1].split("}", 1)[0]
+    rule = render.CSS.split(".player .now-playing{", 1)[1].split("}", 1)[0]
     assert "border" not in rule
 
 
@@ -582,23 +582,23 @@ def channel_row(html: str) -> str:
 def test_channel_avatar_without_a_comment_of_the_uploader(info):
     info["comments"] = [c for c in info["comments"] if not c.get("author_is_uploader")]
     info[common.CHANNEL_AVATAR_KEY] = "https://yt3.ggpht.test/owner=s176"
-    html = cli.render_page(info, None, {"https://yt3.ggpht.test/owner=s176":
-                                        "data:image/png;base64,AAAA"}, DAY)
+    html = render.render_page(info, None, {"https://yt3.ggpht.test/owner=s176":
+                                           "data:image/png;base64,AAAA"}, DAY)
     assert 'class="avatar av0"' in channel_row(html)
     assert '.av0{background-image:url("data:image/png;base64,AAAA")}' in html
 
 
 def test_channel_avatar_prefers_the_watch_page_and_falls_back_to_a_comment(info):
     uploader_comment = "https://yt3.ggpht.test/@Channel=s88-c-k-c0x00ffffff-no-rj"
-    assert cli.channel_avatar_url(info) == uploader_comment       # older JSON: no key
+    assert fetching.channel_avatar_url(info) == uploader_comment       # older JSON: no key
     info[common.CHANNEL_AVATAR_KEY] = None                            # page not read
-    assert cli.channel_avatar_url(info) == uploader_comment
+    assert fetching.channel_avatar_url(info) == uploader_comment
     info[common.CHANNEL_AVATAR_KEY] = "https://yt3.ggpht.test/owner=s176"
-    assert cli.channel_avatar_url(info) == "https://yt3.ggpht.test/owner=s176"
+    assert fetching.channel_avatar_url(info) == "https://yt3.ggpht.test/owner=s176"
     info["comments"] = []
     info[common.CHANNEL_AVATAR_KEY] = None
-    assert cli.channel_avatar_url(info) is None
-    html = cli.render_page(info, None, {}, DAY)
+    assert fetching.channel_avatar_url(info) is None
+    html = render.render_page(info, None, {}, DAY)
     assert '<span class="avatar" style="--hue:' in channel_row(html)  # a letter
 
 
@@ -635,7 +635,7 @@ def test_an_unknown_channel_or_author_gets_a_placeholder_without_a_letter(info):
     for key in ("uploader", "channel"):
         info.pop(key, None)
     info["comments"] = [{"id": "c1", "text": "Hi", "parent": "root"}]
-    html = cli.render_page(info, None, {}, dt.date(2026, 11, 18))
+    html = render.render_page(info, None, {}, dt.date(2026, 11, 18))
     assert "(unknown channel)" in html
     assert re.search(r'<div class="channel"><span class="avatar" style="--hue:\d+" '
                      r'aria-hidden="true"></span>', html)
@@ -660,7 +660,7 @@ def test_explore_covers_keep_their_shape(info, chromium, tmp_path):
                                                ("Not downloaded " * 12, "https://i.test/none.jpg"))]
     info[common.EXTRAS_KEY] = [{"type": "playlists", "title": "Explore this course",
                                 "items": items}]
-    html = cli.render_page(info, None, {}, DAY, extra_images={
+    html = render.render_page(info, None, {}, DAY, extra_images={
         "https://i.test/wide.jpg": svg(320, 180), "https://i.test/square.jpg": svg(240, 240)})
     path = tmp_path / "page.html"
     path.write_text(html, encoding="utf-8")
@@ -717,7 +717,7 @@ def test_the_full_avatar_is_kept_in_the_page_and_taken_from_it(capsys, info, tmp
     assert (f'<template class="full-avatar"><img class="full-avatar" '
             f'src="data:image/png;base64,AAAA" data-key="{key}" alt=""></template>') in channel
     assert "channel avatar, also at full size" in html
-    assert player.PAGE_PLAYER_JS + cli.AVATAR_JS in html     # one script
+    assert player.PAGE_PLAYER_JS + render.AVATAR_JS in html     # one script
     # made again: taken from the page, YouTube not asked
     requested.clear()
     cli.main(["x.info.json", "-o", str(tmp_path), "--json", "use"])
@@ -731,7 +731,7 @@ def test_the_full_avatar_is_kept_in_the_page_and_taken_from_it(capsys, info, tmp
     html = page.read_text("utf-8")
     before_script = html.split("<script>")[0]
     assert "data-full" not in before_script and "full-avatar" not in before_script
-    assert "channel avatar full size" in cli.page_image_notes(page)
+    assert "channel avatar full size" in render.page_image_notes(page)
 
 
 @pytest.mark.browser
@@ -739,8 +739,8 @@ def test_a_click_opens_the_full_avatar_in_a_new_tab(info, chromium, tmp_path):
     info[common.CHANNEL_AVATAR_KEY] = "https://yt3.ggpht.com/owner=s176"
     small, big = "https://yt3.ggpht.com/owner=s176", "https://yt3.ggpht.com/owner=s0"
     path = tmp_path / "Title [TESTVIDEO01].html"
-    path.write_text(cli.render_page(info, None, {small: png(8, 8)}, DAY,
-                                    extra_images={big: png(30, 20)}), encoding="utf-8")
+    path.write_text(render.render_page(info, None, {small: png(8, 8)}, DAY,
+                                       extra_images={big: png(30, 20)}), encoding="utf-8")
     page = chromium.new_page()
     try:
         page.goto(path.as_uri())   # opened from the disk, as the user does
@@ -759,7 +759,7 @@ def test_a_click_opens_the_full_avatar_in_a_new_tab(info, chromium, tmp_path):
     finally:
         page.close()
     # without the full one: no title, nothing to click
-    path.write_text(cli.render_page(info, None, {small: png(8, 8)}, DAY),
+    path.write_text(render.render_page(info, None, {small: png(8, 8)}, DAY),
                     encoding="utf-8")
     page = chromium.new_page()
     try:
@@ -839,7 +839,7 @@ def test_each_channel_under_the_video_as_one_alone(info):
     small = {OWNER_AVATAR: "data:image/png;base64,AAAA", REID_AVATAR: "data:image/png;base64,BBBB"}
     full = {fetching.full_avatar_url(OWNER_AVATAR): "data:image/png;base64,CCCC",
             fetching.full_avatar_url(REID_AVATAR): "data:image/png;base64,DDDD"}
-    html = cli.render_page(info, None, small, DAY, extra_images=full)
+    html = render.render_page(info, None, small, DAY, extra_images=full)
     row = html[html.index('<div class="channels">'):html.index('<div class="facts">')]
     blocks = row.split('<div class="channel">')[1:]
     assert len(blocks) == 2
@@ -851,14 +851,14 @@ def test_each_channel_under_the_video_as_one_alone(info):
             '</div>') in blocks[1]
     assert all("data-full" in block and 'class="full-avatar"' in block for block in blocks)
     assert "channel avatars 2 of 2, also at full size" in html
-    assert cli.avatar_urls(info) == {OWNER_AVATAR, REID_AVATAR}
+    assert fetching.avatar_urls(info) == {OWNER_AVATAR, REID_AVATAR}
     # one of them missing: counted
-    gaps = cli.image_gaps(info, "t", "c", {OWNER_AVATAR: "x"}, {}, False)
+    gaps = render.image_gaps(info, "t", "c", {OWNER_AVATAR: "x"}, {}, False)
     assert gaps["channel avatar"]["reason"] == "1 of 2 channel avatars could not be downloaded"
     assert gaps["channel avatar full size"]["reason"] == ("2 of 2 full-size channel avatars "
                                                           "could not be downloaded")
-    html = cli.render_page(info, None, small, DAY,
-                           extra_images={fetching.full_avatar_url(REID_AVATAR): "data:x;base64,"})
+    html = render.render_page(info, None, small, DAY,
+                              extra_images={fetching.full_avatar_url(REID_AVATAR): "data:x;base64,"})
     assert "channel avatars 2 of 2, at full size 1" in html
 
 
@@ -869,7 +869,7 @@ def test_each_channel_opens_its_own_full_avatar(info, chromium, tmp_path):
     full = {fetching.full_avatar_url(OWNER_AVATAR): png(30, 20),
             fetching.full_avatar_url(REID_AVATAR): png(12, 34)}
     path = tmp_path / "Title [TESTVIDEO01].html"
-    path.write_text(cli.render_page(info, None, small, DAY, extra_images=full),
+    path.write_text(render.render_page(info, None, small, DAY, extra_images=full),
                     encoding="utf-8")
     for width, side_by_side in ((1280, True), (360, False)):
         page = chromium.new_page(viewport={"width": width, "height": 900})
@@ -911,7 +911,7 @@ def test_the_channels_read_with_care():
 def test_a_verified_channel_beside_the_owner_has_its_badge(info):
     info = together(info)
     info[common.COLLABORATORS_KEY][1]["verified"] = True
-    html = cli.render_page(info, None, {}, DAY)
+    html = render.render_page(info, None, {}, DAY)
     second = html[html.index('<div class="channels">'):].split('<div class="channel">')[2]
     assert 'Reid Hoffman</a> <span class="badge" title="Verified">✓</span>' in second
 
@@ -923,7 +923,7 @@ def by_many(info, n):
                          "author_thumbnail": f"https://yt3.ggpht.test/a{i}=s88",
                          "timestamp": 1700000000 - i} for i in range(n)]
     info["comment_count"] = n
-    info[common.LIMIT_KEY] = cli.DEFAULT_COMMENTS
+    info[common.LIMIT_KEY] = common.DEFAULT_COMMENTS
     info[common.LIMIT_GIVEN_KEY] = False   # the default
     info[common.CHANNEL_AVATAR_KEY] = "https://yt3.ggpht.test/owner=s176"   # in the page too
     return info

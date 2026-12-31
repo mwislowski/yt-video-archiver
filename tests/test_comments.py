@@ -5,7 +5,7 @@ import re
 
 import pytest
 
-from yt2html import cli, common, datafile, fetching
+from yt2html import cli, common, datafile, fetching, render
 from conftest import make_comment, make_comments, watch_page
 
 
@@ -14,7 +14,7 @@ def ids(comments):
 
 
 def test_top_level_oldest_first_with_the_pinned_one_first():
-    roots, _ = cli.build_comment_tree(make_comments())
+    roots, _ = datafile.build_comment_tree(make_comments())
     # yt-dlp order is pinned, newest ... oldest; the page shows the pinned
     # comment first, as YouTube does (the user, 20.11.2026), then oldest first
     assert ids(roots) == ["P", "N3", "N2", "N1"]
@@ -25,10 +25,10 @@ def test_a_pinned_comment_youtube_no_longer_sends_keeps_its_place(info):
     comments = make_comments()
     comments[0] = {**comments[0], common.MISSING_SINCE_KEY: "2026-11-20"}
     comments[2] = {**comments[2], "is_pinned": True}               # N2
-    roots, _ = cli.build_comment_tree(comments)
+    roots, _ = datafile.build_comment_tree(comments)
     assert ids(roots) == ["N2", "N3", "P", "N1"]
-    html = cli.render_page({**info, "comments": comments}, None, {},
-                           cli.dt.date(2026, 11, 20))
+    html = render.render_page({**info, "comments": comments}, None, {},
+                              cli.dt.date(2026, 11, 20))
     assert html.count("📌 Pinned by Channel") == 2               # its mark stays
 
 
@@ -36,29 +36,29 @@ def test_equal_estimated_times_keep_youtube_order_reversed():
     # YouTube's relative times are coarse ("1 year ago"), so many comments get
     # the same estimate; their exact order comes from YouTube (newest first).
     comments = [{"id": i, "parent": "root", "timestamp": 100} for i in ("c", "b", "a")]
-    roots, _ = cli.build_comment_tree(comments)
+    roots, _ = datafile.build_comment_tree(comments)
     assert ids(roots) == ["a", "b", "c"]
 
 
 def test_replies_oldest_first_and_nested():
-    _, children = cli.build_comment_tree(make_comments())
+    _, children = datafile.build_comment_tree(make_comments())
     assert ids(children["N2"]) == ["N2r1", "N2r2"]
     assert ids(children["N2r2"]) == ["N2r2a"]
 
 
 def test_missing_timestamp_keeps_position():
     items = [{"id": "a", "timestamp": 10}, {"id": "b", "timestamp": None}, {"id": "c", "timestamp": 20}]
-    assert ids(cli.chronological(items)) == ["a", "b", "c"]
+    assert ids(datafile.chronological(items)) == ["a", "b", "c"]
 
 
 def test_orphan_reply_is_shown_at_top_level():
     comments = [{"id": "x", "parent": "missing", "timestamp": 1}]
-    roots, _ = cli.build_comment_tree(comments)
+    roots, _ = datafile.build_comment_tree(comments)
     assert ids(roots) == ["x"]
 
 
 def test_page_renders_threads_in_order(info):
-    html = cli.render_page(info, None, {}, cli.dt.date(2026, 11, 5))
+    html = render.render_page(info, None, {}, cli.dt.date(2026, 11, 5))
     order = re.findall(r'id="comment-([^"]+)"', html)
     assert order == ["P", "N3", "N2", "N2r1", "N2r2", "N2r2a", "N1"]
     assert "📌 Pinned by Channel" in html
@@ -68,7 +68,7 @@ def test_page_renders_threads_in_order(info):
 def test_avatar_embedded_once_per_author(info):
     images = {c["author_thumbnail"]: "data:image/png;base64,AAAA"
               for c in info["comments"] if c.get("author_thumbnail")}
-    html = cli.render_page(info, None, images, cli.dt.date(2026, 11, 5))
+    html = render.render_page(info, None, images, cli.dt.date(2026, 11, 5))
     # @Channel commented twice and is also the channel avatar: one CSS class
     assert html.count("data:image/png;base64,AAAA") == len(images)
     # the comment without an avatar gets a letter placeholder
@@ -81,35 +81,35 @@ def comments_section(html):
 
 
 def test_comment_count_note(info):
-    html = cli.render_page(info, None, {}, cli.dt.date(2026, 11, 5))
+    html = render.render_page(info, None, {}, cli.dt.date(2026, 11, 5))
     assert ("7 downloaded (YouTube shows 9): 4 threads, 3 replies · oldest first · comment "
             "dates are relative to 05.11.2026") in html
     assert "No comments." not in html
     info["comments"] = [c for c in info["comments"] if c["id"] in ("N2", "N2r1")]
-    html = cli.render_page(info, None, {}, cli.dt.date(2026, 11, 5))
+    html = render.render_page(info, None, {}, cli.dt.date(2026, 11, 5))
     assert "2 downloaded (YouTube shows 9): 1 thread, 1 reply · oldest first" in html
 
 
 def test_no_comments_note_only_when_really_none(info):
     info.update(comments=[], comment_count=0)
     info[common.YT_COUNT_KEY] = "0"
-    html = cli.render_page(info, None, {}, cli.dt.date(2026, 11, 5))
+    html = render.render_page(info, None, {}, cli.dt.date(2026, 11, 5))
     assert comments_section(html) == '<div class="note">No comments.</div>'   # nothing to count
     # YouTube counts some, none came (hidden, held for review): the numbers, not "No comments."
     info[common.YT_COUNT_KEY] = "5"
-    html = cli.render_page(info, None, {}, cli.dt.date(2026, 11, 5))
+    html = render.render_page(info, None, {}, cli.dt.date(2026, 11, 5))
     assert '<div class="note">0 downloaded (YouTube shows 5)</div>' in html and "No comments." not in html
     # Ctrl+C before the first comment: the numbers too
     info.update(comment_count=None)
     info[common.YT_COUNT_KEY] = "0"
-    html = cli.render_page(info, None, {}, cli.dt.date(2026, 11, 5))
+    html = render.render_page(info, None, {}, cli.dt.date(2026, 11, 5))
     assert '<div class="note">0 downloaded</div>' in html and "No comments." not in html
 
 
 def test_limited_download_does_not_claim_no_comments(info):
     info.update(comments=[], comment_count=0)
     info[common.LIMIT_KEY] = 0
-    html = cli.render_page(info, None, {}, cli.dt.date(2026, 11, 5))
+    html = render.render_page(info, None, {}, cli.dt.date(2026, 11, 5))
     assert '<div class="note">0 downloaded (YouTube shows 9)</div>' in html   # no order, no dates
     assert "No comments." not in html
     # no CLI parameters on the page, except in the Command row of "About this copy"
@@ -119,7 +119,7 @@ def test_limited_download_does_not_claim_no_comments(info):
 
 def test_no_comments_section_with_no_comments_option(info):
     del info["comments"]
-    html = cli.render_page(info, None, {}, cli.dt.date(2026, 11, 5))
+    html = render.render_page(info, None, {}, cli.dt.date(2026, 11, 5))
     assert "<h2>Comments</h2>" not in html
 
 
@@ -127,14 +127,14 @@ def test_comments_turned_off(info):
     # YouTube's message from the watch page, alone: no numbers, order or dates
     info["comments"] = None
     info[common.COMMENTS_MESSAGE_KEY] = "Comments are turned off."
-    html = cli.render_page(info, None, {}, cli.dt.date(2026, 11, 5))
+    html = render.render_page(info, None, {}, cli.dt.date(2026, 11, 5))
     assert comments_section(html) == '<div class="note">Comments are turned off.</div>'
     # without it, the reason is not known
     info[common.COMMENTS_MESSAGE_KEY] = None
-    html = cli.render_page(info, None, {}, cli.dt.date(2026, 11, 5))
+    html = render.render_page(info, None, {}, cli.dt.date(2026, 11, 5))
     assert comments_section(html) == '<div class="note">Comments are unavailable.</div>'
     info[common.COMMENTS_MESSAGE_KEY] = "a <b>"
-    assert "a &lt;b&gt;" in cli.render_page(info, None, {}, cli.dt.date(2026, 11, 5))
+    assert "a &lt;b&gt;" in render.render_page(info, None, {}, cli.dt.date(2026, 11, 5))
 
 
 DAY = "2026-12-15"
@@ -164,19 +164,19 @@ def test_a_comment_from_an_earlier_day_says_from_when():
     reply = make_comment("Br", "B", "@c", "Hi", 30, "1 month ago",
                          **{common.TIME_KEY: {"first": first, "seen": "2026-11-15"}})
     old = make_comment("C", "root", "@d", "Hi", 30, "1 month ago", timestamp=at_noon("15.11.2026"))
-    avatars = cli.AvatarStyles({})
-    render = lambda c, children={}: cli.render_comment(c, children, avatars, "TESTVIDEO01",
-                                                        600, "Channel", DAY)
-    assert time_of(render(frozen)) == ("3 days ago (relative to 15.11.2026)", "12.11.2026")
-    assert time_of(render(came)) == ("1 month ago", "12.11.2026")        # YouTube's text now
-    assert ("1 month ago", "12.11.2026") == time_of(render(came, {"B": [reply]}))
-    assert ">3 days ago (relative to 15.11.2026)</span>" in render(came, {"B": [reply]})
+    avatars = render.AvatarStyles({})
+    rendered = lambda c, children={}: render.render_comment(c, children, avatars, "TESTVIDEO01",
+                                                             600, "Channel", DAY)
+    assert time_of(rendered(frozen)) == ("3 days ago (relative to 15.11.2026)", "12.11.2026")
+    assert time_of(rendered(came)) == ("1 month ago", "12.11.2026")        # YouTube's text now
+    assert ("1 month ago", "12.11.2026") == time_of(rendered(came, {"B": [reply]}))
+    assert ">3 days ago (relative to 15.11.2026)</span>" in rendered(came, {"B": [reply]})
     reply_now = {**reply, common.TIME_KEY: {"first": first, "seen": DAY}}
-    assert ">1 month ago</span>" in render(frozen, {"A": [reply_now]})
-    assert time_of(render(old)) == ("1 month ago", "15.11.2026")   # saved before: as it was
+    assert ">1 month ago</span>" in rendered(frozen, {"A": [reply_now]})
+    assert time_of(rendered(old)) == ("1 month ago", "15.11.2026")   # saved before: as it was
     gone = {**frozen, common.MISSING_SINCE_KEY: DAY}
     assert ('>3 days ago (relative to 15.11.2026)</span><span class="gone">not on YouTube on '
-            '15.12.2026</span>') in render(gone)
+            '15.12.2026</span>') in rendered(gone)
 
 
 def test_comments_sort_by_the_first_time():
@@ -187,7 +187,7 @@ def test_comments_sort_by_the_first_time():
     b = make_comment("B", "root", "@b", "x", 10, "1 year ago",
                      **{common.TIME_KEY: {"first": {"text": "5 days ago", "timestamp": 100},
                                           "seen": DAY}})
-    assert [c["id"] for c in cli.chronological([a, b])] == ["B", "A"]
+    assert [c["id"] for c in datafile.chronological([a, b])] == ["B", "A"]
 
 
 def test_a_comment_author_links_by_channel_id():
@@ -197,9 +197,9 @@ def test_a_comment_author_links_by_channel_id():
                          author_id="UCw3L8lysSdQpNaeGLBqnr5A")
     handle_only = make_comment("B", "root", "@bob", "Hi", 1, "1 day ago",
                                author_url="https://www.youtube.com/@bob")
-    avatars = cli.AvatarStyles({})
-    first = cli.render_comment(by_id, {}, avatars, "TESTVIDEO01", 600, "Channel", DAY)
-    second = cli.render_comment(handle_only, {}, avatars, "TESTVIDEO01", 600, "Channel", DAY)
+    avatars = render.AvatarStyles({})
+    first = render.render_comment(by_id, {}, avatars, "TESTVIDEO01", 600, "Channel", DAY)
+    second = render.render_comment(handle_only, {}, avatars, "TESTVIDEO01", 600, "Channel", DAY)
     assert ('<a href="https://www.youtube.com/channel/UCw3L8lysSdQpNaeGLBqnr5A" target="_blank" '
             'rel="noopener noreferrer">@alice</a>') in first and "youtube.com/@alice" not in first
     assert "@bob" in second and ">@bob</a>" not in second and "youtube.com/@bob" not in second
@@ -272,9 +272,9 @@ def test_the_count_of_the_header(answer, count):
     assert fetching.header_count(answer) == count
 
 
-def render(info):
+def rendered(info):
     import datetime as dt
-    return cli.render_page(info, None, {}, dt.date(2026, 12, 18))
+    return render.render_page(info, None, {}, dt.date(2026, 12, 18))
 
 
 class Extractor:
@@ -322,7 +322,7 @@ def test_the_exact_count_in_the_data_and_on_the_page(info, fake_ydl):
     assert info[common.YT_COUNT_KEY] == "2163"
     assert fetching.youtube_comment_count(info) == ("2\u00a0163", 2163)
     assert '<div class="fact"><div class="value">2\u00a0163</div><div class="label">Comments' \
-        in render(info)
+        in rendered(info)
     # the header not read: the panel's short form, as before
     for ydl in (counting_ydl(fake_ydl, None, fail=True),
                 counting_ydl(fake_ydl, header_answer(("1.5K", " Comments"))),
@@ -341,6 +341,6 @@ def test_a_count_of_billions_is_in_the_smaller_type(info):
     """The tiles' one rule for long numbers holds for Comments too."""
     info[common.YT_COUNT_KEY] = "1234567890"
     assert ('<div class="fact long"><div class="value">1\u00a0234\u00a0567\u00a0890</div>'
-            '<div class="label">Comments') in render(info)
+            '<div class="label">Comments') in rendered(info)
     info[common.YT_COUNT_KEY] = "123456789"
-    assert '<div class="fact"><div class="value">123\u00a0456\u00a0789</div>' in render(info)
+    assert '<div class="fact"><div class="value">123\u00a0456\u00a0789</div>' in rendered(info)

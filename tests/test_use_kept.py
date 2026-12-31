@@ -7,7 +7,7 @@ import re
 
 import pytest
 
-from yt2html import cli, common
+from yt2html import cli, common, render
 
 ID = "TESTVIDEO01"
 OTHER = "OTHERVIDEO1"
@@ -27,7 +27,7 @@ def data(tmp_path, info):
 
 
 def options(tmp_path, video_id=ID):
-    return cli.read_page_options(common.existing_page(tmp_path, video_id))
+    return render.read_page_options(common.existing_page(tmp_path, video_id))
 
 
 def test_the_page_again_as_it_was(capsys, tmp_path, data):
@@ -184,6 +184,6 @@ def test_not_a_page(tmp_path):
         (tmp_path / name).write_text("<html><title>Mine</title></html>", encoding="utf-8")
         assert cli.not_a_page(str(tmp_path / name)) == why, name
     marked = tmp_path / f"Title [{OTHER}].html"   # the mark counts, not the name
-    marked.write_text(f'<html><meta name="{cli.INDEX_TAG}" content="list">'
+    marked.write_text(f'<html><meta name="{render.INDEX_TAG}" content="list">'
                       "<title>Series</title></html>", encoding="utf-8")
     assert cli.not_a_page(str(marked)) == "an index, not a video's page"

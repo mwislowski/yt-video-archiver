@@ -7,7 +7,7 @@ import re
 
 import pytest
 
-from yt2html import cli, common, datafile, transcripts
+from yt2html import cli, common, datafile, render, transcripts
 
 TODAY = dt.date.today()
 STARTS = (0, 6000, 120000)   # the transcript's lines in the test data (conftest.info)
@@ -147,7 +147,7 @@ def test_merge_with_transcript_makes_the_page_too(capsys, tmp_path, saved):
     assert "The page is unchanged" not in out and "Saved page:" in out
     html = page(tmp_path)
     assert "German, own translation" in html and "<span class=\"text\">Zeilen</span>" in html
-    options = cli.read_page_options(next(tmp_path.glob("*.html")))
+    options = render.read_page_options(next(tmp_path.glob("*.html")))
     assert options["transcript"] == "plain,dual:de" and options["page"] == "cards:no,theme:dark"
     # the same page as merge, then use
     first = html
@@ -312,8 +312,8 @@ def own_info(info, **own):
 
 def test_the_line_of_own_translations():
     # by the day added, then by the code
-    assert cli.own_translations_line([("fr", "2026-11-22"), ("de", "2026-11-25"),
-                                      ("en", "2026-11-22")]) == (
+    assert render.own_translations_line([("fr", "2026-11-22"), ("de", "2026-11-25"),
+                                         ("en", "2026-11-22")]) == (
         'own translations: <span class="chosen">en</span>, <span class="chosen">fr</span> '
         '(added 22.11.2026), <span class="chosen">de</span> (added 25.11.2026)')
 
@@ -323,7 +323,7 @@ def test_own_translations_under_the_languages_table(info):
     info["formats"] = video_formats_example()
     own_info(info, de="2026-11-22", fr="2026-11-25")
     spec = [("plain", None), ("dual", "fr"), ("dual", "pl"), ("dual", "de")]
-    html = cli.render_page(info, None, {}, dt.date(2026, 11, 5), transcript_spec=spec)
+    html = render.render_page(info, None, {}, dt.date(2026, 11, 5), transcript_spec=spec)
     formats = re.search(r'<details class="formats-info">(.*?)</details>', html, re.S).group(1)
     lines = re.findall(r'<div class="translation">(.*?)</div>', formats)
     assert lines[-1] == ('own translations: <span class="chosen">de</span> (added 22.11.2026), '
@@ -335,8 +335,8 @@ def test_own_translations_under_the_languages_table(info):
     # only YouTube's translation in the command
     assert '<code class="command">yt2html TESTVIDEO01 --page comments:all,cards:no,avatars:yes --transcript plain,dual:pl</code>' in html
     # what the page does not show is not named: neither in the line nor in the command
-    html = cli.render_page(info, None, {}, dt.date(2026, 11, 5),
-                           transcript_spec=[("dual", "pl")])
+    html = render.render_page(info, None, {}, dt.date(2026, 11, 5),
+                              transcript_spec=[("dual", "pl")])
     assert "own translation" not in html and len(re.findall(
         r'<div class="translation">', html)) == 1
     assert "--transcript dual:pl</code>" in html
@@ -344,8 +344,8 @@ def test_own_translations_under_the_languages_table(info):
 
 def test_only_an_own_translation_shown(info):
     own_info(info, de="2026-11-22")
-    html = cli.render_page(info, None, {}, dt.date(2026, 11, 5),
-                           transcript_spec=[("dual", "de")])
+    html = render.render_page(info, None, {}, dt.date(2026, 11, 5),
+                              transcript_spec=[("dual", "de")])
     assert row(html, "Transcript") == "Original: English, auto-generated (×1); DE, own translation (×1)"
     # the command does not claim a version the page does not have
     assert '<code class="command">yt2html TESTVIDEO01 --page comments:all,cards:no,avatars:yes</code>' in html
@@ -353,8 +353,8 @@ def test_only_an_own_translation_shown(info):
 
 def test_no_own_line_without_formats(info):
     own_info(info, de="2026-11-22")
-    html = cli.render_page(info, None, {}, dt.date(2026, 11, 5),
-                           transcript_spec=[("dual", "de")])
+    html = render.render_page(info, None, {}, dt.date(2026, 11, 5),
+                              transcript_spec=[("dual", "de")])
     assert "none in the data" in html and "own translations:" not in html
 
 
@@ -416,9 +416,9 @@ def test_corrections_of_the_transcript(capsys, tmp_path, saved):
     upper = srt.rename(tmp_path / "Title [TESTVIDEO01].en.FIXED.srt")
     code, out = run(capsys, "--json", "merge", str(upper), "-o", str(tmp_path))
     assert code == 0 and data(saved)[common.TRANSCRIPT_KEY]["fixed"]["file"] == upper.name
-    assert cli.fixed_view({"cues": [{"start": 0, "text": "a"}],
-                           "fixed": {"cues": [{"start": 0, "text": "b"}, {"start": 1}]}}
-                          )["cues"][0]["text"] == "a"    # (does not fit: YouTube's)
+    assert render.fixed_view({"cues": [{"start": 0, "text": "a"}],
+                              "fixed": {"cues": [{"start": 0, "text": "b"}, {"start": 1}]}}
+                             )["cues"][0]["text"] == "a"    # (does not fit: YouTube's)
 
 
 def test_corrections_replaced_and_checked(capsys, tmp_path, saved):

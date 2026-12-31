@@ -664,6 +664,27 @@ def audio_files_for(info: dict, folder: Path) -> dict:
     return found
 
 
+_NAMING_YDL = None  # one quiet instance, only for building file names
+
+
+def output_path(info: dict, output_dir: Path) -> Path:
+    """File name built by yt-dlp's own sanitizer, so it matches the video file."""
+    global _NAMING_YDL
+    if _NAMING_YDL is None:
+        _NAMING_YDL = yt_dlp.YoutubeDL({"quiet": True})
+    name = _NAMING_YDL.prepare_filename({**info, "ext": "html"}, outtmpl=common.OUTPUT_TEMPLATE)
+    return output_dir / Path(name).name
+
+
+def video_names(info: dict) -> list[str]:
+    """Base names a downloaded video file may have, besides the page's own:
+    yt-dlp's default name "Title [id]" (as the page was named originally)."""
+    try:
+        return [Path(output_path(info, Path("."))).stem]
+    except Exception:
+        return []
+
+
 # --------------------------------------------------------------------------
 # The video file itself: the formats fetched, the download
 # --------------------------------------------------------------------------

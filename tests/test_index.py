@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 import yt_dlp
 
-from yt2html import cli, common, fetching, index, player, videofile
+from yt2html import cli, common, fetching, index, player, render, videofile
 
 REAL_FETCH_PLAYLIST = fetching.fetch_playlist   # before the fixture replaces it
 
@@ -943,8 +943,8 @@ def test_details_of_ones_own_in_the_rows(tmp_path):
 
 def test_each_page_is_read_once_for_the_span_and_the_row(tmp_path, monkeypatch):
     read = []
-    original = cli.read_page_metadata
-    monkeypatch.setattr(cli, "read_page_metadata",
+    original = render.read_page_metadata
+    monkeypatch.setattr(render, "read_page_metadata",
                         lambda path: read.append(path.name) or original(path))
     line = playlist_line(tmp_path, {"TESTVIDEO01": "2024-05-03", "TESTVIDEO02": "2026-11-12"})
     assert days_of(line) == "03.05.2024–12.11.2026"
@@ -982,7 +982,7 @@ def test_the_player_is_shown_by_its_script(tmp_path):
     result = html(tmp_path, "TESTVIDEO01\n")
     # without JavaScript the panel stays hidden (the page player's rule) and the
     # index is a plain list; the script, the only one, opens it
-    assert ".player{display:none}" in cli.CSS
+    assert ".player{display:none}" in render.CSS
     assert '<body>\n<aside class="player ix-player" aria-label="Video player">' in result
     assert result.count("<script>") == 1 and f"<script>{player.INDEX_PLAYER_JS}</script>" in result
 
@@ -1015,10 +1015,10 @@ def test_all_player_buttons_are_equal():
     the row wraps, they never scale."""
     # the page's player now has the same 50 px (the user, 29.12.2026): only Play,
     # two buttons wide there, is narrowed here
-    assert ".player button{width:50px;" in cli.CSS
-    assert ".player .speed button{width:50px;" in cli.CSS
+    assert ".player button{width:50px;" in render.CSS
+    assert ".player .speed button{width:50px;" in render.CSS
     assert ".player.ix-player .ix-controls button.main{width:50px}" in index.INDEX_CSS
-    assert ".player .buttons{display:flex;flex-wrap:wrap;gap:8px}" in cli.CSS
+    assert ".player .buttons{display:flex;flex-wrap:wrap;gap:8px}" in render.CSS
 
 
 def test_the_playing_row_lights_only_its_thumbnail_and_title():
@@ -1770,23 +1770,23 @@ def test_a_video_back_in_the_playlist_is_in_its_place(tmp_path):
 
 def test_the_page_names_its_playlist_and_place(info):
     info[common.PLAYLIST_KEY] = {"id": PLAYLIST_ID, "title": "T", "position": 7, "count": 9}
-    meta = cli.page_metadata(info, dt.date(2026, 11, 6), "cover")
+    meta = render.page_metadata(info, dt.date(2026, 11, 6), "cover")
     assert (meta["yt2html:playlist"], meta["yt2html:playlist-position"]) == (PLAYLIST_ID, "7")
     assert list(meta)[-3:] == ["yt2html:playlist", "yt2html:playlist-position", "yt2html:cover"]
     info[common.PLAYLIST_KEY] = {"id": PLAYLIST_ID, "position": None}
-    meta = cli.page_metadata(info, dt.date(2026, 11, 6))
+    meta = render.page_metadata(info, dt.date(2026, 11, 6))
     assert meta["yt2html:playlist"] == PLAYLIST_ID and "yt2html:playlist-position" not in meta
     info[common.PLAYLIST_KEY] = {"id": None, "position": 3}
     assert not {"yt2html:playlist", "yt2html:playlist-position"} & set(
-        cli.page_metadata(info, dt.date(2026, 11, 6)))
+        render.page_metadata(info, dt.date(2026, 11, 6)))
     info[common.PLAYLIST_KEY] = None
-    assert "yt2html:playlist" not in cli.page_metadata(info, dt.date(2026, 11, 6))
+    assert "yt2html:playlist" not in render.page_metadata(info, dt.date(2026, 11, 6))
 
 
 def test_a_video_removed_after_its_download(tmp_path, youtube, capsys):
     listing = write_list(tmp_path, f"# Series\n{PLAYLIST_ID}\n")
     assert cli.main(["--index", listing, "-o", str(tmp_path)]) == 0
-    second = cli.read_page_metadata(common.existing_page(tmp_path, "TESTVIDEO02"))
+    second = render.read_page_metadata(common.existing_page(tmp_path, "TESTVIDEO02"))
     assert (second["yt2html:playlist"], second["yt2html:playlist-position"]) == (PLAYLIST_ID, "2")
     youtube.playlists[PLAYLIST_ID] = [entry(3), entry(1)]      # 2 removed, 3 added
     assert cli.main(["--index-only", listing, "-o", str(tmp_path)]) == 0

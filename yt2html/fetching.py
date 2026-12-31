@@ -1552,6 +1552,37 @@ def full_avatar_url(url: str | None) -> str | None:
     return re.sub(r"=s\d+(?=-|$)", "=s0", url, count=1)
 
 
+def channel_avatar_url(info: dict) -> str | None:
+    """The channel's avatar: from the watch page, else from a comment of the
+    uploader (pages made from older JSON files, or an unreadable watch page)."""
+    return info.get(common.CHANNEL_AVATAR_KEY) or next(
+        (c.get("author_thumbnail") for c in info.get("comments") or []
+         if c.get("author_is_uploader") and c.get("author_thumbnail")), None)
+
+
+def channel_avatar_urls(info: dict) -> list[str | None]:
+    """The avatar of each channel shown under the video: the channels of a
+    video made together (COLLABORATORS_KEY), else the one channel."""
+    channels = info.get(common.COLLABORATORS_KEY)
+    if channels:
+        return [channel_avatar_url(info) if i == 0 else c.get("avatar")
+                for i, c in enumerate(channels)]
+    return [channel_avatar_url(info)]
+
+
+def comment_avatar_urls(info: dict) -> set[str]:
+    """The avatars of the comment authors (the channel's own is apart: it stays
+    with --page avatars:no). The same set is downloaded and counted in "About this copy"."""
+    return {c.get("author_thumbnail") for c in info.get("comments") or []} - {None, ""}
+
+
+def avatar_urls(info: dict, comments: bool = True) -> set[str]:
+    """The avatars to download: the channel's, and the comment authors' unless
+    left out (--page avatars:no)."""
+    urls = comment_avatar_urls(info) if comments else set()
+    return {url for url in urls | set(channel_avatar_urls(info)) if url}
+
+
 def fetch_thumbnail(info: dict) -> str | None:
     """Embed the best available thumbnail, falling back to smaller ones."""
     candidates = [info.get("thumbnail")]

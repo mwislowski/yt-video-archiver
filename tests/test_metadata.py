@@ -5,7 +5,7 @@ import datetime as dt
 import pytest
 import yt_dlp
 
-from yt2html import cli, common, datafile, fetching
+from yt2html import cli, common, datafile, fetching, render
 
 EPOCH = int(dt.datetime(2026, 11, 6, 14, 5).timestamp())   # local time
 
@@ -24,8 +24,8 @@ def youtube(monkeypatch, info):
     monkeypatch.setattr(cli, "fetch_info", fetch_info)
 
 
-def render(info):
-    return cli.render_page(info, None, {}, dt.date(2026, 11, 6))
+def rendered(info):
+    return render.render_page(info, None, {}, dt.date(2026, 11, 6))
 
 
 @pytest.mark.parametrize("change, status", [
@@ -47,8 +47,8 @@ def test_comment_status_without_comments(info):
 
 def test_metadata_is_written_and_read_back(info, tmp_path):
     page = tmp_path / "page.html"
-    page.write_text(render(info), encoding="utf-8")
-    meta = cli.read_page_metadata(page)
+    page.write_text(rendered(info), encoding="utf-8")
+    meta = render.read_page_metadata(page)
     assert meta["yt2html:video-id"] == "TESTVIDEO01"
     assert meta["yt2html:title"] == info["title"]           # quotes, <, > and | survive
     assert meta["yt2html:archived"] == "2026-11-06"
@@ -66,7 +66,7 @@ def test_the_metadata_for_the_index(info):
         {"date": "2026-11-21", "time": "08:00", "refreshed": True},
         {"date": "2026-11-22", "time": "09:30", "added": ["translation pl"]},
         {"date": "2026-12-03", "time": "14:05", "unavailable": True}]
-    meta = cli.page_metadata(info, dt.date(2026, 11, 6), "data:image/jpeg;base64,Q09W")
+    meta = render.page_metadata(info, dt.date(2026, 11, 6), "data:image/jpeg;base64,Q09W")
     assert meta == {
         "yt2html:metadata": "3",
         "yt2html:video-id": "TESTVIDEO01",
@@ -84,11 +84,11 @@ def test_the_metadata_for_the_index(info):
     }
     assert list(meta)[-1] == "yt2html:cover"                  # the long one after the rest
     # the mark of the saved data the page is made from, when there are any
-    meta = cli.page_metadata(info, dt.date(2026, 11, 6), "data:image/jpeg;base64,Q09W",
-                             data="3f9a1c0e7b2d")
+    meta = render.page_metadata(info, dt.date(2026, 11, 6), "data:image/jpeg;base64,Q09W",
+                                data="3f9a1c0e7b2d")
     assert meta["yt2html:data"] == "3f9a1c0e7b2d" and list(meta)[-1] == "yt2html:cover"
     # the first 12 hex digits of the SHA-256 of the data file's bytes
-    assert cli.data_mark(b"{}") == "44136fa355b3"
+    assert render.data_mark(b"{}") == "44136fa355b3"
 
 
 def test_the_page_keeps_its_options(info, tmp_path):
@@ -101,11 +101,11 @@ def test_the_page_keeps_its_options(info, tmp_path):
         "plain,timed:en.auto-generated,dual:pl,dual:pl.translated,dual:pl.own+pl.translated,"
         "timed:fr.author,dual:fr.author+en,dual:it.translated,srt,toc")
     page = tmp_path / "page.html"
-    page.write_text(cli.render_page(info, None, {}, dt.date(2026, 12, 17),
-                                    transcript_spec=spec,
-                                    page_options_text="comments:all,cards:no"),
+    page.write_text(render.render_page(info, None, {}, dt.date(2026, 12, 17),
+                                       transcript_spec=spec,
+                                       page_options_text="comments:all,cards:no"),
                     encoding="utf-8")
-    assert cli.read_page_options(page) == {
+    assert render.read_page_options(page) == {
         "schema": 1,
         "transcript": "plain,timed:en.auto-generated,dual:pl,dual:pl.translated,"
                       "dual:pl.own+pl.translated,timed:fr.author,dual:fr.author+en,"
@@ -120,22 +120,22 @@ def test_the_page_keeps_its_options(info, tmp_path):
     }
     # nothing given: every key there, empty
     info.pop(common.OLANG_KEY)
-    page.write_text(cli.render_page(info, None, {}, dt.date(2026, 12, 17)), encoding="utf-8")
-    assert cli.read_page_options(page) == {
+    page.write_text(render.render_page(info, None, {}, dt.date(2026, 12, 17)), encoding="utf-8")
+    assert render.read_page_options(page) == {
         "schema": 1, "transcript": "", "sections": "", "page": "",
         "original": {"olang": "", "uncertain": False, "transcript": "en.auto-generated",
                      "fixed": "2026-11-25"}}
     # a page made before 0.16.2 (or none): no options
     page.write_text('<meta name="yt2html:data" content="0"><title>x</title>', encoding="utf-8")
-    assert cli.read_page_options(page) is None and cli.read_page_options(None) is None
+    assert render.read_page_options(page) is None and render.read_page_options(None) is None
     page.write_text('<meta name="yt2html:options" content="{x"><title>x</title>', encoding="utf-8")
-    assert cli.read_page_options(page) is None
+    assert render.read_page_options(page) is None
 
 
 def test_the_options_of_an_uncertain_original_without_a_transcript(info):
     info.pop(common.TRANSCRIPT_KEY)
     info["automatic_captions"] = {"en-orig": [{"ext": "json3"}], "de-orig": [{"ext": "json3"}]}
-    options = cli.page_options(info, [("plain", None)])
+    options = render.page_options(info, [("plain", None)])
     assert options["original"] == {"olang": "", "uncertain": True, "transcript": "",
                                    "fixed": ""}
     assert options["transcript"] == "plain" and options["sections"] == ""
@@ -148,8 +148,8 @@ def test_the_options_of_an_uncertain_original_without_a_transcript(info):
     ("comments:no", "comments:no"), ("comments:0", "comments:0"),
 ])
 def test_the_page_parameters_given(value, text):
-    assert cli.format_page_spec(cli.page_spec(value)) == text
-    assert cli.format_page_spec(None) == ""
+    assert render.format_page_spec(cli.page_spec(value)) == text
+    assert render.format_page_spec(None) == ""
 
 
 def test_unknown_values_are_left_out_never_written_empty(info):
@@ -158,14 +158,14 @@ def test_unknown_values_are_left_out_never_written_empty(info):
                 "language", "formats", common.YT_COUNT_KEY):
         info.pop(key, None)
     info[common.CAPTION_KEY] = None
-    meta = cli.page_metadata(info, dt.date(2026, 11, 6))
+    meta = render.page_metadata(info, dt.date(2026, 11, 6))
     assert set(meta) == {"yt2html:metadata", "yt2html:video-id", "yt2html:archived",
                          "yt2html:comments-status", "yt2html:comments-downloaded"}
     assert meta["yt2html:archived"] == "2026-11-06"           # no moment: the day
-    html = render(info)
+    html = rendered(info)
     assert 'content=""' not in html
     info["duration"] = 0                                      # known, though zero
-    assert cli.page_metadata(info, dt.date(2026, 11, 6))["yt2html:duration"] == "0"
+    assert render.page_metadata(info, dt.date(2026, 11, 6))["yt2html:duration"] == "0"
 
 
 def test_published_day(info):
@@ -188,14 +188,14 @@ def test_the_metadata_is_read_up_to_the_title_however_long_the_cover(tmp_path):
     page.write_text('<head><meta name="yt2html:video-id" content="X">'
                     f'<meta name="yt2html:cover" content="{cover}"><title>t</title>'
                     '<meta name="yt2html:title" content="not metadata"></head>', "utf-8")
-    assert cli.read_page_metadata(page) == {"yt2html:video-id": "X", "yt2html:cover": cover}
+    assert render.read_page_metadata(page) == {"yt2html:video-id": "X", "yt2html:cover": cover}
 
 
 def test_the_metadata_reading_stops_at_the_title(tmp_path, monkeypatch):
     # the index reads every page; pages are megabytes long
     page = tmp_path / "page.html"
     page.write_text('<meta name="yt2html:video-id" content="X"><title>t</title>'
-                    + "x" * (3 * cli.META_READ_BYTES), "utf-8")
+                    + "x" * (3 * render.META_READ_BYTES), "utf-8")
     pieces = []
     real_open = open
 
@@ -204,9 +204,9 @@ def test_the_metadata_reading_stops_at_the_title(tmp_path, monkeypatch):
         read = file.read
         file.read = lambda size=-1: pieces.append(size) or read(size)
         return file
-    monkeypatch.setattr(cli, "open", counting_open, raising=False)
-    assert cli.read_page_metadata(page) == {"yt2html:video-id": "X"}
-    assert pieces == [cli.META_READ_BYTES]
+    monkeypatch.setattr(render, "open", counting_open, raising=False)
+    assert render.read_page_metadata(page) == {"yt2html:video-id": "X"}
+    assert pieces == [render.META_READ_BYTES]
 
 
 def test_the_cover_is_downloaded_and_kept_when_youtube_no_longer_gives_it(
@@ -216,7 +216,7 @@ def test_the_cover_is_downloaded_and_kept_when_youtube_no_longer_gives_it(
         {"id": "TESTVIDEO01"}) else None)
     cli.main([url(1), "-o", str(tmp_path)])
     page = next(tmp_path.glob("*.html"))
-    assert cli.read_page_metadata(page)["yt2html:cover"] == cover
+    assert render.read_page_metadata(page)["yt2html:cover"] == cover
     assert fetching.cover_url({"id": "AbC"}) == "https://i.ytimg.com/vi/AbC/mqdefault.jpg"
     monkeypatch.setattr(fetching, "fetch_image", lambda u: None)
     capsys.readouterr()
@@ -224,18 +224,18 @@ def test_the_cover_is_downloaded_and_kept_when_youtube_no_longer_gives_it(
     out = capsys.readouterr().out
     assert "Cover could not be downloaded; kept from the existing page." in out
     assert "Thumbnail could not be downloaded." in out
-    assert cli.read_page_metadata(page)["yt2html:cover"] == cover
+    assert render.read_page_metadata(page)["yt2html:cover"] == cover
     page.write_text("<title>t</title>", "utf-8")             # nothing to keep
     cli.main([url(1), "-o", str(tmp_path), "--page", "ovr"])
     assert "Cover could not be downloaded." in capsys.readouterr().out
-    assert "yt2html:cover" not in cli.read_page_metadata(page)
+    assert "yt2html:cover" not in render.read_page_metadata(page)
 
 
 def test_metadata_of_a_page_not_made_by_yt2html(tmp_path):
     other = tmp_path / "other.html"
     other.write_text("<html><head><title>x</title></head></html>", encoding="utf-8")
-    assert cli.read_page_metadata(other) == {}
-    assert cli.read_page_metadata(tmp_path / "missing.html") == {}
+    assert render.read_page_metadata(other) == {}
+    assert render.read_page_metadata(tmp_path / "missing.html") == {}
 
 
 def test_failure_reason():

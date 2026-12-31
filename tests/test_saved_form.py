@@ -6,7 +6,7 @@ import datetime as dt
 import json
 
 import yt2html
-from yt2html import cli, common, datafile, fetching, transcripts
+from yt2html import cli, common, datafile, fetching, render, transcripts
 from conftest import caption_formats
 
 BUILT = dt.datetime(2026, 11, 27, 12, 0)
@@ -97,18 +97,18 @@ def through_file(info) -> dict:
     return json.loads(datafile.data_text(info))
 
 
-def render(info) -> str:
-    return cli.render_page(json.loads(json.dumps(info)), None, {}, DAY, built=BUILT,
-                           from_json=True)
+def rendered(info) -> str:
+    return render.render_page(json.loads(json.dumps(info)), None, {}, DAY, built=BUILT,
+                              from_json=True)
 
 
 def test_a_page_from_the_data_file_is_the_page_from_the_whole_data(info):
     full = youtube_data(info)
     saved = through_file(full)
     assert len(json.dumps(saved)) < len(json.dumps(full))
-    assert render(saved) == render(full)
+    assert rendered(saved) == rendered(full)
     # (the formats table, the languages and the transcript row are in it)
-    html = render(saved)
+    html = rendered(saved)
     assert "auto-dubbed" in html and "Video formats" in html
     # the copy's parts (--json show:full) say the same
     assert cli.show_contents(saved) == cli.show_contents(full)

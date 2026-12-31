@@ -8,7 +8,7 @@ import re
 import pytest
 
 import yt2html
-from yt2html import cli, common, datafile, fetching, transcripts, videofile
+from yt2html import cli, common, datafile, fetching, render, transcripts, videofile
 from conftest import caption_formats
 
 URL = "https://www.youtube.com/watch?v=TESTVIDEO01"
@@ -322,9 +322,9 @@ def test_update_helpers():
     datafile.run_entries.clear()                                # a new command (main())
     datafile.note_update(info, {}, [], refreshed=True)          # another run, the same day
     assert [("refreshed" in u) for u in info[common.UPDATES_KEY]] == [False, True]
-    assert cli.gap_text({"reason": "r", "again": False, "date": "2026-11-20"}) == "r"
-    assert cli.gap_text({"reason": "r", "again": True, "date": "2026-11-20"}) == "r, 20.11.2026"
-    assert cli.gap_text({"again": True}) == "unknown"
+    assert render.gap_text({"reason": "r", "again": False, "date": "2026-11-20"}) == "r"
+    assert render.gap_text({"reason": "r", "again": True, "date": "2026-11-20"}) == "r, 20.11.2026"
+    assert render.gap_text({"again": True}) == "unknown"
 
 
 # --json refresh ----------------------------------------------------------------------
@@ -419,7 +419,7 @@ def test_merge_with_none_in_common_puts_the_new_ones_first():
     datafile.narrow_saved_comments(info, argparse.Namespace(no_comments=False, max_comments=3),
                                    note=False)
     assert [c["id"] for c in info["comments"]] == ["N1", "N1r", "N2"]
-    roots, children = cli.build_comment_tree(merged)
+    roots, children = datafile.build_comment_tree(merged)
     assert [c["id"] for c in children["S1"]] == ["S1r"] and len(roots) == 4
     # one in common: a saved one before it stays first (a newest one deleted)
     merged, _ = datafile.merge_comments([comment("D"), comment("S")],
@@ -574,7 +574,7 @@ def test_downloaded_names_the_runs(info):
         {"date": "2026-11-20", "time": "10:12", "added": ["translation pl"]},
         {"date": "2026-12-03", "time": "18:40", "added": [], "refreshed": True,
          "comments": {"new": 2, "gone": 1, "back": 0}}]
-    assert cli.about_downloaded(info, dt.date(2026, 11, 5)).endswith(
+    assert render.about_downloaded(info, dt.date(2026, 11, 5)).endswith(
         "; updated or refreshed 2× (20.11–03.12.2026), last 03.12.2026 18:40")
 
 
@@ -611,7 +611,7 @@ def runs(*items):
 ])
 def test_downloaded_folds_the_runs(info, items, text):
     info[common.UPDATES_KEY] = runs(*items)
-    row = cli.about_downloaded(info, dt.date(2026, 1, 1))
+    row = render.about_downloaded(info, dt.date(2026, 1, 1))
     assert row[row.index(";"):] == text
 
 
@@ -619,7 +619,7 @@ def test_a_copy_made_again_stands_on_its_own_before_it(info):
     info[common.UPDATES_KEY] = runs(("u", "2026-01-03", "10:00"), ("again", "2026-01-04", "11:00"),
                                     ("u", "2026-01-05", "10:00"), ("u", "2026-01-06", "10:00"),
                                     ("again", "2026-02-01", "12:00"))
-    row = cli.about_downloaded(info, dt.date(2026, 1, 1))
+    row = render.about_downloaded(info, dt.date(2026, 1, 1))
     assert row.endswith("before it: downloaded 02.01.2026; updated 03.01.2026 10:00; downloaded "
                         "again 04.01.2026 11:00; updated 2× (05.01–06.01.2026), last 06.01.2026 "
                         "10:00")
@@ -632,7 +632,7 @@ def test_downloaded_folds_before_it_too_and_keeps_youtube_s_words(info):
                                     ("r", "2026-02-04", "08:00"), ("r", "2026-02-05", "08:00"),
                                     ("x", "2026-02-06", "08:00"))
     info[common.UNAVAILABLE_KEY] = {"status": "ERROR", "reason": "Video unavailable"}
-    row = cli.about_downloaded(info, dt.date(2026, 1, 1))
+    row = render.about_downloaded(info, dt.date(2026, 1, 1))
     assert row[row.index(";"):] == (
         "; refreshed 02.02.2026 08:00; no longer on YouTube 03.02.2026 08:00; refreshed 2× "
         "(04.02–05.02.2026), last 05.02.2026 08:00; no longer on YouTube 06.02.2026 08:00 "
@@ -680,10 +680,10 @@ def test_comments_no_longer_shown_and_nothing_to_close(info):
     fresh = {"comments": None}
     datafile.refresh_saved(info, fresh)
     assert info[common.COMMENTS_CLOSED_KEY][0]["turned_off"] is False
-    note = cli.closed_note(info[common.COMMENTS_CLOSED_KEY][0])
+    note = render.closed_note(info[common.COMMENTS_CLOSED_KEY][0])
     assert note.endswith("YouTube no longer shows comments on this video; the ones below can "
                          "no longer be seen there.") and note.startswith("As of ")
-    assert "; no longer shown on YouTube as of " in cli.about_comments(info)
+    assert "; no longer shown on YouTube as of " in render.about_comments(info)
     # saved without comments: nothing to note
     bare = {"comments": None}
     datafile.refresh_saved(bare, fresh)
@@ -743,7 +743,7 @@ def test_earlier_timestamps_are_kept(info, capsys):
         lists(3, 2), lists(None, 2)]
     assert "(walkthroughs (2) saved, none now)" in capsys.readouterr().out
     # the page shows YouTube's of its day; About this copy and --json show name the earlier
-    row = cli.about_markers(info)
+    row = render.about_markers(info)
     assert row.endswith(f"; earlier, kept in the saved data: chapters (3), walkthroughs (2) until "
                         f"{common.format_date(today)}; walkthroughs (2) until "
                         f"{common.format_date(today)}")
@@ -751,7 +751,7 @@ def test_earlier_timestamps_are_kept(info, capsys):
         f"earlier: chapters (3), walkthroughs (2) until {common.format_date(today)}; "
         f"walkthroughs (2) until {common.format_date(today)}")
     info[common.MARKERS_KEY], info["description"] = [], "No times."
-    assert cli.about_markers(info).startswith("none; earlier, kept in the saved data: ")
+    assert render.about_markers(info).startswith("none; earlier, kept in the saved data: ")
     info.pop(common.PREVIOUS_KEY)
     assert cli.contents_markers(info, {})[0][2] == ["none"]
 
@@ -918,7 +918,7 @@ def test_subtitles_that_come_take_their_note_away(fake_ydl):
 # --------------------------------------------------------------------------
 
 def mark_of(page_path):
-    return cli.read_page_metadata(page_path).get("yt2html:data")
+    return render.read_page_metadata(page_path).get("yt2html:data")
 
 
 def test_an_interrupted_run_leaves_the_data_and_the_page_as_they_were(capsys, saved, youtube,
@@ -948,11 +948,11 @@ def test_an_interrupted_run_leaves_the_data_and_the_page_as_they_were(capsys, sa
 def test_the_page_keeps_the_mark_of_its_data(capsys, saved, youtube):
     assert run(capsys, str(saved), "-o", str(saved.parent), "--json", "use",
                "--transcript", "plain")[0] == 0
-    assert mark_of(page(saved.parent)) == cli.data_mark(saved.read_bytes())
+    assert mark_of(page(saved.parent)) == render.data_mark(saved.read_bytes())
     code, out = run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "add",
                     "--transcript", "dual:pl")
     assert code == 0 and "translation pl" in saved.read_text("utf-8")
-    assert mark_of(page(saved.parent)) == cli.data_mark(saved.read_bytes())
+    assert mark_of(page(saved.parent)) == render.data_mark(saved.read_bytes())
     # nothing missing, the page made from these data: nothing said
     code, out = run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "add",
                     "--transcript", "dual:pl")

@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from yt2html import cli, common, fetching
+from yt2html import common, fetching, render, videofile
 
 
 @pytest.mark.parametrize("value, expected", [
@@ -38,7 +38,7 @@ def test_resize_avatar_url():
 
 
 def test_output_file_name_is_sanitised_like_yt_dlp(info, tmp_path):
-    path = cli.output_path(info, tmp_path)
+    path = videofile.output_path(info, tmp_path)
     assert path.parent == tmp_path
     assert path.name.endswith("[TESTVIDEO01].html")
     for forbidden in ':"|/<>?':
@@ -124,8 +124,8 @@ def test_youtube_texts_break_at_line_separators_and_the_data_stay(info):
     info[common.EXTRAS_KEY] = [{"type": "video_summary", "title": "Summary",
                                "paragraphs": ["a\u2028b"]}]
     before = copy.deepcopy(info)
-    html = cli.render_page(info, None, {}, dt.date(2026, 11, 5),
-                           built=dt.datetime(2026, 11, 8, 15, 40))
+    html = render.render_page(info, None, {}, dt.date(2026, 11, 5),
+                              built=dt.datetime(2026, 11, 8, 15, 40))
     assert '<section class="description">first\nsecond' in html
     assert '<div class="text">one\ntwo</div>' in html
     assert "<p>a\nb</p>" in html

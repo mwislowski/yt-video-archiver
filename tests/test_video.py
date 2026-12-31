@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 
 import yt2html
-from yt2html import cli, common, datafile, fetching, player, videofile
+from yt2html import cli, common, datafile, fetching, player, render, transcripts, videofile
 
 URL = "https://www.youtube.com/watch?v=TESTVIDEO01"
 MB = 1_000_000
@@ -480,7 +480,7 @@ def test_audio_only_with_a_new_page(tmp_path, youtube, monkeypatch):
     # the page is made now, the video was there before: the row names both
     youtube["fresh"] = DUBS
     monkeypatch.setattr(common, "existing_page", lambda folder, ident: None)
-    name = cli.output_path({**cli.fetch_info(URL, None)}, tmp_path)
+    name = videofile.output_path({**cli.fetch_info(URL, None)}, tmp_path)
     Path(name).with_suffix(".mp4").write_bytes(b"v")
     assert cli.main([URL, "-o", str(tmp_path), "--video", "audio:pl.auto-dubbed"]) == 0
     html = Path(name).read_text("utf-8")
@@ -549,9 +549,9 @@ def test_player_audio_switches(info):
     assert 'aria-label="English, original">en</button>' in page_html
     # its own colour in both themes; the original as wide as the others, first
     # (the user, 29.12.2026)
-    assert ".player .buttons.audio button[aria-pressed=true]{background:var(--audio);" in cli.CSS
-    assert "button.original{width" not in cli.CSS
-    assert "--audio:#5b47c4" in cli.LIGHT_VARIABLES
+    assert ".player .buttons.audio button[aria-pressed=true]{background:var(--audio);" in render.CSS
+    assert "button.original{width" not in render.CSS
+    assert "--audio:#5b47c4" in render.LIGHT_VARIABLES
     # the script (the tracks found, greyed, played: test_players.py): a file
     # that fails only when its track is turned on gives way to the next name,
     # the last one to the original
@@ -568,7 +568,7 @@ def test_player_audio_switches(info):
 
 
 def render_page(info):
-    return cli.render_page(info, None, {}, dt.date(2026, 11, 12))
+    return render.render_page(info, None, {}, dt.date(2026, 11, 12))
 
 
 # Subtitles in the list of formats ----------------------------------------------------------
@@ -727,8 +727,8 @@ def test_json_write_with_nothing_missing_leaves_page_and_files(tmp_path, youtube
     assert cli.main([URL, "-o", str(tmp_path), "--video", "audio:pl", "--json", "add"]) == 0
     out = capsys.readouterr().out
     assert len(youtube["downloads"]) == 3 and "Updated page" in out
-    assert (cli.read_page_metadata(html_path)["yt2html:data"]
-            == cli.data_mark(data_path.read_bytes()))          # made again from them
+    assert (render.read_page_metadata(html_path)["yt2html:data"]
+            == render.data_mark(data_path.read_bytes()))          # made again from them
     saved = json.loads(data_path.read_text("utf-8"))
     assert saved[common.VIDEO_KEY]["video"]["date"] == dt.date.today().isoformat()  # kept
 
@@ -899,16 +899,16 @@ def test_video_file_row_by_day():
         "extra_audio": [{"audio": "de", "role": "auto-dubbed", "file": "d.m4a", "size": 70 * MB,
                          "date": "2026-11-13", "audio_format": "140-3"},
                         {"audio": "pl", "role": "dubbed", "file": "p.m4a", "size": 69 * MB}]}}
-    assert cli.about_video_file(info, ["01 v.mp4"], 293 * MB) == (
+    assert render.about_video_file(info, ["01 v.mp4"], 293 * MB) == (
         "downloaded 12.11.2026: 1080p, 30 fps av1 + en aac, mp4, 293 MB; "
         "downloaded 13.11.2026: extra audio m4a: de (auto-dubbed), 70 MB; "
         "next to the page: extra audio m4a: pl (dubbed), 69 MB; YouTube sent no video or audio "
         "formats without a message. This usually passes, so make the page again later.")
     # the video only found: from the data when nothing was found when building
     info[common.VIDEO_KEY]["video"] = {"file": "v.mp4", "size": 2 * MB}
-    assert cli.about_video_file(info).startswith("downloaded 13.11.2026: extra audio m4a: de (auto-dubbed)"
-                                                 ", 70 MB; next to the page: video v.mp4, 2 MB; extra")
-    assert cli.about_video_file({"id": "x"}) == (
+    assert render.about_video_file(info).startswith("downloaded 13.11.2026: extra audio m4a: de (auto-dubbed)"
+                                                    ", 70 MB; next to the page: video v.mp4, 2 MB; extra")
+    assert render.about_video_file({"id": "x"}) == (
         "not downloaded; YouTube sent no video or audio formats without a message. This usually "
         "passes, so make the page again later.")
 
@@ -981,8 +981,8 @@ def test_interrupted_writes_leave_no_cut_files(tmp_path, youtube, monkeypatch):
     assert cli.main([URL, "-o", str(tmp_path), "--json", "add"]) == 0
     monkeypatch.setattr(cli.os, "replace", interrupted)
     with pytest.raises(KeyboardInterrupt):
-        cli.write_srt_files(json.loads(page(tmp_path).with_suffix(".info.json").read_text("utf-8")),
-                            [("plain", None), ("srt", None)], page(tmp_path))
+        transcripts.write_srt_files(json.loads(page(tmp_path).with_suffix(".info.json").read_text("utf-8")),
+                                    [("plain", None), ("srt", None)], page(tmp_path))
     assert not list(tmp_path.glob("*.srt"))
     assert not list(tmp_path.glob("*.part"))
 
@@ -1166,7 +1166,7 @@ def test_a_lost_connection_keeps_what_was_downloaded(tmp_path, youtube, capsys):
     data = saved_data(tmp_path)
     assert [e["audio"] for e in data[common.VIDEO_KEY]["extra_audio"]] == ["pl"]
     assert data[common.NOT_SAVED_KEY]["audio de"]["reason"] == "no connection"
-    assert cli.read_page_metadata(page(tmp_path))["yt2html:data"] == cli.data_mark(
+    assert render.read_page_metadata(page(tmp_path))["yt2html:data"] == render.data_mark(
         page(tmp_path).with_suffix(".info.json").read_bytes())   # the page with its data
 
 
@@ -1574,7 +1574,7 @@ def test_carry_history_without_any():
     run = fresh[common.UPDATES_KEY][0]
     assert run["replaced"] == dt.date.today().isoformat() and run["added"] == []
     assert run["yt2html"] == yt2html.__version__
-    assert cli.copy_runs({}) == ([], [], None)
+    assert datafile.copy_runs({}) == ([], [], None)
 
 
 def test_the_saved_original_language_chooses_the_sound_with_nothing_missing(tmp_path, youtube,

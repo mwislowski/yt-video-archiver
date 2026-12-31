@@ -7,14 +7,14 @@ import re
 
 import pytest
 
-from yt2html import cli, common, datafile, player
+from yt2html import common, datafile, player, render
 
 DAY = dt.date(2026, 11, 5)
 BUILT = dt.datetime(2026, 11, 27, 12, 0)
 
 
-def render(info) -> str:
-    return cli.render_page(info, None, {}, DAY, built=BUILT)
+def rendered(info) -> str:
+    return render.render_page(info, None, {}, DAY, built=BUILT)
 
 
 def facts(html: str) -> str:
@@ -42,25 +42,25 @@ def on_youtube(html: str) -> str:
     ("unlisted", None, "Unlisted", None)])
 def test_the_access_tile_after_published(info, availability, age, value, corner):
     info.update(availability=availability, age_limit=age)
-    labels = [t[0] for t in tiles(render(info))]
+    labels = [t[0] for t in tiles(rendered(info))]
     assert labels[labels.index("Published") + 1] == "Access"
-    assert ("Access", value, corner or "") in tiles(render(info))
+    assert ("Access", value, corner or "") in tiles(rendered(info))
     # the same construction as every tile: value above, kind below
-    assert cli.access_tile(info) == cli.fact("Access", value, corner=corner or "")
+    assert render.access_tile(info) == render.fact("Access", value, corner=corner or "")
 
 
 @pytest.mark.parametrize("state", [{"availability": "public", "age_limit": 0},
                                    {"availability": None}, {"age_limit": 0}, {}])
 def test_no_access_tile_for_a_plainly_public_video_or_an_unknown_state(info, state):
     info.update(state)
-    assert "Access" not in [t[0] for t in tiles(render(info))]
+    assert "Access" not in [t[0] for t in tiles(rendered(info))]
 
 
 def test_the_corner_mark_is_kept_clear_of_the_value(info):
     info.update(availability="needs_auth", age_limit=18)
     assert ('<div class="fact marked"><div class="corner">18+</div><div class="value">Sign-in'
-            in render(info))
-    css = render(info)
+            in rendered(info))
+    css = rendered(info)
     assert ".fact.marked .value{margin-right:22px}" in css and "color:var(--age)" in css
     # within the 10 px margin, not in it (the user, 27.11.2026)
     assert ".fact .corner{position:absolute;top:12px;right:10px;" in css
@@ -86,7 +86,7 @@ def test_the_corner_mark_is_kept_clear_of_the_value(info):
 ])
 def test_the_on_youtube_row(info, state, text):
     info.update(state)
-    html = render(info)
+    html = rendered(info)
     assert on_youtube(html) == text
     rows = re.findall(r"<dt>(.*?)</dt>", html)
     assert rows[:3] == ["Downloaded", "On YouTube", "Page built"]
@@ -101,10 +101,10 @@ def test_refresh_keeps_the_earlier_state(info):
     assert info[common.PREVIOUS_KEY] == [{"until": today.isoformat(), "availability": "public"},
                                          {"until": today.isoformat(), "live_status": "is_live"}]
     day = today.strftime(common.DATE_FORMAT)
-    assert on_youtube(render(info)) == (
+    assert on_youtube(rendered(info)) == (
         f"unlisted (public until {day}); no age restriction; "
         f"broadcast live (live during the copy until {day})")
-    assert ("Access", "Unlisted", "") in tiles(render(info))     # the tile: the state now
+    assert ("Access", "Unlisted", "") in tiles(rendered(info))     # the tile: the state now
 
 
 def test_refresh_takes_a_state_the_saved_data_lacked_without_an_earlier_one(info):
@@ -119,8 +119,8 @@ def test_every_tile_is_made_by_fact(info):
     """One construction for every tile, the Player tile's button too."""
     info.update(availability="needs_auth", age_limit=18)
     info[common.UPDATES_KEY] = [{"date": "2026-11-20", "time": "10:00", "refreshed": True}]
-    html = facts(render(info))
-    assert len(re.findall(r'class="fact[ "]', html)) == len(tiles(render(info))) + 1  # + Player
+    html = facts(rendered(info))
+    assert len(re.findall(r'class="fact[ "]', html)) == len(tiles(rendered(info))) + 1  # + Player
     assert player.PLAYER_TILE.startswith('<button class="fact play"')
 
 
@@ -128,12 +128,12 @@ def test_every_tile_is_made_by_fact(info):
                                           (999_999_999_999, True)])
 def test_a_number_of_a_billion_or_more_in_a_smaller_type(number, long):
     """A step, not a gradual shrinking (the user, 27.11.2026)."""
-    tile = cli.fact("Views", common.format_int(number))
+    tile = render.fact("Views", common.format_int(number))
     assert tile.startswith('<div class="fact long">' if long else '<div class="fact">')
-    assert cli.fact("Comments", "1.2K").startswith('<div class="fact">')
+    assert render.fact("Comments", "1.2K").startswith('<div class="fact">')
     # only the program's own numbers: another text with as many digits stays (cut if long)
-    assert cli.fact("Comments", "1,234,567,890").startswith('<div class="fact">')
-    assert ".fact.long .value{font-size:12px}" in cli.CSS
+    assert render.fact("Comments", "1,234,567,890").startswith('<div class="fact">')
+    assert ".fact.long .value{font-size:12px}" in render.CSS
 
 
 @pytest.mark.browser
@@ -147,7 +147,7 @@ def test_no_text_widens_a_tile(info, chromium, tmp_path):
     info[common.YT_COUNT_KEY] = "an unexpectedly long text from YouTube, by mistake"
     info[common.UPDATES_KEY] = [{"date": "2026-11-20", "time": "10:00", "refreshed": True}]
     path = tmp_path / "Title [TESTVIDEO01].html"
-    path.write_text(render(info), encoding="utf-8")
+    path.write_text(rendered(info), encoding="utf-8")
     for width in (1280, 360):
         page = chromium.new_page(viewport={"width": width, "height": 800})
         page.goto(path.as_uri())

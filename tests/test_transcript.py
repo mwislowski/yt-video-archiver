@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from yt2html import cli, common, fetching, transcripts, videofile
+from yt2html import cli, common, fetching, render, transcripts, videofile
 
 from conftest import (ORIGINAL_CAPTIONS, FakeHTTPError, FakeYDL, caption_formats,
                       translated_captions, watch_page)
@@ -151,7 +151,7 @@ class TestFetching:
         transcript = transcripts.fetch_transcript(ydl, english_info(), {}, ["pl", "de"])
         assert set(transcript["translations"]) == {"pl", "de"}
         assert any("tlang=pl" in url for url in ydl.urls)
-        texts = cli.align_translation(transcript["cues"], transcript["translations"]["pl"]["cues"])
+        texts = render.align_translation(transcript["cues"], transcript["translations"]["pl"]["cues"])
         assert texts == ["pl: hello", "pl: lines", "pl: music"]
 
     def test_refused_translation_is_left_out_with_a_note(self, fake_ydl, capsys):
@@ -361,7 +361,7 @@ class TestSpec:
 
 
 def sections(info, spec):
-    html = cli.render_page(info, None, {}, cli.dt.date(2026, 11, 5), transcript_spec=spec)
+    html = render.render_page(info, None, {}, cli.dt.date(2026, 11, 5), transcript_spec=spec)
     import re
     return re.findall(r'<section class="(transcript[^"]*)"[ >]', html), html
 
@@ -392,19 +392,19 @@ class TestRendering:
 class TestSpeakerChanges:
     """YouTube's ">>" (new speaker) becomes our grey mark."""
 
-    MARK = cli.SPEAKER_MARK
+    MARK = render.SPEAKER_MARK
 
     def test_marks_are_replaced(self):
-        assert cli.speaker_html(">> Hello & bye") == (f"{self.MARK} Hello &amp; bye", True)
-        assert cli.speaker_html("Right. >> Yes.") == (f"Right. {self.MARK} Yes.", True)
-        assert cli.speaker_html(">>> New topic")[0] == f"{self.MARK} New topic"
-        assert cli.speaker_html("No change") == ("No change", False)
-        assert cli.speaker_html(">> Start", at_start=False) == ("Start", True)
+        assert render.speaker_html(">> Hello & bye") == (f"{self.MARK} Hello &amp; bye", True)
+        assert render.speaker_html("Right. >> Yes.") == (f"Right. {self.MARK} Yes.", True)
+        assert render.speaker_html(">>> New topic")[0] == f"{self.MARK} New topic"
+        assert render.speaker_html("No change") == ("No change", False)
+        assert render.speaker_html(">> Start", at_start=False) == ("Start", True)
 
     def render(self, info, spec):
         info[common.TRANSCRIPT_KEY]["cues"][0]["text"] = ">> Hello and welcome"
         info[common.TRANSCRIPT_KEY]["cues"][1]["text"] = "first line >> second voice"
-        return cli.render_page(info, None, {}, dt.date(2026, 11, 7), transcript_spec=spec)
+        return render.render_page(info, None, {}, dt.date(2026, 11, 7), transcript_spec=spec)
 
     def test_timestamps_and_bilingual(self, info):
         html = self.render(info, [("timed", None), ("dual", "pl")])
@@ -418,7 +418,7 @@ class TestSpeakerChanges:
         html = self.render(info, [("plain", None)])
         assert "&gt;&gt;" not in html
         assert '<p><span data-c="0">Hello and welcome</span>' in html      # start of a part
-        assert f"first line {cli.PLAIN_SPEAKER_MARK} second voice" in html
+        assert f"first line {render.PLAIN_SPEAKER_MARK} second voice" in html
 
 
 def test_bilingual_section_names_its_language(info):
@@ -500,7 +500,7 @@ class TestOriginalFromTheWatchPage:
 
     def test_the_page_metadata_takes_the_same_language(self, info):
         info.update(without_audio_tracks(**{common.ORIGINAL_AUDIO_KEY: "pl"}))
-        html = cli.render_page(info, None, {}, dt.date(2026, 11, 5))
+        html = render.render_page(info, None, {}, dt.date(2026, 11, 5))
         assert '<meta name="yt2html:language" content="pl">' in html
 
     def test_fresh_data_get_the_pages_choices(self):
@@ -542,7 +542,7 @@ class TestOriginalUncertain:
         spec = [("plain", None), ("timed", None), ("dual", "fr")]
         info[common.TRANSCRIPT_KEY]["translations"] = {
             "fr": {"language": "fr", "name": "French", "cues": info[common.TRANSCRIPT_KEY]["cues"]}}
-        html = cli.render_page(info, None, {}, dt.date(2026, 11, 5), transcript_spec=spec)
+        html = render.render_page(info, None, {}, dt.date(2026, 11, 5), transcript_spec=spec)
         note = ('<div class="note uncertain">Original language uncertain: YouTube did not send '
                 'the audio tracks that tell it from the dubs, so this transcript is in English, '
                 'the captions YouTube opens with. Make the page again later; if YouTube asked to '
@@ -555,7 +555,7 @@ class TestOriginalUncertain:
                          r"auto-generated \(×3\)", html)
         # known: no note, the row as before
         info[common.ORIGINAL_AUDIO_KEY] = "en"
-        html = cli.render_page(info, None, {}, dt.date(2026, 11, 5), transcript_spec=spec)
+        html = render.render_page(info, None, {}, dt.date(2026, 11, 5), transcript_spec=spec)
         assert "uncertain" not in html.split("</head>")[1]   # (the head's options say false)
         assert "<dd>Original: English, auto-generated (×3)" in html
 
@@ -563,24 +563,24 @@ class TestOriginalUncertain:
         # without a transcript section no note; a bilingual version YouTube could not
         # give, the only one, brings the original, with its usual note (review B5)
         info.update(without_audio_tracks())
-        html = cli.render_page(info, None, {}, dt.date(2026, 11, 5),
-                               transcript_spec=[("plain", None)])
-        bare = cli.render_page({**info, common.TRANSCRIPT_KEY: None}, None, {},
-                               dt.date(2026, 11, 5), transcript_spec=[("dual", "it")])
+        html = render.render_page(info, None, {}, dt.date(2026, 11, 5),
+                                  transcript_spec=[("plain", None)])
+        bare = render.render_page({**info, common.TRANSCRIPT_KEY: None}, None, {},
+                                  dt.date(2026, 11, 5), transcript_spec=[("dual", "it")])
         assert 'class="note uncertain"' not in bare
         assert ".transcript .note{color:var(--muted);font-size:12px;" in bare   # grey
-        instead = cli.render_page(info, None, {}, dt.date(2026, 11, 5),
-                                  transcript_spec=[("dual", "it")])
+        instead = render.render_page(info, None, {}, dt.date(2026, 11, 5),
+                                     transcript_spec=[("dual", "it")])
         assert instead.count('class="note uncertain"') == html.count('class="note uncertain"') == 1
 
     def test_a_transcript_of_an_unknown_language(self, info):
         info.update(without_audio_tracks())
         del info[common.TRANSCRIPT_KEY]["name"]
         info[common.TRANSCRIPT_KEY]["language"] = ""
-        html = cli.render_page(info, None, {}, dt.date(2026, 11, 5))
+        html = render.render_page(info, None, {}, dt.date(2026, 11, 5))
         assert "so this transcript is in an unknown language, the captions" in html
         info[common.TRANSCRIPT_KEY]["language"] = "en"           # no name: the code
-        html = cli.render_page(info, None, {}, dt.date(2026, 11, 5))
+        html = render.render_page(info, None, {}, dt.date(2026, 11, 5))
         assert "so this transcript is in en, the captions" in html
 
     def test_the_console_warns(self, capsys, tmp_path, info):

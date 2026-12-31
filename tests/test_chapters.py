@@ -2,7 +2,7 @@
 
 import pytest
 
-from yt2html import cli, fetching
+from yt2html import cli, fetching, render
 from conftest import CHAPTER_DESCRIPTION, CHAPTERS, marker_panel, player_bar, watch_page
 
 DESCRIPTION_PANEL = "engagement-panel-macro-markers-description-chapters"
@@ -94,6 +94,6 @@ def test_fallback_to_yt_dlp_chapters_without_page_data():
 
 
 def test_rendered_origin_note(info):
-    html = cli.render_page(info, None, {}, cli.dt.date(2026, 11, 5))
+    html = render.render_page(info, None, {}, cli.dt.date(2026, 11, 5))
     assert '<h2>Chapters <span class="source">from description</span></h2>' in html
     assert "<h2>Walkthroughs</h2>" in html

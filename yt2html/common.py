@@ -37,6 +37,13 @@ IMAGE_WORKERS = 8                   # parallel image downloads
 IMAGE_TIMEOUT = 20                  # seconds per image request
 IMAGE_RETRIES = 3
 
+# --page: what the page has (defaults: comments up to DEFAULT_COMMENTS,
+# snapshot tile, info cards yes, comment avatars with up to AVATARS_UP_TO
+# comments on the page, theme auto) and ovr. (The user, 27.12.2026: 5000
+# and avatars by the count, in place of 1000 and avatars always.)
+DEFAULT_COMMENTS = 5000
+AVATARS_UP_TO = 500
+
 # YouTube answers "HTTP 429 Too Many Requests" to auto-translated captions
 # requested soon after the video data was fetched (about a minute in early
 # November 2026; since mid-November often for good, for yt-dlp alone too).
@@ -638,3 +645,10 @@ def existing_page(output_dir: Path, video_id: str | None) -> Path | None:
     ".html" file with "[id]" in its name, so pages may be renamed freely as
     long as that part stays."""
     return file_with_id(output_dir, video_id, (".html",), "pages")
+
+
+def command_source(video_id: str) -> str:
+    """A video in a command shown to the user: its id, or its address when
+    the id starts with "-" (taken for an option; PowerShell 5.1 may drop a
+    "--" before it)."""
+    return f"{YOUTUBE}/watch?v={video_id}" if video_id.startswith("-") else video_id

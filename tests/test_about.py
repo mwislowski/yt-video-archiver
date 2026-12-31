@@ -8,7 +8,7 @@ import re
 import pytest
 
 import yt2html
-from yt2html import cli, common, datafile, fetching, transcripts, videofile
+from yt2html import cli, common, datafile, fetching, render, transcripts, videofile
 from conftest import caption_formats, watch_page
 
 DAY = dt.date(2026, 11, 5)
@@ -29,10 +29,10 @@ def row(html: str, name: str) -> str:
     return re.sub(r"<[^>]+>", "", match.group(1))
 
 
-def render(info, **options) -> str:
+def rendered(info, **options) -> str:
     options.setdefault("built", BUILT)
-    return cli.render_page(info, options.pop("thumbnail", None), options.pop("avatars", {}),
-                           DAY, **options)
+    return render.render_page(info, options.pop("thumbnail", None), options.pop("avatars", {}),
+                              DAY, **options)
 
 
 # --------------------------------------------------------------------------
@@ -40,7 +40,7 @@ def render(info, **options) -> str:
 # --------------------------------------------------------------------------
 
 def test_folded_block_replaces_the_footer(info):
-    html = render(info)
+    html = rendered(info)
     assert '<footer class="footer">' not in html
     block = about(html)
     assert block.startswith('<details class="copy-info"><summary>About this copy'
@@ -54,7 +54,7 @@ def test_folded_line_names_the_version_that_built_the_page(info, monkeypatch):
     # as in the Software row (the version that built the page, not the download's)
     monkeypatch.setattr(yt2html, "__version__", "9.8.7")
     info["yt2html_download"] = {"yt2html": "0.1.0", "deno": True}
-    block = about(render(info))
+    block = about(rendered(info))
     summary = block[:block.index("</summary>")]
     assert summary.endswith("· made with yt2html 9.8.7</span>")
     assert "0.1.0" not in summary
@@ -64,7 +64,7 @@ def test_folded_line_names_the_version_that_built_the_page(info, monkeypatch):
 def test_every_row_is_always_there_in_order(info):
     minimal = {"id": "MINIMALVID1", "title": "x"}
     for data in (info, minimal):
-        names = re.findall(r"<dt>(.*?)</dt>", about(render(data)))
+        names = re.findall(r"<dt>(.*?)</dt>", about(rendered(data)))
         assert names == ROWS
 
 
@@ -76,31 +76,31 @@ def test_downloaded_when_where_and_with_what(info):
     epoch = int(dt.datetime(2026, 11, 6, 14, 32).timestamp())
     info.update(epoch=epoch, _version={"version": "2026.10.26"})
     info[common.DOWNLOAD_KEY] = {"yt2html": "0.6.0", "cookies_from_browser": "firefox"}
-    html = render(info)       # (older data with cookies: nothing said, the user, 16.12.2026)
+    html = rendered(info)       # (older data with cookies: nothing said, the user, 16.12.2026)
     assert ('<dd>06.11.2026 14:32 from <a href="https://www.youtube.com/watch?v=TESTVIDEO01">'
             'youtube.com/watch?v=TESTVIDEO01</a> with yt2html 0.6.0 and yt-dlp 2026.10.26</dd>'
             in html)
     # signed in to YouTube with the browser's cookies: said of the download, after
     # the programs, before the later runs
     info[common.DOWNLOAD_KEY] = {"yt2html": "0.15.10", "signed_in": True}
-    assert row(render(info), "Downloaded").endswith(
+    assert row(rendered(info), "Downloaded").endswith(
         "with yt2html 0.15.10 and yt-dlp 2026.10.26 (signed in)")
 
 
 def test_downloaded_without_the_time_uses_the_snapshot_date(info):
-    assert row(render(info), "Downloaded") == "05.11.2026 from youtube.com/watch?v=TESTVIDEO01"
+    assert row(rendered(info), "Downloaded") == "05.11.2026 from youtube.com/watch?v=TESTVIDEO01"
 
 
 def test_page_built(info):
-    assert row(render(info), "Page built") == "at download"
-    assert row(render(info, from_json=True), "Page built") == \
+    assert row(rendered(info), "Page built") == "at download"
+    assert row(rendered(info, from_json=True), "Page built") == \
         f"08.11.2026 15:40 from the saved data, with yt2html {yt2html.__version__}"
 
 
 def test_playlist_row(info):
-    assert row(render(info), "Playlist") == "none"
+    assert row(rendered(info), "Playlist") == "none"
     info[common.PLAYLIST_KEY] = {"id": "PLx", "title": "Season <2>", "position": 3, "count": 15}
-    html = render(info)
+    html = rendered(info)
     assert ('<dd>video 3 of 15 in <a href="https://www.youtube.com/playlist?list=PLx">Season &lt;2&gt;</a>'
             '</dd>' in html)
 
@@ -195,34 +195,34 @@ def test_command_with_defaults_names_comments_and_avatars(info):
     # comments and avatars always given (the user, 27.12.2026): a change of
     # the defaults does not change what the command makes
     info[common.CARDS_KEY] = []
-    info[common.LIMIT_KEY] = cli.DEFAULT_COMMENTS
+    info[common.LIMIT_KEY] = common.DEFAULT_COMMENTS
     info[common.LIMIT_GIVEN_KEY] = False   # the default
-    assert command(render(info)) == ("yt2html TESTVIDEO01 --page comments:500,avatars:yes "
-                                     "--transcript")                      # alone: plain
+    assert command(rendered(info)) == ("yt2html TESTVIDEO01 --page comments:500,avatars:yes "
+                                       "--transcript")                      # alone: plain
     del info[common.TRANSCRIPT_KEY]                                      # no option: none
-    assert command(render(info)) == "yt2html TESTVIDEO01 --page comments:500,avatars:yes"
+    assert command(rendered(info)) == "yt2html TESTVIDEO01 --page comments:500,avatars:yes"
 
 
 def test_command_of_the_default_by_the_number_of_comments(info):
     info[common.CARDS_KEY] = []
     del info[common.TRANSCRIPT_KEY]
-    info[common.LIMIT_KEY] = cli.DEFAULT_COMMENTS
+    info[common.LIMIT_KEY] = common.DEFAULT_COMMENTS
     info[common.LIMIT_GIVEN_KEY] = False   # the default
     info["comments"] = [dict(info["comments"][0], id=f"c{i}") for i in range(500)]
-    assert command(render(info)) == "yt2html TESTVIDEO01 --page comments:500,avatars:yes"
+    assert command(rendered(info)) == "yt2html TESTVIDEO01 --page comments:500,avatars:yes"
     info["comments"].append(dict(info["comments"][0], id="c500"))
-    assert command(render(info, no_avatars=True)) == (
+    assert command(rendered(info, no_avatars=True)) == (
         "yt2html TESTVIDEO01 --page comments:5000,avatars:no")
     # avatars given on purpose: the limit stays the download's
-    assert command(render(info)) == "yt2html TESTVIDEO01 --page comments:5000,avatars:yes"
+    assert command(rendered(info)) == "yt2html TESTVIDEO01 --page comments:5000,avatars:yes"
     # a limit given is shown as it was given, whatever the comments
     info["comments"] = info["comments"][:3]
     info[common.LIMIT_GIVEN_KEY] = True
-    assert command(render(info)) == "yt2html TESTVIDEO01 --page comments:5000,avatars:yes"
+    assert command(rendered(info)) == "yt2html TESTVIDEO01 --page comments:5000,avatars:yes"
     # data from before the mark: the number as it is, also the old default
     del info[common.LIMIT_GIVEN_KEY]
     info[common.LIMIT_KEY] = 1000
-    assert command(render(info)) == "yt2html TESTVIDEO01 --page comments:1000,avatars:yes"
+    assert command(rendered(info)) == "yt2html TESTVIDEO01 --page comments:1000,avatars:yes"
 
 
 def test_command_names_all_comments_now_that_the_default_is_a_limit(info):
@@ -230,17 +230,17 @@ def test_command_names_all_comments_now_that_the_default_is_a_limit(info):
     info[common.CARDS_KEY] = []
     del info[common.TRANSCRIPT_KEY]
     info[common.LIMIT_KEY] = None
-    assert command(render(info)) == "yt2html TESTVIDEO01 --page comments:all,avatars:yes"
+    assert command(rendered(info)) == "yt2html TESTVIDEO01 --page comments:all,avatars:yes"
     info[common.LIMIT_KEY] = 0   # no avatars where no comments can be
-    assert command(render(info)) == "yt2html TESTVIDEO01 --page comments:0"
+    assert command(rendered(info)) == "yt2html TESTVIDEO01 --page comments:0"
 
 
 def test_command_has_the_settings_that_shaped_the_page(info):
     info[common.LIMIT_KEY] = 500
     info[common.DOWNLOAD_KEY] = {"yt2html": "0.6.0", "signed_in": True,
                                  "cookies_from_browser": "firefox"}
-    html = render(info, transcript_spec=[("timed", None), ("dual", "pl")],
-                  theme="light", show_snapshot=False, no_avatars=True)
+    html = rendered(info, transcript_spec=[("timed", None), ("dual", "pl")],
+                    theme="light", show_snapshot=False, no_avatars=True)
     # no --cookies: a session of this computer, not the copy (the user, 16.12.2026)
     assert command(html) == ("yt2html TESTVIDEO01 --page comments:500,snap:no,cards:no,"
                              "avatars:no,theme:light --transcript timed,dual:pl")
@@ -252,49 +252,49 @@ P = "--page comments:500,avatars:yes"   # the defaults, always given
 def test_command_with_the_video(info):
     # what --video took belongs to the copy: right after the id, without "ovr" (how, not what)
     info[common.CARDS_KEY] = []
-    info[common.LIMIT_KEY] = cli.DEFAULT_COMMENTS
+    info[common.LIMIT_KEY] = common.DEFAULT_COMMENTS
     info[common.LIMIT_GIVEN_KEY] = False   # the default
     info[common.VIDEO_KEY] = {"date": "2026-11-13", "parameters": "720p30,ovr,audio:pl"}
-    assert command(render(info)) == "yt2html TESTVIDEO01 --video 720p30,audio:pl " + P + " --transcript"
+    assert command(rendered(info)) == "yt2html TESTVIDEO01 --video 720p30,audio:pl " + P + " --transcript"
     info[common.VIDEO_KEY]["parameters"] = "ovr"
-    assert command(render(info)) == "yt2html TESTVIDEO01 --video " + P + " --transcript"
+    assert command(rendered(info)) == "yt2html TESTVIDEO01 --video " + P + " --transcript"
     # the default left out, as "--transcript" stands for plain; a frame rate limit is not it
     info[common.VIDEO_KEY]["parameters"] = "1080p,audio:pl"
-    assert command(render(info)) == "yt2html TESTVIDEO01 --video audio:pl " + P + " --transcript"
+    assert command(rendered(info)) == "yt2html TESTVIDEO01 --video audio:pl " + P + " --transcript"
     info[common.VIDEO_KEY]["parameters"] = "1080p30"
-    assert command(render(info)) == "yt2html TESTVIDEO01 --video 1080p30 " + P + " --transcript"
+    assert command(rendered(info)) == "yt2html TESTVIDEO01 --video 1080p30 " + P + " --transcript"
     info[common.VIDEO_KEY]["parameters"] = ""
     del info[common.TRANSCRIPT_KEY]
-    assert command(render(info)) == "yt2html TESTVIDEO01 --video " + P
+    assert command(rendered(info)) == "yt2html TESTVIDEO01 --video " + P
 
 
 def test_command_left_out_comments_and_transcript(info):
     info[common.CARDS_KEY] = []
     del info["comments"]
     del info[common.TRANSCRIPT_KEY]  # no --transcript at download
-    assert command(render(info)) == "yt2html TESTVIDEO01 --page comments:no"
+    assert command(rendered(info)) == "yt2html TESTVIDEO01 --page comments:no"
     # asked for, but none came: only its note says so
     info[common.NOT_SAVED_KEY] = {"transcript": {"reason": "the video has no captions",
                                                  "again": False}}
-    assert command(render(info)) == "yt2html TESTVIDEO01 --page comments:no --transcript"
+    assert command(rendered(info)) == "yt2html TESTVIDEO01 --page comments:no --transcript"
     # asked for at download, not shown now
-    assert command(render(info, transcript_spec=[])) == "yt2html TESTVIDEO01 --page comments:no"
+    assert command(rendered(info, transcript_spec=[])) == "yt2html TESTVIDEO01 --page comments:no"
     # cards asked for, the video page not read: no cards:no
     del info[common.CARDS_KEY]
-    assert command(render(info)) == "yt2html TESTVIDEO01 --page comments:no,cards:no --transcript"
+    assert command(rendered(info)) == "yt2html TESTVIDEO01 --page comments:no,cards:no --transcript"
     info[common.NOT_SAVED_KEY]["cards"] = {"reason": "the video page was not read",
                                            "again": False}
-    assert command(render(info)) == "yt2html TESTVIDEO01 --page comments:no --transcript"
+    assert command(rendered(info)) == "yt2html TESTVIDEO01 --page comments:no --transcript"
 
 
 def test_command_with_an_id_starting_with_a_dash_uses_the_address(info):
     info.update(id="-Tk4nW8sYq0")
     info[common.CARDS_KEY] = []
-    info[common.LIMIT_KEY] = cli.DEFAULT_COMMENTS
+    info[common.LIMIT_KEY] = common.DEFAULT_COMMENTS
     info[common.LIMIT_GIVEN_KEY] = False   # the default
     del info[common.TRANSCRIPT_KEY]
-    assert command(render(info)) == ("yt2html https://www.youtube.com/watch?v=-Tk4nW8sYq0 "
-                                     "--page comments:500,avatars:yes")
+    assert command(rendered(info)) == ("yt2html https://www.youtube.com/watch?v=-Tk4nW8sYq0 "
+                                       "--page comments:500,avatars:yes")
 
 
 def test_command_of_a_page_built_from_saved_data(capsys, tmp_path, info):
@@ -366,7 +366,7 @@ def test_only_cookies(info, capsys):
         cli.parse_args(["u", "--cookies", "netscape"])
     # the Command row never writes --cookies (since 0.15.10), also for older data
     info[common.DOWNLOAD_KEY] = {"cookies_from_browser": "firefox"}
-    assert "--cookies" not in command(render(info))
+    assert "--cookies" not in command(rendered(info))
 
 
 # --------------------------------------------------------------------------
@@ -377,12 +377,12 @@ def test_video_page_status(info, fake_ydl):
     fetching.add_watch_page_data(fake_ydl(webpage=watch_page({}, {})), info)
     assert fetching.watch_page_status(info) == "read" and info[common.COMMENTS_MESSAGE_KEY] is None
     assert common.NOT_SAVED_KEY not in info
-    assert row(render(info), "Video page") == "read"
+    assert row(rendered(info), "Video page") == "read"
     fetching.add_watch_page_data(fake_ydl(webpage=watch_page({})), info)
     assert fetching.watch_page_status(info) == "partial"
     assert info[common.NOT_SAVED_KEY]["watch page"]["reason"].startswith(
         "read without the player data (")
-    assert row(render(info), "Video page") == \
+    assert row(rendered(info), "Video page") == \
         "read, without the player data (transcript language guessed)"
 
     class Broken(fake_ydl):
@@ -398,7 +398,7 @@ def test_video_page_status(info, fake_ydl):
         "cards": {"reason": "the video page was not read", "date": dt.date.today().isoformat(),
                   "again": False}}
     assert common.CARDS_KEY not in info
-    text = row(render(info), "Video page")
+    text = row(rendered(info), "Video page")
     assert text.startswith("the video page could not be read: this copy may lack the AI summary")
     assert "the channel avatar only from the author's comments" in text
     # read again: its notes go (a reading decides them), others stay
@@ -408,37 +408,37 @@ def test_video_page_status(info, fake_ydl):
 
 
 def test_markers_from_the_page(info):
-    assert row(render(info), "Markers") == "chapters (3), from the description; walkthroughs (1)"
+    assert row(rendered(info), "Markers") == "chapters (3), from the description; walkthroughs (1)"
     info[common.NOT_SAVED_KEY] = {"watch page": {"reason": "read without the player data",
                                                  "again": False}}  # only the player data missing
-    assert row(render(info), "Markers") == "chapters (3), from the description; walkthroughs (1)"
+    assert row(rendered(info), "Markers") == "chapters (3), from the description; walkthroughs (1)"
     info[common.MARKERS_KEY][0]["source"] = "auto"
-    assert row(render(info), "Markers").startswith("chapters (3), auto-generated by YouTube;")
+    assert row(rendered(info), "Markers").startswith("chapters (3), auto-generated by YouTube;")
     info[common.MARKERS_KEY][0]["source"] = "uncertain"
-    assert row(render(info), "Markers").startswith("chapters (3), origin unclear;")
+    assert row(rendered(info), "Markers").startswith("chapters (3), origin unclear;")
 
 
 def test_markers_without_chapters(info):
     info[common.MARKERS_KEY] = info[common.MARKERS_KEY][1:]          # Walkthroughs only
     info["description"] = "No times here."
-    assert row(render(info), "Markers") == "no chapters; walkthroughs (1)"
+    assert row(rendered(info), "Markers") == "no chapters; walkthroughs (1)"
     info[common.MARKERS_KEY] = []
     info["description"] = "Plan:\n1:00 one\n2:00 two\n3:00 three\nFollow me at 12:00"
-    assert row(render(info), "Markers") == \
+    assert row(rendered(info), "Markers") == \
         "no chapters; 4 lines of the description contain times, but YouTube made no chapters from them"
     info["description"] = "Lunch at 12:00\nDinner at 19:30"
-    assert row(render(info), "Markers") == "none"                      # no list at all
+    assert row(rendered(info), "Markers") == "none"                      # no list at all
 
 
 def test_markers_when_the_video_page_could_not_be_read(info):
     info.update(dict.fromkeys(common.PAGE_KEYS))
     info[common.NOT_SAVED_KEY] = {"watch page": {"reason": "could not be read", "again": False}}
     info["chapters"] = [{"start_time": 0, "title": "A"}, {"start_time": 60, "title": "B"}]
-    assert row(render(info), "Markers") == \
+    assert row(rendered(info), "Markers") == \
         "chapters (2), origin unknown (the video page could not be read)"
     info["chapters"] = []
     info["description"] = "1:00 a\n2:00 b\n3:00 c"
-    assert row(render(info), "Markers") == \
+    assert row(rendered(info), "Markers") == \
         "none in the yt-dlp data (the video page could not be read)"
 
 
@@ -450,34 +450,34 @@ REDIRECT = "https://www.youtube.com/redirect?event=infocard&redir_token=x"
 
 
 def test_info_cards_row(info):
-    assert row(render(info), "Info cards") == "left out"
+    assert row(rendered(info), "Info cards") == "left out"
     info[common.NOT_SAVED_KEY] = {"cards": {"reason": "the video page was not read",
                                             "again": False}}
-    assert row(render(info), "Info cards") == "unknown (the video page could not be read)"
+    assert row(rendered(info), "Info cards") == "unknown (the video page could not be read)"
     info[common.CARDS_KEY] = []
-    assert row(render(info), "Info cards") == "none"
+    assert row(rendered(info), "Info cards") == "none"
     info[common.CARDS_KEY] = [card("link", "https://example.org/")] * 3
-    assert row(render(info), "Info cards") == "3 cards: 3 links (all to their websites)"
+    assert row(rendered(info), "Info cards") == "3 cards: 3 links (all to their websites)"
     info[common.CARDS_KEY] = [card("channel"), card("video"), card("video"), card("video")]
-    assert row(render(info), "Info cards") == "4 cards: 3 videos, 1 channel"  # fixed order
+    assert row(rendered(info), "Info cards") == "4 cards: 3 videos, 1 channel"  # fixed order
 
 
 def test_info_cards_kinds_in_a_fixed_order_and_redirects(info):
     info[common.CARDS_KEY] = [card("link", REDIRECT), card("video"), card("playlist"),
                               card("link", "https://example.org/"), card("video")]
-    assert row(render(info), "Info cards") == \
+    assert row(rendered(info), "Info cards") == \
         "5 cards: 2 videos, 1 playlist, 2 links (1 kept as a YouTube redirect)"
     info[common.CARDS_KEY] = [card("link", REDIRECT), card("link", REDIRECT)]
-    assert row(render(info), "Info cards") == "2 cards: 2 links (2 kept as YouTube redirects)"
+    assert row(rendered(info), "Info cards") == "2 cards: 2 links (2 kept as YouTube redirects)"
     info[common.CARDS_KEY] = [card("video")]
-    assert row(render(info), "Info cards") == "1 card: 1 video"
+    assert row(rendered(info), "Info cards") == "1 card: 1 video"
 
 
 def test_info_cards_without_times(info):
     info[common.CARDS_KEY] = [card("channel", start=None), card("video")]
-    assert row(render(info), "Info cards") == "2 cards: 1 video, 1 channel"  # one has a time
+    assert row(rendered(info), "Info cards") == "2 cards: 1 video, 1 channel"  # one has a time
     info[common.CARDS_KEY] = [card("channel", start=None), card("video", start=None)]
-    assert row(render(info), "Info cards") == \
+    assert row(rendered(info), "Info cards") == \
         "2 cards: 1 video, 1 channel; times not shown (YouTube's data did not match)"
 
 
@@ -486,43 +486,43 @@ def test_info_cards_without_times(info):
 # --------------------------------------------------------------------------
 
 def test_transcript_left_out_or_missing(info):
-    assert row(render(info, transcript_spec=[]), "Transcript") == "left out"
+    assert row(rendered(info, transcript_spec=[]), "Transcript") == "left out"
     del info[common.TRANSCRIPT_KEY]
-    assert row(render(info), "Transcript") == "left out"
+    assert row(rendered(info), "Transcript") == "left out"
     info[common.NOT_SAVED_KEY] = {"transcript": {"reason": "could not be downloaded (HTTP Error 429)",
                                                  "date": "2026-11-05", "again": False}}
-    assert row(render(info), "Transcript") == "none: HTTP 429"   # (an HTTP error by its code)
+    assert row(rendered(info), "Transcript") == "none: HTTP 429"   # (an HTTP error by its code)
     info[common.NOT_SAVED_KEY]["transcript"]["reason"] = "the video has no captions"
-    assert row(render(info), "Transcript") == "none: the video has no captions"
+    assert row(rendered(info), "Transcript") == "none: the video has no captions"
     info[common.NOT_SAVED_KEY] = {"transcript": {"again": False}}   # no reason kept
-    assert row(render(info), "Transcript") == "none"
+    assert row(rendered(info), "Transcript") == "none"
 
 
 def test_transcript_language_features_and_versions(info):
     saved = info[common.TRANSCRIPT_KEY].pop("translations")
-    assert row(render(info), "Transcript") == "Original: English, auto-generated (×1)"
+    assert row(rendered(info), "Transcript") == "Original: English, auto-generated (×1)"
     info[common.TRANSCRIPT_KEY]["translations"] = saved
     info[common.TRANSCRIPT_KEY]["translations"]["de"] = {"language": "de", "name": "German",
                                                          "cues": []}
     spec = [("timed", None), ("dual", "pl"), ("dual", "de")]
     # each transcript once, the original first, with the number of its sections
-    assert row(render(info, transcript_spec=spec), "Transcript") == (
+    assert row(rendered(info, transcript_spec=spec), "Transcript") == (
         "Original: English, auto-generated (×3); Polish, auto-translated (×1); "
         "German, auto-translated (×1)")
 
 
 def test_the_row_describes_the_page_not_the_saved_data(info):
     # a translation kept in the saved data but not shown is not mentioned
-    assert row(render(info, transcript_spec=[("timed", None)]), "Transcript") == \
+    assert row(rendered(info, transcript_spec=[("timed", None)]), "Transcript") == \
         "Original: English, auto-generated (×1)"
 
 
 def test_author_subtitles_of_an_unknown_original_language(info):
     info[common.TRANSCRIPT_KEY].update(name="German", language="de", kind="manual",
                                        original=False, translations={})
-    assert row(render(info), "Transcript") == "Original (uncertain): German, by the author (×1)"
+    assert row(rendered(info), "Transcript") == "Original (uncertain): German, by the author (×1)"
     info[common.OLANG_KEY] = "de"
-    assert row(render(info), "Transcript") == \
+    assert row(rendered(info), "Transcript") == \
         "Original (uncertain, set in the command): German, by the author (×1)"
 
 
@@ -543,32 +543,32 @@ def test_fetch_transcript_keeps_the_reason_and_the_original_language(fake_ydl):
 # --------------------------------------------------------------------------
 
 def test_comments_row(info):
-    assert row(render(info), "Comments") == "7 of 9; 4 threads, 3 replies; complete"
+    assert row(rendered(info), "Comments") == "7 of 9; 4 threads, 3 replies; complete"
     info[common.LIMIT_KEY] = 7
-    assert row(render(info), "Comments") == "7 of 9; 4 threads, 3 replies; limited to 7"
+    assert row(rendered(info), "Comments") == "7 of 9; 4 threads, 3 replies; limited to 7"
     info.update(comment_count=None)  # Ctrl+C
     info[common.YT_COUNT_KEY] = None
-    assert row(render(info), "Comments") == \
+    assert row(rendered(info), "Comments") == \
         "7 downloaded, YouTube's count unknown; 4 threads, 3 replies; interrupted (Ctrl+C)"
     # one of each, and the thousands as everywhere else (before 0.15.9: 1200 threads, 1100 replies)
     info["comments"] = [{"id": "a", "parent": "root"}, {"id": "b", "parent": "a"}]
-    assert cli.about_comments(info).startswith("2 downloaded, YouTube's count unknown; "
-                                               "1 thread, 1 reply; ")
+    assert render.about_comments(info).startswith("2 downloaded, YouTube's count unknown; "
+                                                  "1 thread, 1 reply; ")
     info["comments"] = ([{"id": f"r{i}", "parent": "root"} for i in range(1200)]
                         + [{"id": f"a{i}", "parent": "r0"} for i in range(1100)])
-    assert "; 1\u00a0200 threads, 1\u00a0100 replies; " in cli.about_comments(info)
+    assert "; 1\u00a0200 threads, 1\u00a0100 replies; " in render.about_comments(info)
 
 
 def test_comments_left_out_turned_off_or_none(info):
     info["comments"] = []
     info[common.YT_COUNT_KEY] = "0"
-    assert row(render(info), "Comments") == "no comments"
+    assert row(rendered(info), "Comments") == "no comments"
     info["comments"] = None
-    assert row(render(info), "Comments") == "unavailable"
+    assert row(rendered(info), "Comments") == "unavailable"
     info[common.COMMENTS_MESSAGE_KEY] = "Comments are turned off."
-    assert row(render(info), "Comments") == "turned off"
+    assert row(rendered(info), "Comments") == "turned off"
     del info["comments"]
-    assert row(render(info), "Comments") == "left out"
+    assert row(rendered(info), "Comments") == "left out"
 
 
 # --------------------------------------------------------------------------
@@ -590,36 +590,36 @@ WEBP = b"RIFF\x00\x00\x00\x00WEBPVP8 " + bytes(10) + (640).to_bytes(2, "little")
 
 
 def test_image_size():
-    assert cli.image_size(data_uri(JPEG)) == (1280, 720)
-    assert cli.image_size(data_uri(PNG, "image/png")) == (480, 360)
-    assert cli.image_size(data_uri(GIF, "image/gif")) == (32, 16)
-    assert cli.image_size(data_uri(WEBP_X, "image/webp")) == (1280, 720)
-    assert cli.image_size(data_uri(WEBP, "image/webp")) == (640, 480)
-    assert cli.image_size(data_uri(b"not an image")) is None
-    assert cli.image_size("garbage") is None
+    assert render.image_size(data_uri(JPEG)) == (1280, 720)
+    assert render.image_size(data_uri(PNG, "image/png")) == (480, 360)
+    assert render.image_size(data_uri(GIF, "image/gif")) == (32, 16)
+    assert render.image_size(data_uri(WEBP_X, "image/webp")) == (1280, 720)
+    assert render.image_size(data_uri(WEBP, "image/webp")) == (640, 480)
+    assert render.image_size(data_uri(b"not an image")) is None
+    assert render.image_size("garbage") is None
 
 
 def test_images_row(info):
     avatars = {c["author_thumbnail"]: "data:image/png;base64,AAAA"
                for c in info["comments"] if c.get("author_thumbnail")}
-    html = render(info, thumbnail=data_uri(JPEG), avatars=avatars)
+    html = rendered(info, thumbnail=data_uri(JPEG), avatars=avatars)
     assert row(html, "Images") == \
         "thumbnail 1280×720; channel avatar; comment avatars 5 of 5; no other images"
     del avatars["https://yt3.ggpht.test/@newest=s88-c-k-c0x00ffffff-no-rj"]
     info[common.CARDS_KEY] = [{"type": "video", "image": "https://img.test/a"},
                               {"type": "video", "image": "https://img.test/b"}]
-    html = render(info, avatars=avatars, extra_images={"https://img.test/a": "data:,x"})
+    html = rendered(info, avatars=avatars, extra_images={"https://img.test/a": "data:,x"})
     assert row(html, "Images") == \
         "no thumbnail; channel avatar; comment avatars 4 of 5 (1 shown as letters); other images 1 of 2"
-    text = row(render(info, no_avatars=True), "Images")
+    text = row(rendered(info, no_avatars=True), "Images")
     assert "channel avatar shown as a letter; comment avatars left out" in text
     info["comments"] = []                      # no comments, no channel avatar known
-    assert row(render(info), "Images") == \
+    assert row(rendered(info), "Images") == \
         "no thumbnail; no channel avatar; no comment avatars; other images 0 of 2"
 
 
 def test_software_and_disclaimer(info):
-    html = render(info)
+    html = rendered(info)
     assert row(html, "Software") == (
         f"yt2html {yt2html.__version__}, © 2026 Mateusz Wisłowski, MIT License · yt-dlp "
         f"{cli.yt_dlp.version.__version__}, Unlicense (public domain); "
@@ -633,7 +633,7 @@ def test_software_and_disclaimer(info):
 def test_no_option_names_outside_the_command(info, theme):
     info[common.LIMIT_KEY] = 5
     info["formats"] = video_formats_example()
-    html = render(info, theme=theme, no_avatars=True, show_snapshot=False)
+    html = rendered(info, theme=theme, no_avatars=True, show_snapshot=False)
     rest = re.sub(r'<code class="command">.*?</code>', "", html)
     rest = re.sub(r"<style>.*?</style>|<script>.*?</script>", "", rest, flags=re.S)
     rest = re.sub(r'style="[^"]*"', "", rest)  # CSS variables such as --hue
@@ -752,7 +752,7 @@ def formats_section(html):
 def video_tables(info, **options):
     """The tables of the Video formats section as {name: (caption, rows of
     cell texts)}, and the text of the Video file row."""
-    html = render(info, **options)
+    html = rendered(info, **options)
     section = formats_section(html)
     tables = {}
     for caption, body in re.findall(r"<caption>(.*?)</caption>(.*?)</table>",
@@ -764,7 +764,7 @@ def video_tables(info, **options):
 
 
 def summary(info):
-    return formats_section(render(info))[0]
+    return formats_section(rendered(info))[0]
 
 
 def planned(info):
@@ -780,7 +780,7 @@ def planned(info):
 
 
 def translation(info):
-    return re.search(r'<div class="translation">(.*?)</div>', render(info)).group(1)
+    return re.search(r'<div class="translation">(.*?)</div>', rendered(info)).group(1)
 
 
 SUBS = ["subtitles by the author", "auto-generated subtitles"]
@@ -788,7 +788,7 @@ SUBS = ["subtitles by the author", "auto-generated subtitles"]
 
 def picked(info, **options):
     """The texts of the marked cells, per table."""
-    html = render(info, **options)
+    html = rendered(info, **options)
     found = {}
     for caption, body in re.findall(r"<caption>(.*?)</caption>(.*?)</table>", html):
         cells = re.findall(r'<td class="[^"]*\bplanned\b[^"]*">(.*?)</td>', body)
@@ -799,7 +799,7 @@ def picked(info, **options):
 
 def test_video_formats_section_above_about_and_the_video_file_row(info):
     info["formats"] = video_formats_example()
-    html = render(info)
+    html = rendered(info)
     assert html.index('<details class="formats-info">') < html.index('<details class="copy-info">')
     assert re.findall(r"<dt>(.*?)</dt>", about(html)) == ROWS
     assert "--video" not in command(html) and "experimental" not in html
@@ -807,7 +807,7 @@ def test_video_formats_section_above_about_and_the_video_file_row(info):
     # fetched several times in a row) or no list at all: the section says so
     for formats in ([f for f in info["formats"] if f["format_id"] == "sb0"], None):
         info["formats"] = formats
-        html = render(info)
+        html = rendered(info)
         summary, inner = formats_section(html)
         assert summary == "Video formats · none in the data" and "<table" not in inner
         assert inner == ('\n<div class="none">YouTube sent no video or audio formats on '
@@ -840,7 +840,7 @@ def test_video_formats_describe_image_audio_subtitles_and_the_default(info):
         ["pl", "pl", "dubbed", "~9 MB", "–", "–", "–"]])
     # the subtitles the transcript was made from are this copy's: yellow (29.11.2026),
     # and so is YouTube's translation in its data (pl)
-    assert '<td>en</td><td><span class="chosen">en</span></td></tr>' in render(info)
+    assert '<td>en</td><td><span class="chosen">en</span></td></tr>' in rendered(info)
     assert translation(info) == ("machine-translated subtitles: possible in 2 other languages "
                                  'for each row with subtitles; saved: <span class="chosen">pl</span>')
     # the best quality up to 1080p first (here 50 fps, only in h264), then its codec
@@ -850,7 +850,7 @@ def test_video_formats_describe_image_audio_subtitles_and_the_default(info):
     assert picked(info) == {"image": ["~609 MB"], "languages": ["~9 MB"]}
     # short on purpose: the top quality and the original audio's language
     assert summary(info) == "Video formats · up to 2160p, 25 fps · original audio: en"
-    html = render(info)   # sizes right-aligned, the rest wraps
+    html = rendered(info)   # sizes right-aligned, the rest wraps
     assert '<th class="size">h264</th>' in html and "<th>quality</th>" in html
     assert '<td class="size">~909 MB</td>' in html and "<td>dubbed</td>" in html
     assert '<td class="size planned">~609 MB</td>' in html and ".planned{color:var(--planned)}" in html
@@ -996,10 +996,10 @@ def test_video_formats_edge_cases(info):
     assert summary(info) == "Video formats · up to 720p"   # no audio
     # only audio of an unknown language: nothing to sum up, no separator
     info["formats"] = [afmt("140", "mp4a.40.2", 9 * MB, language=None, preference=None)]
-    assert summary(info) == "Video formats" and '<summary>Video formats</summary>' in render(info)
+    assert summary(info) == "Video formats" and '<summary>Video formats</summary>' in rendered(info)
     # codes from the data are escaped like every other cell
     info["subtitles"] = {"x<y": [{}]}
-    inner = formats_section(render(info))[1]
+    inner = formats_section(rendered(info))[1]
     assert "x&lt;y" in inner and "x<y" not in inner
 
 
@@ -1012,7 +1012,7 @@ def test_small_sizes_are_escaped_on_the_page(info):
     """"<1 MB" is text: an entity on the page, plain on the screen."""
     info["formats"] = [vfmt("160", 144, "avc1.4d400c", 300_000),
                        afmt("140", "mp4a.40.2", 400_000)]
-    html = render(info, video_files=["x [TESTVIDEO01].mp4"], video_size=500_000)
+    html = rendered(info, video_files=["x [TESTVIDEO01].mp4"], video_size=500_000)
     section = formats_section(html)[1]
     assert section.count("&lt;1 MB") == 2 and "<1 MB" not in section   # image and audio cells
     assert "x [TESTVIDEO01].mp4, &lt;1 MB;" in html
@@ -1093,7 +1093,7 @@ def test_video_formats_name_hls_formats_without_sizes(info):
     assert tables["languages"][1][1] == ["en", "en", "original", "~69 MB", "–", "–"]
     assert planned(info) == "1080p, 25 fps (1080p25) h264 + en aac, mp4, ~216 MB"
     assert summary(info).startswith("Video formats · up to 2160p, 60 fps · ")   # HLS counts
-    html = render(info)   # the HLS column is text: not right-aligned
+    html = rendered(info)   # the HLS column is text: not right-aligned
     assert "<th>HLS (sizes unknown)</th>" in html and "<td>vp9 60 fps</td>" in html
     # no HLS: no column
     info["formats"] = info["formats"][:1] + info["formats"][5:6]
@@ -1217,12 +1217,12 @@ def test_video_formats_name_the_audio_languages(info):
 
 def test_video_file_row_with_a_video_next_to_the_page(capsys, tmp_path, info):
     info["formats"] = video_formats_example()
-    html = render(info, video_files=["My title [TESTVIDEO01].mp4"], video_size=293_000_000)
+    html = rendered(info, video_files=["My title [TESTVIDEO01].mp4"], video_size=293_000_000)
     assert row(html, "Video file") == ("next to the page: video My title [TESTVIDEO01].mp4, "
                                        "293 MB; Deno at download: unknown (data saved by an older "
                                        "version)")
     del info["formats"]
-    assert row(render(info, video_files=["a&b [TESTVIDEO01].webm"]), "Video file") == (
+    assert row(rendered(info, video_files=["a&b [TESTVIDEO01].webm"]), "Video file") == (
         "next to the page: video a&amp;b [TESTVIDEO01].webm; YouTube sent no video or audio "
         "formats on 05.11.2026 without a message. This usually passes, so make the page again "
         "later.")
@@ -1550,7 +1550,7 @@ def test_the_subtitles_the_copy_holds_are_yellow(info):
         "es.author": {"language": "es", "kind": "author", "cues": []}}      # none came: not held
     transcript["own"] = {"it": {"language": "it", "cues": [{"start": 0.0, "text": "Ciao"}],
                                 "own": {"file": "x.it.own.srt", "date": "2026-11-29"}}}
-    html = formats_section(render(info))[1]
+    html = formats_section(rendered(info))[1]
     cells = {row: re.findall(r'<span class="chosen">([^<]*)</span>', tr)
              for row, tr in re.findall(r"<tr><td>([^<]*)</td>(.*?)</tr>", html)}
     assert cells["en"] == ["en"]                     # the transcript's own captions
@@ -1561,7 +1561,7 @@ def test_the_subtitles_the_copy_holds_are_yellow(info):
     assert translation(info).endswith('; saved: <span class="chosen">pl</span>')   # YouTube's, not one's own
     # nothing in the data: nothing yellow
     del info[common.TRANSCRIPT_KEY]
-    assert 'class="chosen"' not in formats_section(render(info))[1].split('<div class="translation">')[0]
+    assert 'class="chosen"' not in formats_section(rendered(info))[1].split('<div class="translation">')[0]
 
 
 # "Sign in to confirm you're not a bot" (the user, 05.12.2026) --------------------------
@@ -1651,10 +1651,10 @@ def test_a_page_fetch_names_the_bot_check(capsys, monkeypatch, info):
     assert ("  Note: YouTube asked to confirm you're not a bot, so some of the video's data may "
             "be missing; try later or with --cookies BROWSER") in capsys.readouterr().out
     assert fetching.BOT_CHECK_KEY not in datafile.saved_form(fetched)   # for the run only
-    warning = cli.uncertain_warning(fetched)
+    warning = render.uncertain_warning(fetched)
     assert warning.endswith("--olang CODE; or make the page again later.")
     del fetched[fetching.BOT_CHECK_KEY]
-    assert cli.uncertain_warning(fetched).endswith(
+    assert render.uncertain_warning(fetched).endswith(
         "or make the page again later; if YouTube asked you to confirm you're not a bot, try "
         "with --cookies.")
     monkeypatch.setattr(cli.yt_dlp, "YoutubeDL",
@@ -1727,7 +1727,7 @@ def test_the_one_wording_on_the_page_in_about_and_in_show(info):
     info[fetching.NO_FORMATS_KEY] = {"date": "2026-12-14", "message": "A <b> & B."}
     said = ("YouTube sent no video or audio formats on 14.12.2026 with the message: "
             "A &lt;b&gt; &amp; B.")
-    html = render(info)
+    html = rendered(info)
     summary, inner = formats_section(html)
     assert summary == "Video formats · none in the data"
     assert inner == f'\n<div class="none">{said}</div>'

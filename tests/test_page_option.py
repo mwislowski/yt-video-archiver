@@ -16,10 +16,10 @@ def args_of(*argv):
 def test_without_the_option_the_defaults():
     args = args_of()
     assert args.page is None and not args.overwrite
-    assert args.comment_limit == cli.DEFAULT_COMMENTS == 5000
+    assert args.comment_limit == common.DEFAULT_COMMENTS == 5000
     assert args.max_comments is None and not args.no_comments   # nothing narrows saved data
     assert not (args.no_snapshot or args.no_cards) and args.theme == "auto"
-    assert args.no_avatars is None and cli.AVATARS_UP_TO == 500   # by the page's comments
+    assert args.no_avatars is None and common.AVATARS_UP_TO == 500   # by the page's comments
     assert args_of("--page", "avatars:yes").no_avatars is False
     assert args_of("--page", "avatars:no").no_avatars is True
 
@@ -28,7 +28,7 @@ def test_the_option_alone_changes_nothing():
     args = args_of("--page")
     assert args.page is not None
     assert (args.overwrite, args.comment_limit, args.max_comments, args.theme) == (
-        False, cli.DEFAULT_COMMENTS, None, "auto")
+        False, common.DEFAULT_COMMENTS, None, "auto")
 
 
 def test_every_parameter_in_any_case():
@@ -182,7 +182,7 @@ def test_the_command_keeps_a_limit_given_for_the_build(capsys, tmp_path, info):
     # by default 300 comments: comments:500; given for the build: as given, or
     # the narrower one the data have
     info.update(comments=many_comments(300), comment_count=300)
-    info[common.LIMIT_KEY], info[common.LIMIT_GIVEN_KEY] = cli.DEFAULT_COMMENTS, False
+    info[common.LIMIT_KEY], info[common.LIMIT_GIVEN_KEY] = common.DEFAULT_COMMENTS, False
     command = lambda html: re.search(r'<code class="command">(.*?)</code>', html).group(1)
     assert "--page comments:500,cards:no,avatars:yes" in command(build(capsys, tmp_path, info))
     html = build(capsys, tmp_path, info, "--page", "comments:400")
@@ -219,7 +219,7 @@ def test_refresh_says_when_the_default_limit_cut_the_comments(capsys, tmp_path, 
     saved = tmp_path / "Title [TESTVIDEO01].info.json"
     saved.write_text(json.dumps(info), encoding="utf-8")
     fresh = {**json.loads(json.dumps(info)), "comments": many_comments(5000),
-             "comment_count": 5000, common.LIMIT_KEY: cli.DEFAULT_COMMENTS,
+             "comment_count": 5000, common.LIMIT_KEY: common.DEFAULT_COMMENTS,
              common.YT_COUNT_KEY: "9000"}
     monkeypatch.setattr(cli, "fetch_info", lambda source, args: json.loads(json.dumps(fresh)))
     note = ("Comments refreshed up to the default limit of 5,000; --page comments:all "

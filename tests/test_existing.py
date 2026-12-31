@@ -2,7 +2,7 @@
 
 import pytest
 
-from yt2html import cli, common, datafile, fetching, videofile
+from yt2html import cli, common, datafile, fetching, render, videofile
 
 URL = "https://www.youtube.com/watch?v=TESTVIDEO01"
 
@@ -320,7 +320,7 @@ def test_the_page_made_again_takes_its_images_from_the_old_page(capsys, pictured
     assert {fetching.resize_avatar_url(AVATAR), PHOTO, ELSEWHERE} <= set(asked)
     first = the_page(pictured.parent)
     assert picture(fetching.resize_avatar_url(AVATAR)) in first and picture(PHOTO) in first
-    kept = cli.images_of_page(next(pictured.parent.glob("*.html")))["keyed"]
+    kept = render.images_of_page(next(pictured.parent.glob("*.html")))["keyed"]
     assert kept[fetching.image_key(AVATAR)] == picture(fetching.resize_avatar_url(AVATAR))
     assert kept[fetching.image_key(PHOTO)] == picture(PHOTO)
     # made again: only the image of another server is asked for
@@ -364,7 +364,7 @@ def test_without_the_old_page_s_image_a_placeholder(capsys, pictured, monkeypatc
     code, out = load(capsys, pictured)
     assert code == 0 and "could not be downloaded (placeholders used)." in out
     assert "kept from the existing page" not in out
-    assert cli.images_of_page(next(pictured.parent.glob("*.html"))).get("keyed") is None
+    assert render.images_of_page(next(pictured.parent.glob("*.html"))).get("keyed") is None
 
 
 def test_offline_an_image_of_another_server_stays(capsys, pictured, monkeypatch):
@@ -413,7 +413,7 @@ def test_a_refresh_says_when_the_thumbnail_changed_on_youtube(capsys, pictured, 
 
     out = refresh()                                   # YouTube sends the same pictures
     assert "Downloading thumbnail and cover..." in out and "changed on YouTube" not in out
-    old = cli.images_of_page(next(pictured.parent.glob("*.html")))
+    old = render.images_of_page(next(pictured.parent.glob("*.html")))
 
     def served(version):
         """Each address gives its picture with version(address) added: another
@@ -428,7 +428,7 @@ def test_a_refresh_says_when_the_thumbnail_changed_on_youtube(capsys, pictured, 
     out = refresh()
     assert ("  Thumbnail and cover changed on YouTube since the existing page; the page shows "
             "the new ones (the ones before are not kept).") in out
-    new = cli.images_of_page(next(pictured.parent.glob("*.html")))
+    new = render.images_of_page(next(pictured.parent.glob("*.html")))
     assert new["thumbnail"] != old["thumbnail"] and new["cover"] != old["cover"]
     assert new["keyed"] == old["keyed"]               # the other images as they were
     out = refresh()                                   # the same new ones again: nothing to say
@@ -450,7 +450,7 @@ def test_a_thumbnail_the_page_did_not_have_is_no_change(capsys, pictured, monkey
     from test_update import run
     images_served(monkeypatch, online=False)
     assert load(capsys, pictured)[0] == 0              # a page without the pictures
-    assert "thumbnail" not in cli.images_of_page(next(pictured.parent.glob("*.html")))
+    assert "thumbnail" not in render.images_of_page(next(pictured.parent.glob("*.html")))
     images_served(monkeypatch)
     monkeypatch.setattr(cli, "fetch_info",
                         lambda url, args: json.loads(pictured.read_text(encoding="utf-8")))
@@ -474,7 +474,7 @@ def test_the_image_notes_follow_the_page_made_again(capsys, pictured, monkeypatc
     once the images come, the notes go (the page keeps {})."""
     import datetime as dt
     import json
-    page_notes = lambda: cli.page_image_notes(next(pictured.parent.glob("*.html")))
+    page_notes = lambda: render.page_image_notes(next(pictured.parent.glob("*.html")))
     images_served(monkeypatch, online=False)
     assert load(capsys, pictured)[0] == 0
     notes = page_notes()

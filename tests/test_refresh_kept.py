@@ -9,7 +9,7 @@ import json
 
 import pytest
 
-from yt2html import cli, common
+from yt2html import cli, common, render
 from conftest import caption_formats
 
 ID = "TESTVIDEO01"
@@ -21,7 +21,7 @@ def run(capsys, *argv):
 
 
 def options(folder):
-    return cli.read_page_options(common.existing_page(folder, ID))
+    return render.read_page_options(common.existing_page(folder, ID))
 
 
 @pytest.fixture

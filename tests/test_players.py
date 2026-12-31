@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from yt2html import cli, common, index
+from yt2html import common, index, render, videofile
 
 pytestmark = pytest.mark.browser
 
@@ -61,7 +61,7 @@ def jumps(page) -> list:
 
 
 def page_html(info, spec=(("timed", None),), **more) -> str:
-    return cli.render_page(info, None, {}, DAY, transcript_spec=list(spec), **more)
+    return render.render_page(info, None, {}, DAY, transcript_spec=list(spec), **more)
 
 
 def open_page(chromium, tmp_path, html, video=NAME + ".webm", name=NAME, viewport=None):
@@ -395,7 +395,7 @@ def test_the_times_on_the_page_play_the_local_copy_while_the_player_is_open(chro
 def test_the_video_next_to_the_page_is_found(chromium, tmp_path, info, page_name, video, listed):
     """A browser cannot list a folder: the page tries the files found when it
     was made, its own name and yt-dlp's name, each with every extension."""
-    video = video.replace("{yt-dlp}", cli.video_names(info)[0])
+    video = video.replace("{yt-dlp}", videofile.video_names(info)[0])
     page = open_page(chromium, tmp_path, page_html(info, video_files=listed), video=video,
                      name=page_name)
     page.locator(".fact.play").wait_for()
@@ -541,7 +541,7 @@ def test_the_lines_leave_out_the_marks_of_a_new_speaker(chromium, tmp_path, info
     the sentence under the video is the words alone."""
     info[common.TRANSCRIPT_KEY]["cues"][1]["text"] = "first line >> second voice"
     page = open_player(chromium, tmp_path, page_html(info, (("plain", None),)))
-    assert cli.PLAIN_SPEAKER_MARK in page.content()
+    assert render.PLAIN_SPEAKER_MARK in page.content()
     page.click("[data-do=subtitles]")
     video_at(page, 7)
     assert page.inner_text(".now-playing .current") == "first line second voice"
