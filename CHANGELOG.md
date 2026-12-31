@@ -4,6 +4,12 @@ All notable changes to this project. Versions before 1.0: the third number for f
 
 ## [Unreleased]
 
+## [0.18.1] - 2026-12-31
+
+### Added
+
+- **`--json add:kept`** adds what the pages themselves ask for and their data lack: it takes `--page` and `--transcript` from each page, as `--json use` does, fetches what is missing (mostly translations YouTube refused before) and makes the page again as it was made. When nothing is missing, YouTube is not asked and the page stays. So `yt2html "*" --json add:kept` completes the copies of a folder; `--video` may go with it. `--json add` alone works as before, with the options of the command (`add:given`).
+
 ### Changed
 
 - **`--json use` and `--json refresh` alone now make each page as it was made**, with the `--page` and `--transcript` the page keeps (what `use:kept` and `refresh:kept` did; both still mean the same). So `yt2html "*" --json use` makes a folder again, e.g. with a new version of yt2html, and `yt2html "*" --json refresh` refreshes the top of its pages (counts, title, description) without asking about the comments or the transcript. The options of the command now need `use:given` or `refresh:given`: `yt2html ID --json use:given --transcript plain,dual:pl`, and `--json refresh:given` to refresh the comments too; `--video` and `--olang` go with `refresh:given`. `--json use` or `--json refresh` with `--page` or `--transcript` is an error that says so, and a video without a page fails with `no existing page to take --page and --transcript from; give them with --json use:given`. The hints of the console give the new forms.
@@ -783,7 +789,8 @@ First release.
 - Themes with `--theme`: `auto` (follows the device), `dark`, `light`.
 - `--save-json` and `--from-json` to keep the data and rebuild pages without downloading.
 
-[Unreleased]: https://github.com/mwislowski/yt-video-archiver/compare/v0.18.0...HEAD
+[Unreleased]: https://github.com/mwislowski/yt-video-archiver/compare/v0.18.1...HEAD
+[0.18.1]: https://github.com/mwislowski/yt-video-archiver/compare/v0.18.0...v0.18.1
 [0.18.0]: https://github.com/mwislowski/yt-video-archiver/compare/v0.17.5...v0.18.0
 [0.17.5]: https://github.com/mwislowski/yt-video-archiver/compare/v0.17.4...v0.17.5
 [0.17.4]: https://github.com/mwislowski/yt-video-archiver/compare/v0.17.3...v0.17.4

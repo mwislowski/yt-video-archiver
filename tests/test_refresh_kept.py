@@ -61,7 +61,7 @@ def test_the_top_of_the_page_only(capsys, saved, youtube, fresh):
     assert '"label">Refreshed<' in html
 
 
-def test_refresh_is_refresh_given(capsys, saved, youtube, fresh):
+def test_refresh_given_refreshes_the_comments(capsys, saved, youtube, fresh):
     assert run(capsys, ID, "-o", str(saved.parent), "--json", "refresh:given",
                "--transcript")[0] == 0
     (args,), = [fresh]
@@ -113,8 +113,7 @@ def test_the_parameter():
         assert (args.json, args.refresh_json, args.page_kept) == ("refresh", True, True)
     args = cli.parse_args([ID, "--json", "refresh:given"])
     assert (args.json, args.refresh_json, args.page_kept) == ("refresh", True, False)
-    for text in ("add:kept", "merge:kept"):
-        with pytest.raises(Exception):
-            cli.json_parameter(text)
+    with pytest.raises(Exception):
+        cli.json_parameter("merge:kept")
     with pytest.raises(Exception, match="refresh takes kept .the default. or given after the colon"):
         cli.json_parameter("refresh:all")

@@ -93,6 +93,7 @@ Four options say what to make, one for each kind of file next to the page:
 | List the qualities and tracks a download can take, without making a page | `yt2html "URL" --video formats` |
 | Also save the data the page is made from | `yt2html "URL" --json add` |
 | Add to saved data what is missing, e.g. a translation YouTube refused before | `yt2html VIDEO_ID --json add --transcript dual:pl` |
+| Add what the pages themselves ask for and their data lack, e.g. translations YouTube refused before | `yt2html "*" --json add:kept` |
 | Refresh the top of the pages (counts, title, description), as they were otherwise | `yt2html "*" --json refresh` |
 | Refresh the comments too, with the options of the command | `yt2html VIDEO_ID --json refresh:given --transcript` |
 | Make pages again as they were, offline, e.g. with a new version of yt2html | `yt2html "*" --json use` |
@@ -154,7 +155,7 @@ The data a page is made from can be saved next to it as `Title [id].info.json`. 
 
 | Parameter | What happens to the data | Asks YouTube |
 |---|---|---|
-| `add` | added to: what the options ask for and they lack (for a new video, all of it: downloaded and saved with its page; nothing missing: nothing changes) | for what is new or missing |
+| `add` | added to: what the options ask for and they lack (for a new video, all of it: downloaded and saved with its page; nothing missing: nothing changes); `add:kept` adds what the page's own `--page` and `--transcript` ask for | for what is new or missing |
 | `use` | used as they are: the page made again from them alone, as it was made (a newer look after an update); `use:given` makes it with the `--page` and `--transcript` of the command (other versions, fewer comments) | no |
 | `refresh` | refreshed at the top: counts, title and description, the page otherwise as it was made; `refresh:given` does what `add` does with the options of the command and refreshes the comments too (new ones added, removed ones kept and marked) | yes |
 | `merge` | a translation or corrections of your own (an SRT file) merged into them; with `--transcript` also the page, as `use:given` makes it | no |

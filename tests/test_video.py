@@ -1664,3 +1664,19 @@ def test_a_video_run_with_formats_ends_the_reason(tmp_path, youtube):
     assert data["formats"] and fetching.NO_FORMATS_KEY not in data
     assert "YouTube sent no" not in page(tmp_path).read_text("utf-8")
 
+
+
+def test_add_kept_with_video_keeps_the_page_as_it_was_made(tmp_path, youtube, capsys):
+    """--json add:kept --video (the user, 31.12.2026): the files are added and
+    the page is made again with its own --page and --transcript, not with the
+    defaults of the command."""
+    assert cli.main([URL, "-o", str(tmp_path), "--json", "add", "--page", "theme:dark,cards:no",
+                     "--transcript", "plain"]) == 0
+    before = render.read_page_options(page(tmp_path))
+    assert (before["page"], before["transcript"]) == ("cards:no,theme:dark", "plain")
+    capsys.readouterr()
+    assert cli.main([URL, "-o", str(tmp_path), "--json", "add:kept", "--video"]) == 0
+    assert len(youtube["downloads"]) == 1
+    now = render.read_page_options(page(tmp_path))
+    assert (now["page"], now["transcript"]) == (before["page"], before["transcript"])
+    assert "Updated page: " in capsys.readouterr().out

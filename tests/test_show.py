@@ -411,7 +411,7 @@ def test_the_levels_of_show():
 @pytest.mark.parametrize("value, message", [
     ("show:short", "'show:short': show takes brief, standard (the default) or full after the colon"),
     ("show:", "'show:': show takes brief"),
-    ("add:full", "'add:full' is not a parameter"),
+    ("add:full", "'add:full': add takes given (the default) or kept after the colon"),
 ])
 def test_a_level_it_does_not_know(capsys, value, message):
     with pytest.raises(SystemExit):

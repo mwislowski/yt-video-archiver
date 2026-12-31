@@ -437,21 +437,26 @@ def replaced_data_note(path: Path, fresh: dict, video: bool = False) -> str:
 # One video: its page made, added to, refreshed, merged (archive())
 # --------------------------------------------------------------------------
 
+def given_form(mode: str) -> str:
+    """The --json parameter that takes --page and --transcript from the command."""
+    return mode if mode not in KEPT_BY_DEFAULT else f"{mode}:given"
+
+
 def kept_missing(args: argparse.Namespace) -> str:
-    """Why --json use and --json refresh cannot make a video's page as it was."""
+    """Why --json use, refresh and add:kept cannot make a video's page as it was."""
     return ("no existing page to take --page and --transcript from; give them with "
-            f"--json {args.json}:given")
+            f"--json {given_form(args.json)}")
 
 
 def kept_args(args: argparse.Namespace, page: Path | None) -> argparse.Namespace:
-    """--json use and --json refresh (kept, their default): the options of the run, with
-    the --page and --transcript the existing `page` was made with (its OPTIONS_TAG), so the
-    page is made again as it was. No SRT files are written (files next to
-    the page, not part of it; the user, 28.12.2026: transcript_srt stays
-    off), but srt stays among the page's options and in its Command row, so
-    a later command made from them still asks for the files (the user,
-    30.12.2026). An empty --page there: the defaults of this version.
-    ValueError without the page or its options."""
+    """--json use and --json refresh (kept, their default) and --json add:kept:
+    the options of the run, with the --page and --transcript the existing
+    `page` was made with (its OPTIONS_TAG), so the page is made again as it
+    was. No SRT files are written (files next to the page, not part of it; the
+    user, 28.12.2026: transcript_srt stays off), but srt stays among the page's
+    options and in its Command row, so a later command made from them still
+    asks for the files (the user, 30.12.2026). An empty --page there: the
+    defaults of this version. ValueError without the page or its options."""
     options = render.read_page_options(page)
     if options is None:
         raise ValueError(kept_missing(args))
@@ -524,7 +529,7 @@ def archive(source: str, args: argparse.Namespace, playlist: dict | None = None,
                            "--page ovr --json add to download everything again with the data.")
                 outcome["target"] = found
                 return None
-            if getattr(args, "page_kept", False):   # (--json refresh) nothing to keep
+            if getattr(args, "page_kept", False):   # (--json refresh, add:kept) nothing to keep
                 raise ValueError(kept_missing(args))
             common.log(f"No saved data for {source}: downloading everything.")
             add_json = True
@@ -578,7 +583,9 @@ def archive(source: str, args: argparse.Namespace, playlist: dict | None = None,
                     common.log(f"  Comments refreshed up to the default limit of "
                                f"{common.DEFAULT_COMMENTS:,}; --page comments:all refreshes all "
                                f"of them.")
-        whole, targets = ((False, []) if gone or args.page_kept   # (--json refresh: as it is)
+        # (--json refresh, kept: the transcript as it is; add:kept: what the page's own
+        # versions lack)
+        whole, targets = ((False, []) if gone or (args.page_kept and args.refresh_json)
                           else datafile.missing_for_update(info, args))
         if whole or targets:
             fetching.taking(args, info.get("id"))
@@ -622,6 +629,10 @@ def archive(source: str, args: argparse.Namespace, playlist: dict | None = None,
             for code, kind, _ in transcripts.srt_tracks(info, args.transcript)):
         idle = False   # an SRT file is missing: the page and its files are made again
     deferred = bool(idle and found)
+    if deferred and args.video is None and args.page_kept:   # (add:kept: its own options)
+        common.log(f"{nothing}; the page stays as it is: {found}")
+        outcome["target"] = found
+        return None
     if deferred and args.video is None:
         # (the options of this command: --json use alone makes the page as it
         # was; the user, 30.12.2026)
@@ -888,11 +899,14 @@ class Once(argparse.Action):
 
 JSON_PARAMETERS = ("add", "refresh", "merge", "use", "show")
 # --json use:SOURCE and refresh:SOURCE, where the page's --page and
-# --transcript come from: the existing page (kept, the default since 0.18.1: the
-# page keeps what it has, the mode brings only its own; the user, 28.12, 29.12
-# and 31.12.2026) or the command (given)
+# --transcript come from: the existing page (kept: the page keeps what it has,
+# the mode brings only its own; the user, 28.12, 29.12 and 31.12.2026) or the
+# command (given). kept is the default of the modes that always work on a
+# copy that is there (use, refresh; since 0.18.1), given that of add, which
+# mostly starts one.
 PAGE_SOURCES = ("kept", "given")
-KEPT_MODES = ("use", "refresh")
+KEPT_MODES = ("use", "refresh", "add")
+KEPT_BY_DEFAULT = ("use", "refresh")
 
 DEFAULT_TAKE = 100   # videos that ask YouTube, at most, in one run (--take)
 
@@ -927,8 +941,8 @@ def take_note(args: argparse.Namespace, left: int) -> str:
 def json_parameter(value: str) -> str:
     """--json: one of JSON_PARAMETERS, any case; show with a level after a
     colon (show:brief, show:standard, show:full; SHOW_LEVELS), use and refresh
-    with where --page and --transcript come from (use and refresh alone are
-    use:kept and refresh:kept; use:given, refresh:given; PAGE_SOURCES)."""
+    and add with where --page and --transcript come from (use and refresh alone
+    are use:kept and refresh:kept, add alone is add:given; PAGE_SOURCES)."""
     text = value.strip().lower()
     name, colon, level = text.partition(":")
     if colon and name == "show":
@@ -938,8 +952,9 @@ def json_parameter(value: str) -> str:
         return f"show:{level.strip()}"
     if colon and name in KEPT_MODES:
         if level.strip() not in PAGE_SOURCES:
+            first, second = (("kept", "given") if name in KEPT_BY_DEFAULT else ("given", "kept"))
             raise argparse.ArgumentTypeError(
-                f"'{value}': {name} takes kept (the default) or given after the colon")
+                f"'{value}': {name} takes {first} (the default) or {second} after the colon")
         return f"{name}:{level.strip()}"
     if text not in JSON_PARAMETERS:
         raise argparse.ArgumentTypeError(
@@ -957,13 +972,13 @@ def apply_json_parameter(args: argparse.Namespace) -> None:
     ovr a download that replaces them. use makes the page only from them, as
     they are, asking YouTube nothing (load_page; the user, 27.12.2026: back
     among the parameters of the data, as --json keep was until 0.15.2; --page
-    load until 0.16.10); use and refresh with the --page and --transcript of
-    the page they replace (kept_args()), use:given and refresh:given with
-    those of the command."""
+    load until 0.16.10); use, refresh and add:kept with the --page and
+    --transcript of the page they replace (kept_args()), use:given,
+    refresh:given and add with those of the command."""
     mode, _, level = (args.json or "").partition(":")
     args.json = mode or None
     args.show_level = (level or "standard") if mode == "show" else "standard"
-    args.page_kept = mode in KEPT_MODES and level != "given"
+    args.page_kept = level == "kept" or (mode in KEPT_BY_DEFAULT and level != "given")
     args.add_json = mode == "add"
     args.update_json = mode == "add" and not args.overwrite
     args.refresh_json, args.merge_json, args.show_json = (
@@ -1416,7 +1431,9 @@ def parse_args(argv=None) -> argparse.Namespace:
              "the page; for a video whose page and data are there, add only what the options ask "
              "for and the data lack: the transcript, translations YouTube refused before, --video "
              "files; nothing missing leaves the page as it is; with --page ovr everything is "
-             "downloaded again and replaces them), refresh (refresh the top of the page, with the "
+             "downloaded again and replaces them; add:kept adds what the page's own --page and "
+             "--transcript ask for and the data lack, e.g. translations YouTube refused before, "
+             "and makes the page as it was), refresh (refresh the top of the page, with the "
              "--page and --transcript it was made with: the counts, title and description; nothing "
              "is asked about the comments or the transcript; a video gone from YouTube is "
              "recorded; refresh:given does what add does with the options of the command and "
@@ -1608,8 +1625,9 @@ def parse_args(argv=None) -> argparse.Namespace:
         parser.error("--video needs YouTube, so it cannot be used with --json use; "
                      "give the URL instead")
     if args.page_kept and (args.page is not None or args.transcript or args.transcript_ovr):
-        parser.error(f"--json {args.json} takes --page and --transcript from the existing page; "
-                     f"leave them out, or write --json {args.json}:given to give them here")
+        kept = args.json if args.json in KEPT_BY_DEFAULT else f"{args.json}:kept"
+        parser.error(f"--json {kept} takes --page and --transcript from the existing page; "
+                     f"leave them out, or write --json {given_form(args.json)} to give them here")
     if args.page_kept and args.refresh_json and (args.video is not None or args.olang):
         parser.error("--json refresh refreshes only the top of the page, so it cannot be used "
                      "with --video or --olang (they go with --json refresh:given)")
