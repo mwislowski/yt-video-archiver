@@ -56,6 +56,8 @@ Four options say what to make, one for each kind of file next to the page:
 - **One value, parameters separated by commas, no spaces:** `--page comments:200,theme:dark`, `--transcript plain,dual:pl`, `--video 720p,audio:pl`.
 - **The address first,** before the options: `yt2html "URL" --transcript`.
 - **Files already there are skipped,** so the same command again does only what is missing, and an interrupted run continues where it stopped. **`ovr`** makes a file again: `--page ovr`, `--video ovr`, `--transcript ovr`.
+- **A page that is there keeps its options:** `--json add` and `--json refresh` add those of the command, `--json use` makes it again as it was, `--page ovr` starts from nothing.
+- **Nothing takes the place of what is missing:** `plain:pl` is a translation, your own or YouTube's; when YouTube refuses it, the page is made without it and says so, and `--json add` asks again later. All the rules: [How the program decides](docs/USAGE.md#how-the-program-decides).
 - **Mistakes stop the program before anything is downloaded:** an unknown value, or options that contradict each other.
 - **At most 100 videos from YouTube per run;** `--take all` for more.
 

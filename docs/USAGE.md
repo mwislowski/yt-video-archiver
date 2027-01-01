@@ -82,12 +82,60 @@ The same rules hold for all of them:
 
 - **One value, parameters separated by commas, no spaces:** `--page ovr,comments:200,theme:dark`, `--transcript plain,dual:pl`, `--video 720p,audio:pl`. Each option at most once (a second one is an error, not a replacement). Letters in any case (`--page Theme:Dark`); paths, addresses and browser profile names stay as typed.
 - **The address first:** `--page`, `--transcript` and `--video` may stand alone, so an address after them would be taken as their value: `yt2html "URL" --transcript`.
-- **Files already there are skipped**, so running the same command again only does what is missing, and an interrupted run continues where it stopped. **`ovr`** (overwrite) makes a file again: `--page ovr` the page, `--video ovr` the video and its tracks, `--transcript ovr` the saved transcript.
+- **Files already there are skipped**, so running the same command again only does what is missing, and an interrupted run continues where it stopped. **`ovr`** (overwrite) makes a file again: `--page ovr` the page, `--video ovr` the video and its tracks, `--transcript ovr` the saved transcript. A page that is there is left as it is also when the command gives another `--page` or `--transcript`: `--json add` adds them to it (from its saved data), `--page ovr` downloads everything again.
 - **One folder:** a video's page, saved data and files stay together in the output folder (`-o`, default the current one). A file given by its name (a page, saved data, an SRT file, a pattern) is taken there; one given with a path elsewhere is an error, before anything is read or written (use `-o` for that folder). `.\Name` (what Tab gives in PowerShell) and `./Name` are in the current folder, so with `-o` another folder they are an error too. A YouTube address copied without `https://` (`youtu.be/ID`, `www.youtube.com/watch?v=ID`) is an address, as in a list file.
-- **Requests that contradict each other are errors** (`--page ovr --json use`: everything again from YouTube, and only from the saved data), and so are values the program does not know, all before anything is downloaded. A request without effect is not (`ovr` when there is nothing yet).
+- **Requests that contradict each other are errors** (`--page ovr --json use`: everything again from YouTube, and only from the saved data), and so are values the program does not know, all before anything is downloaded. A request with nothing to do is no error (`--page ovr` or `--video ovr` when there is no such file yet).
 - **At most 100 videos from YouTube per run** (`--take`, see *Many videos*).
 
 Two more options belong to the transcript and to signing in: `--olang CODE` (the video's original language, when YouTube shows it wrongly; see *The transcript*) and `--cookies BROWSER` (see *Signing in*).
+
+### How the program decides
+
+The options say what you want; these rules say what the program does with it. The sections named in brackets have the details.
+
+**Where a transcript comes from** (*The transcript*)
+
+| Written | Shown |
+|---|---|
+| `plain`, `timed` | the transcript in the video's original language, with your own corrections when the saved data have them |
+| `plain:pl`, `timed:pl`, `dual:pl` | its translation: your own, else YouTube's |
+| `plain:pl.author` or another kind after the code | that kind and no other |
+| `dual:de+pl` | the two side by side when their lines start at the same moments, else the left one as `timed` |
+
+Nothing takes the place of a version that is not there: it is left out, and the console and *About this copy* say why. Of a pair with one side missing, the other side is shown as `timed`.
+
+**When something is missing** (*The transcript*, *Saved data*, *Troubleshooting*)
+
+| What happens | What the program does |
+|---|---|
+| Something does not come this time: a refused translation, a failed download of the video or a track | makes the page without it; the same command with `--json add` asks again |
+| YouTube does not have it: no captions, no such subtitles, translation or audio track | makes the page without it; `--json add` does not ask again, `--json refresh` does when the command names it |
+| The comments were limited or stopped with `Ctrl+C` | makes the page with those that came; `--json refresh --page comments:all` gets the rest |
+| YouTube no longer shows the video | the video fails and nothing is saved; a copy made before stays, and `--json refresh` records in it that the video is gone |
+| The connection is lost, or two videos in a row are refused with `not a bot` | stops the run; the same command continues it |
+| The folder lacks the saved data or the page the run needs | fails for a video named in the command, passes over one from a pattern, a list file or a playlist |
+
+`--json add` and `refresh` need the saved data; for a page without them only `--page ovr` is left, which downloads everything again.
+
+**When YouTube is asked** (*Saved data*)
+
+| Command | What is asked for |
+|---|---|
+| a new video, or `--page ovr` | everything the command names |
+| a page that is there, without `--json` | nothing; only the files of `--video` that are missing |
+| `--json add` | only what the page or the command asks for and the saved data lack |
+| `--json refresh` | the top of the page (counts, title, description) and what the command names |
+| `--json use`, `merge`, `show` | nothing; a page made again downloads only the images the old one lacks |
+
+**Which options the page gets** (*Saved data*)
+
+| Command | The page is made with |
+|---|---|
+| a new video, `--page ovr`, `--json …:given` | the options of the command, the rest by default |
+| `--json add`, `refresh`, `merge` with `--transcript` | the options it was made with and those of the command: a `--page` parameter in place of the same one, the versions of `--transcript` after its own |
+| `--json use` | the options it was made with |
+
+A page keeps what it was asked for, also a translation YouTube refused, so `--json add` alone asks for it again. What a page leaves out (`comments:200`, a version not named with `:given`) stays in the saved data.
 
 ### Common tasks
 
@@ -186,6 +234,8 @@ Each section's grey note beside *Transcript* is its title: the transcript in the
 
 **Languages.** `plain` and `timed` take a language too: `plain:pl`, `timed:de`. A version without a code is in the original language of each video, also later in the list, so `--transcript plain,timed` works on a playlist with videos in several languages. A code in the original's language is the original itself: `dual:en` of an English video is shown as `timed`, and a version that turns out the same as an earlier one is shown once (swapped sides, `dual:de+pl` and `dual:pl+de`, are two different cards: the order of the columns is part of the choice); the console and the *Transcript* row of *About this copy* say so. A kind after the code means that kind alone, in the original's language too: `plain:en.author` of a video whose transcript is YouTube's automatic one is left out (`not available (the original is English, auto-generated)`), since the copy holds one transcript in the original's language. The same with `--olang`: what counts as the original is the transcript the data hold, so while a saved one in another language stays (until `--transcript ovr`), `dual:pl` with `--olang pl` is its translation.
 
+**Codes with a region** (`pt-BR`, `zh-Hans`). Every region of the original's language is the original. `.author` and `.auto-generated` take the code as written, else the same language in another region (`plain:pt.author` finds `pt-BR`). A translation and your own version need the code exactly as YouTube or your file has it: when YouTube offers none in `pt-BR`, the console lists the codes it offers. `--video formats` lists the codes of the subtitles and audio tracks.
+
 **Where another language comes from.** `plain:pl`, `timed:pl` and `dual:pl` take a translation: your own Polish one (merged with `--json merge`), else YouTube's machine translation of the original. When YouTube refuses its translation (it often does, see below), nothing takes its place: the version is left out with a note, and if the video has subtitles of its own in that language (the author's, or the automatic ones of a dub, made from its speech: other lines and times, other words), the console names them with the kind that shows them, e.g. `To show them, name the kind: plain:pl.author.` (not when the command already names that kind). A kind after the code chooses one source:
 
 | Kind | Source |
@@ -256,7 +306,7 @@ The data a page is made from can be saved next to it as `Title [id].info.json`: 
 | `merge` | a translation or corrections of your own (an SRT file) merged into them; with `--transcript` also the page, which keeps what it has and gets what the command gives | nothing | as saved | as saved, with a note of the update |
 | `show` | shown: what they hold and lack; no page, nothing changes | nothing | as saved | as saved |
 
-In short: after an update of yt2html, `use` gives the pages the new look; `add` adds what is missing (a translation, the video, SRT files) and keeps the copy's day; `refresh` brings the counts of today, with `--page comments:all` the comments too. Alone each keeps the `--page` and `--transcript` of the page (the same as with `:kept`), to which `add` and `refresh` add those of the command; `:given` takes the command alone.
+In short: after an update of yt2html, `use` gives the pages the new look; `add` adds what is missing (a translation, the video, SRT files) and keeps the copy's day; `refresh` brings the counts of today, with `--page comments:all` the comments too. Which options the page is made with: *How the program decides*.
 
 Without `--json` the program neither reads nor writes saved data: `--page ovr` then makes the page from YouTube alone, and a data file there stays as it was, no longer matching the page (`Note: the saved data stay as they were, so --json use would bring the old page back; --page ovr --json add replaces them too.`). Without saved data, what `--video` downloaded is described only in the page: the page made again still plays the video next to it, found by its name, but has no switches for the extra audio tracks and no details of the file. The console says so (`Note: without saved data the page does not describe the video files next to it (mp4, pl.dubbed.m4a); …`); `--page ovr` with the same `--video` describes them again without downloading them (the extra tracks get their switches back), and with `--json add` keeps that in the saved data.
 

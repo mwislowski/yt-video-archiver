@@ -4,6 +4,12 @@ All notable changes to this project. Versions before 1.0: the third number for f
 
 ## [Unreleased]
 
+## [0.18.2] - 2027-01-01
+
+### Added
+
+- **The guide has a part *How the program decides***: where a transcript comes from, what happens when something is missing, when YouTube is asked and which options a page gets, in four tables.
+
 ### Changed
 
 - **`--json add` only adds to a page that is there:** it keeps the `--page` and `--transcript` it was made with and gets those of the command, a `--page` parameter in place of the page's own, the versions after its own. Before, the page was made with the options of the command alone when something was added (`--json add --transcript dual:pl` left that transcript only, `--json add --video` none), and not at all when nothing was missing. It also asks again for what the page lacks, such as translations YouTube refused, so `yt2html "*" --json add` completes the copies of a folder. `add:kept` is now the same as `add` and takes options too; a first download is as before.
@@ -815,7 +821,8 @@ First release.
 - Themes with `--theme`: `auto` (follows the device), `dark`, `light`.
 - `--save-json` and `--from-json` to keep the data and rebuild pages without downloading.
 
-[Unreleased]: https://github.com/mwislowski/yt-video-archiver/compare/v0.18.1...HEAD
+[Unreleased]: https://github.com/mwislowski/yt-video-archiver/compare/v0.18.2...HEAD
+[0.18.2]: https://github.com/mwislowski/yt-video-archiver/compare/v0.18.1...v0.18.2
 [0.18.1]: https://github.com/mwislowski/yt-video-archiver/compare/v0.18.0...v0.18.1
 [0.18.0]: https://github.com/mwislowski/yt-video-archiver/compare/v0.17.5...v0.18.0
 [0.17.5]: https://github.com/mwislowski/yt-video-archiver/compare/v0.17.4...v0.17.5
