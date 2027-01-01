@@ -129,14 +129,51 @@ def test_a_video_named_beside_a_pattern_fails(capsys, tmp_path, data):
     assert code == 1 and "FAILED: " in out
 
 
-@pytest.mark.parametrize("given", [["--page", "cards:no"], ["--transcript"],
-                                   ["--transcript", "plain,dual:pl"]])
-def test_kept_with_page_or_transcript_is_an_error(capsys, given):
-    with pytest.raises(SystemExit):
-        cli.main([ID, "--json", "use", *given])
-    assert ("--json use takes --page and --transcript from the existing page; leave them "
-            "out, or write --json use:given to give them here") in capsys.readouterr().err
-    cli.parse_args([ID, "--json", "use:given", *given])
+def test_the_command_adds_to_the_page(capsys, tmp_path, data, youtube):
+    """As with add and refresh: a --page parameter in place of the page's own,
+    the versions after its own; from the data alone (the user, 01.01.2027;
+    until 0.18.2 an error)."""
+    def use(*argv, mode="use"):
+        code, out = run(capsys, ID, "-o", str(tmp_path), "--json", mode, *argv)
+        assert code == 0, out
+        found = options(tmp_path)
+        return out, (found["page"], found["transcript"], found["sections"])
+    use("--page", "cards:no", "--transcript", "plain,dual:fr,toc,srt", mode="use:given")
+    for srt in tmp_path.glob("*.srt"):
+        srt.unlink()
+    before = data.read_bytes()
+    # another look alone: the French refused before is not asked for, no files are written
+    assert use("--page", "theme:dark")[1] == (
+        "cards:no,theme:dark", "plain,dual:fr,toc,srt", "plain,timed")
+    assert not list(tmp_path.glob("*.srt"))
+    # versions: those the data have; the files of a page made with srt come with them
+    assert use("--transcript", "dual:pl")[1][1:] == (
+        "plain,dual:fr,toc,srt,dual:pl", "plain,timed,dual:pl.translated")
+    assert sorted(file.name.split("].")[1] for file in tmp_path.glob("*.srt")) == [
+        "en.auto-generated.srt", "pl.translated.srt"]
+    # one they do not have: said, and remembered for --json add
+    out, found = use("--transcript", "dual:de")
+    assert "  Note: no dual:de in the saved data; the page is made without it." in out
+    assert found[1:] == ("plain,dual:fr,toc,srt,dual:pl,dual:de", "plain,timed,dual:pl.translated")
+    assert youtube["extracted"] == 0 and data.read_bytes() == before
+
+
+def test_a_narrower_page_and_back(capsys, tmp_path, data):
+    """The saved comments stay, so use narrows the page and widens it again."""
+    def shown(*argv, mode="use"):
+        assert run(capsys, ID, "-o", str(tmp_path), "--json", mode, *argv)[0] == 0
+        return common.existing_page(tmp_path, ID).read_text("utf-8").count('<article class="comment')
+    everything = shown(mode="use:given")
+    assert shown("--page", "comments:2") == 2 and shown() == 2
+    assert shown("--page", "comments:all") == everything > 2
+
+
+@pytest.mark.parametrize("given", [["--page", "ovr"], ["--transcript", "ovr"], ["--video"],
+                                   ["--olang", "pl"]])
+def test_what_needs_youtube_is_an_error(capsys, given):
+    for mode in ("use", "use:given"):
+        with pytest.raises(SystemExit):
+            cli.parse_args([ID, "--json", mode, *given])
 
 
 def test_use_is_use_kept():
@@ -161,8 +198,6 @@ def test_a_command_made_from_a_kept_page_still_asks_for_srt(capsys, tmp_path, da
     assert run(capsys, ID, "-o", str(tmp_path), "--json", "use")[0] == 0
     kept = options(tmp_path)["transcript"]
     assert kept == "plain,dual:pl,srt" and not list(tmp_path.glob("*.srt"))
-    assert common.kept_page(options(tmp_path), "dual:fr") == (
-        " --json use:given --transcript plain,dual:pl,srt,dual:fr")
     # given in a command, they are written; the row names them
     assert run(capsys, ID, "-o", str(tmp_path), "--json", "use:given", "--transcript", kept)[0] == 0
     assert len(list(tmp_path.glob("*.srt"))) == 2

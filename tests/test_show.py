@@ -348,11 +348,27 @@ def test_the_hints_keep_the_page_as_it_is(capsys, tmp_path, saved, youtube):
     assert f"(to try again: yt2html {ID} {folder} --json add)" in out
 
 
-def test_the_hints_for_a_page_without_a_transcript(tmp_path, info):
-    options = {"schema": 1, "transcript": "", "sections": "", "page": "", "original": {}}
-    assert common.kept_page(options, "dual:fr") == " --json use:given --transcript plain,dual:fr"
-    assert common.kept_page(options) == " --json use:given"
-    assert common.kept_page(None) == " --json use:given --transcript"
+def test_the_command_that_shows_a_version(tmp_path, info):
+    options = {"schema": 1, "transcript": "plain,dual:pl", "sections": "", "page": "", "original": {}}
+    assert common.use_with(options, "dual:fr") == " --json use --transcript dual:fr"
+    assert common.use_with(options, "dual:pl") == " --json use"           # asked for already
+    assert common.use_with(None, "dual:fr") == " --json use:given --transcript plain,dual:fr"
+
+
+@pytest.mark.parametrize("given, said", [
+    (["--page", "theme:dark,comments:all", "--transcript", "plain,dual:fr,toc"],
+     "--page comments:all,theme:dark --transcript plain,dual:fr,toc"),
+    (["--transcript", "timed"], "--transcript timed"), (["--page", "cards:no"], "--page cards:no"),
+    ([], "the defaults")])
+def test_the_options_a_page_was_made_with(capsys, tmp_path, saved, given, said):
+    """All it remembers, also a version YouTube refused and one's own, which
+    Command leaves out: for --json use:given without one of them (the user,
+    01.01.2027)."""
+    folder = ["-o", str(tmp_path)]
+    assert run(capsys, ID, *folder, "--json", "use:given", *given)[0] == 0
+    code, out = run(capsys, ID, *folder, "--json", "show")
+    assert f"\n              page made with: {said}\n" in out
+    assert "page made with" not in run(capsys, ID, *folder, "--json", "show:brief")[1]
 
 
 def test_a_page_not_made_from_its_data(capsys, tmp_path, saved):

@@ -87,14 +87,14 @@ def test_the_hints_keep_the_page_as_it_is(capsys, tmp_path, saved):
                "theme:dark,cards:no", "--transcript", "plain,timed,toc")[0] == 0
     code, out = run(capsys, "--json", "merge", str(own_srt(tmp_path, "de")), "-o", str(tmp_path))
     assert code == 0
-    assert (f'to show the translation: yt2html "{saved.name}" -o "{tmp_path}" --json use:given '
-            f'--page cards:no,theme:dark --transcript plain,timed,toc,dual:de') in out
+    assert (f'to show the translation: yt2html "{saved.name}" -o "{tmp_path}" --json use '
+            f'--transcript dual:de') in out
     # a version the page has already: not twice
     assert run(capsys, saved.name, "-o", str(tmp_path), "--json", "use:given",
                "--transcript", "plain,dual:de")[0] == 0
     code, out = run(capsys, "--json", "merge", str(own_srt(tmp_path, "de", texts=("A", "B", "C"))),
                     "-o", str(tmp_path))
-    assert out.rstrip().endswith("--json use:given --transcript plain,dual:de")
+    assert out.rstrip().endswith("--json use")
     # corrections: the page again with its own options (--json use, 28.12.2026)
     fixed_srt(tmp_path)
     code, out = run(capsys, "--json", "merge", str(next(tmp_path.glob("*.fixed.srt"))),
@@ -531,7 +531,7 @@ def test_no_way_to_show_what_the_page_shows(capsys, tmp_path, saved):
                "--transcript", "plain,dual:de")[0] == 0
     code, out = run(capsys, "--json", "merge", str(german), str(french), "-o", str(tmp_path))
     assert out.count("The page is unchanged; to show the translation: ") == 1
-    assert out.rstrip().splitlines()[-2].endswith("--json use:given --transcript plain,dual:de,dual:fr")
+    assert out.rstrip().splitlines()[-2].endswith("--json use --transcript dual:fr")
     # new lines: the page is behind its data, so it is said again
     own_srt(tmp_path, "de", texts=("Hallo", "Zeilen", "[Lied]"))
     code, out = run(capsys, "--json", "merge", str(german), "-o", str(tmp_path))

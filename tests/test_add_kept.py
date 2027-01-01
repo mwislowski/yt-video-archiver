@@ -164,7 +164,9 @@ def test_merge_with_transcript_adds_to_the_page_too(add, capsys):
     assert code == 0, out
     assert options(add.folder) == ("cards:no,theme:dark", "plain,dual:fr,srt,dual:pl",
                                    "plain,dual:fr.translated,dual:pl.own")
-    assert not list(add.folder.glob("*.en.*.srt"))     # (not asked for here: the page alone)
+    # the files of a page made with srt come with new versions, as with use and refresh
+    assert sorted(file.name.split("].")[1] for file in add.folder.glob("*.srt")) == [
+        "en.auto-generated.srt", "fr.translated.srt", "pl.own.srt"]
 
 
 def test_a_page_not_made_from_data_is_not_replaced_unasked(add):

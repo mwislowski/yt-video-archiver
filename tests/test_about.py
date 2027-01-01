@@ -174,6 +174,11 @@ def test_fetch_info_keeps_the_download_settings(monkeypatch, info, capsys):
     monkeypatch.setattr(cli.random, "uniform", lambda a, b: a + b)
     fetched = cli.fetch_info("u", cli.parse_args(["u", "--transcript", "dual:pl"]))
     assert asked == [(["pl"], 1030.0)] and common.NOT_SAVED_KEY not in fetched
+    # a limit the command names counts as given, also where --json refresh keeps the
+    # page's default (kept_args(); the user, 01.01.2027)
+    args = cli.parse_args(["u", "--page", "comments:200"])
+    args.page = None
+    assert cli.fetch_info("u", args)[common.LIMIT_GIVEN_KEY] is True
     # what did not come is in the data
     monkeypatch.setattr(transcripts, "fetch_transcript", lambda ydl, i, gaps, languages, not_before:
                         fetching.note_gap(gaps, "transcript pl", "refused", again=True))

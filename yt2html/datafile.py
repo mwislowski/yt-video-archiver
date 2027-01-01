@@ -181,10 +181,10 @@ def data_text(info: dict) -> bytes:
 
 def skipped_srt_hint(args: argparse.Namespace) -> str:
     """What a skipped page says when --transcript srt was asked: the SRT files
-    are made with the page; the ways to make it, the cheapest first (--page
-    load asks YouTube nothing; --json add asks for the player data, as a
+    are made with the page; the ways to make it, the cheapest first (--json
+    use asks YouTube nothing; --json add asks for the player data, as a
     missing SRT file is something missing; --page ovr asks for everything)."""
-    return ("; SRT files are made with the page (--json use:given with saved data, --json add, "
+    return ("; SRT files are made with the page (--json use with saved data, --json add, "
             "or --page ovr)" if getattr(args, "transcript_srt", False) else "")
 
 

@@ -94,6 +94,26 @@ def test_the_comments_when_the_command_names_them(refresh, fresh, youtube, mode,
     assert translations_asked(youtube) == []
 
 
+@pytest.mark.parametrize("mode, own, given, asked, page, shown", [
+    ("refresh", "comments:6", "comments:2", 2, "comments:6", 6),      # its own limit stays
+    ("refresh", "comments:3", "comments:5", 5, "comments:5", 5),      # a wider one: taken
+    ("refresh", "", "comments:2", 2, "", 8),                          # the default: all of them
+    ("refresh", "comments:all", "comments:2", 2, "comments:all", 8),
+    ("refresh", "comments:no", "comments:2", 2, "comments:2", 2),
+    ("refresh", "comments:6", "comments:0", 0, "comments:0", 0),      # asks for none: the page's
+    ("refresh:given", "comments:6", "comments:2", 2, "comments:2", 2)])
+def test_a_number_of_comments_does_not_narrow_the_page(refresh, fresh, mode, own, given, asked,
+                                                       page, shown):
+    """comments:N is how many refresh asks for; the limit of the page only
+    widens, since a page keeps what it shows (the user, 01.01.2027)."""
+    refresh(*(["--page", own] if own else []), mode="use:given")
+    _, data = refresh("--page", given, mode=mode)
+    assert fresh[0].comment_limit == asked and len(data["comments"]) == 8
+    assert options(refresh.folder)[0] == page
+    html = common.existing_page(refresh.folder, ID).read_text("utf-8")
+    assert html.count('<article class="comment') == shown
+
+
 @pytest.mark.parametrize("mode", ["refresh", "refresh:given"])
 @pytest.mark.parametrize("given", [[], ["--page", "theme:dark"], ["--page", "comments:no"]])
 def test_no_comments_otherwise(refresh, fresh, mode, given):
@@ -222,14 +242,6 @@ def test_data_without_a_page(capsys, saved, youtube, fresh):
     code, out = run(capsys, ID, "-o", str(saved.parent), "--json", "refresh:given",
                     "--transcript", "timed")
     assert code == 0 and options(saved.parent) == ("", "timed", "timed")
-
-
-@pytest.mark.parametrize("given", [["--page", "cards:no"], ["--transcript"]])
-def test_use_takes_no_options(capsys, given):
-    with pytest.raises(SystemExit):
-        cli.main([ID, "--json", "use", *given])
-    assert ("--json use takes --page and --transcript from the existing page; leave them "
-            "out, or write --json use:given to give them here") in capsys.readouterr().err
 
 
 def test_the_parameter():

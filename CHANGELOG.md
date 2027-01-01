@@ -4,8 +4,18 @@ All notable changes to this project. Versions before 1.0: the third number for f
 
 ## [Unreleased]
 
+## [0.18.3] - 2027-01-01
+
+### Added
+
+- **`--json show` says with which options a page was made:** `page made with: --page comments:all --transcript plain,dual:pl,toc`, all that the page remembers, also your own translations and versions YouTube refused, which *Command* leaves out. So `--json use:given` can leave out one of them.
+
 ### Changed
 
+- **`--json use` takes `--page` and `--transcript` too, added to those of the page**, as `--json add` and `--json refresh` do (before, an error that named `use:given`). `yt2html "*" --json use --page theme:dark` changes the theme of a folder without YouTube, every page with its own transcripts; `--json use --transcript timed` adds a transcript the saved data hold. Before, `--json add` did that, and asked YouTube for translations it had refused. The rule is now the same for all: the page's options and the command's, and with `:given` the command's alone.
+- **`--json refresh --page comments:200` no longer narrows the page to 200 comments.** The number says how many of the newest to ask for; the page's own limit stays, unless the number is wider. To narrow a page: `--json use --page comments:200`.
+- **SRT files of a page made with `srt` are written with `--json merge … --transcript` and `--json use --transcript …` too**, as with `--json refresh`.
+- **The hints after `--json merge` are shorter:** `--json use --transcript dual:de` in place of the whole list of the page's options.
 - **The wait before a machine translation is a random 10 to 20 seconds** (was 10 to 30), and the console gives only the time it still waits: `Waiting 9 s before asking YouTube...` (before: `Waiting 18 s (real 9 s)...`), with no line when that time has passed during the download.
 - **What YouTube does not have is said once:** `YouTube has no subtitles by the author in 'pl'.` (before: `No subtitles by the author in 'pl': YouTube has no subtitles by the author in 'pl'.`); the same for a translation it does not offer.
 
@@ -826,7 +836,8 @@ First release.
 - Themes with `--theme`: `auto` (follows the device), `dark`, `light`.
 - `--save-json` and `--from-json` to keep the data and rebuild pages without downloading.
 
-[Unreleased]: https://github.com/mwislowski/yt-video-archiver/compare/v0.18.2...HEAD
+[Unreleased]: https://github.com/mwislowski/yt-video-archiver/compare/v0.18.3...HEAD
+[0.18.3]: https://github.com/mwislowski/yt-video-archiver/compare/v0.18.2...v0.18.3
 [0.18.2]: https://github.com/mwislowski/yt-video-archiver/compare/v0.18.1...v0.18.2
 [0.18.1]: https://github.com/mwislowski/yt-video-archiver/compare/v0.18.0...v0.18.1
 [0.18.0]: https://github.com/mwislowski/yt-video-archiver/compare/v0.17.5...v0.18.0

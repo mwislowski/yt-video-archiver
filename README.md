@@ -56,7 +56,7 @@ Four options say what to make, one for each kind of file next to the page:
 - **One value, parameters separated by commas, no spaces:** `--page comments:200,theme:dark`, `--transcript plain,dual:pl`, `--video 720p,audio:pl`.
 - **The address first,** before the options: `yt2html "URL" --transcript`.
 - **Files already there are skipped,** so the same command again does only what is missing, and an interrupted run continues where it stopped. **`ovr`** makes a file again: `--page ovr`, `--video ovr`, `--transcript ovr`.
-- **A page that is there keeps its options:** `--json add` and `--json refresh` add those of the command, `--json use` makes it again as it was, `--page ovr` starts from nothing.
+- **A page that is there keeps its options:** `--json use`, `--json add` and `--json refresh` add those of the command, `--page ovr` starts from nothing.
 - **Nothing takes the place of what is missing:** `plain:pl` is a translation, your own or YouTube's; when YouTube refuses it, the page is made without it and says so, and `--json add` asks again later. All the rules: [How the program decides](docs/USAGE.md#how-the-program-decides).
 - **Mistakes stop the program before anything is downloaded:** an unknown value, or options that contradict each other.
 - **At most 100 videos from YouTube per run;** `--take all` for more.
@@ -99,7 +99,7 @@ Four options say what to make, one for each kind of file next to the page:
 | Refresh the top of the pages (counts, title, description), as they were otherwise | `yt2html "*" --json refresh` |
 | Refresh the comments too | `yt2html "*" --json refresh --page comments:all` |
 | Make pages again as they were, offline, e.g. with a new version of yt2html | `yt2html "*" --json use` |
-| Make a page again from its saved data with other options, offline | `yt2html VIDEO_ID --json use:given --transcript plain,dual:pl` |
+| Change the look of pages, offline; they keep the rest | `yt2html "*" --json use --page theme:dark` |
 | Merge a translation of your own into the saved data | `yt2html --json merge "Title [id].pl.own.srt"` |
 | See what the saved data hold and what they lack, offline | `yt2html "*.info.json" --json show` |
 | When YouTube asks to sign in or to confirm you are not a bot | `yt2html "URL" --cookies firefox` |
@@ -158,7 +158,7 @@ The data a page is made from can be saved next to it as `Title [id].info.json`. 
 | Parameter | What happens to the data | Asks YouTube |
 |---|---|---|
 | `add` | added to: what the page or the command asks for and they lack (for a new video, all of it: downloaded and saved with its page); the page keeps what it has and gets the `--page` and `--transcript` you give; `add:given` makes it with those of the command alone | for what is new or missing |
-| `use` | used as they are: the page made again from them alone, as it was made (a newer look after an update); `use:given` makes it with the `--page` and `--transcript` of the command (other versions, fewer comments) | no |
+| `use` | used as they are: the page made again from them alone (a newer look after an update, another theme, a transcript the data hold); it keeps what it has and gets what you give; `use:given` makes it with the options of the command alone | no |
 | `refresh` | refreshed: counts, title and description, and the comments with `--page comments:all` (new ones added, removed ones kept and marked); the page keeps what it has and gets what you give; `refresh:given` makes it with the options of the command alone | yes |
 | `merge` | a translation or corrections of your own (an SRT file) merged into them; with `--transcript` also the page, which keeps what it has and gets the versions you give | no |
 | `show` | shown: what they hold and what they lack; nothing changes (`show:brief`: one line per video) | no |

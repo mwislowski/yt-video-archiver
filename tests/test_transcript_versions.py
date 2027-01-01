@@ -190,7 +190,7 @@ def test_own_versions_need_saved_data(capsys, spec, message):
     pair."""
     with pytest.raises(SystemExit):
         cli.parse_args(["URL", "--transcript", spec])
-    assert (f"{message}, kept only in saved data: use --json add (or --json use:given)"
+    assert (f"{message}, kept only in saved data: use --json add (or --json use)"
             in capsys.readouterr().err)
     for json_parameter in ("add", "refresh:given"):
         cli.parse_args(["URL", "--transcript", spec, "--json", json_parameter])
@@ -615,7 +615,7 @@ def test_srt_and_a_page_that_is_there(capsys, saved, youtube):
     assert cli.main(["TESTVIDEO01", "-o", str(folder), "--json", "add", "--transcript"]) == 0
     capsys.readouterr()
     assert cli.main(["TESTVIDEO01", "-o", str(folder), "--transcript", "srt"]) == 0
-    assert ("; SRT files are made with the page (--json use:given with saved data, --json add, or "
+    assert ("; SRT files are made with the page (--json use with saved data, --json add, or "
             "--page ovr)" in capsys.readouterr().out)
     assert not list(folder.glob("*.srt"))
     # the first way named: from the saved data, no request

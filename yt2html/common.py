@@ -688,23 +688,20 @@ def folder_option(folder: Path) -> str:
     return "" if folder == Path(DEFAULT_OUTPUT_DIR) else f' -o "{folder}"'
 
 
-def kept_page(options: dict | None, version: str | None = None) -> str:
-    """The --json use:given that makes the page again as it is, from its
-    options (read_page_options(); the user, 17.12.2026: a command given by
-    the program must not take the page's sections away), with `version` added
-    to its versions. Without a page: `version` beside the original, or the
-    transcript."""
+def use_with(options: dict | None, version: str) -> str:
+    """The --json use that shows `version` on the page with these options
+    (read_page_options()): added to its versions, so a command given by the
+    program takes none of the page's sections away (the user, 17.12.2026 and
+    01.01.2027); alone when the page was asked for it. Without a page: beside
+    the original."""
     if options is None:
-        return " --json use:given --transcript" + (f" plain,{version}" if version else "")
-    versions = [item for item in (options.get("transcript") or "").split(",") if item]
-    if version and version not in versions:
-        versions = (versions or ["plain"]) + [version]
-    return (" --json use:given" + (f" --page {options['page']}" if options.get("page") else "")
-            + (f" --transcript {','.join(versions)}" if versions else ""))
+        return f" --json use:given --transcript plain,{version}"
+    asked = (options.get("transcript") or "").split(",")
+    return " --json use" + ("" if version in asked else f" --transcript {version}")
 
 
 def again_as_it_is(page: Path | None) -> str:
     """The --json use that makes a page from its data again as it is: with
     the page's own options (--json use alone; the user, 28.12 and 31.12.2026),
     else (no page) with the transcript."""
-    return " --json use" if page else kept_page(None)
+    return " --json use" + ("" if page else ":given --transcript")

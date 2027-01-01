@@ -159,7 +159,7 @@ def test_skip_also_after_fetching_when_url_has_no_id(capsys, tmp_path, fake_fetc
     assert cli.main(["https://example.test/unusual-link", "-o", str(tmp_path),
                      "--transcript", "srt"]) == 0
     assert (f"Skipped (page exists): {page}; SRT files are made with the page (--json "
-            "use:given with saved data, --json add, or --page ovr)" in capsys.readouterr().out)
+            "use with saved data, --json add, or --page ovr)" in capsys.readouterr().out)
 
 
 def test_load_json_always_replaces(capsys, tmp_path, info_file):

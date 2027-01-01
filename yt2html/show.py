@@ -334,7 +334,7 @@ SRT_KIND = re.compile(rf"\.({common.LANGUAGE_CODE_PATTERN})\."
 
 def show_files(info: dict, folder: Path, mark: str | None = None) -> tuple[list[str], dict]:
     """The Next to it part: the page (whether it was made from these data,
-    `mark`: made_from()), the video files (whether the data describe them:
+    `mark`: made_from(), and with which options), the video files (whether the data describe them:
     the Video file row and the yellow marks need it), the extra audio and the
     SRT files; and what the summary counts."""
     ident = info.get("id")
@@ -363,6 +363,13 @@ def show_files(info: dict, folder: Path, mark: str | None = None) -> tuple[list[
                  else p.name for p in srt]
         parts.append(f"{common.plural(len(srt), 'SRT')}: {', '.join(kinds)}")
     lines = [", ".join(parts)]
+    options = render.read_page_options(pages[0] if pages else None)
+    if options is not None:
+        # all it remembers, as the options give it: for --json use:given without
+        # one of them (the user, 01.01.2027: Command leaves out one's own
+        # versions and those YouTube refused)
+        made = [f"--{name} {options[name]}" for name in ("page", "transcript") if options.get(name)]
+        lines.append(f"page made with: {' '.join(made) or 'the defaults'}")
     if missing:
         lines.append("missing: " + ", ".join(missing))
     found["missing"] = bool(missing)
