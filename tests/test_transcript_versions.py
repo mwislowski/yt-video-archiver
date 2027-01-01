@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 from yt2html import cli, common, datafile, merge, render, transcripts, videofile
-from conftest import caption_formats, row
+from conftest import caption_formats, row, run
 from test_players import FULL, jumps, open_player, spy
 
 DAY = dt.date(2026, 11, 24)
@@ -849,7 +849,8 @@ def test_json_write_adds_subtitles_of_their_own(capsys, saved, youtube):
     capsys.readouterr()
     assert datafile.missing_for_update(json.loads(saved.read_text("utf-8")), args) == (False, [])
     assert ("No subtitles pl.author in the saved data (YouTube has no subtitles by the author "
-            "in 'pl'); not asked for again.") in capsys.readouterr().out
+            "in 'pl'); not asked for again (--json refresh --transcript plain:pl.author asks)."
+            ) in capsys.readouterr().out
 
 
 def test_a_kind_names_whose_translation_it_is():
@@ -1447,20 +1448,42 @@ def test_follow_after_a_round_during_a_dub_starts_with_the_first(info, chromium,
 
 # Review B4, B5, D3, E3 (07.12.2026) --------------------------------------------------------
 
-def test_the_original_of_the_other_kind_is_named(info):
-    """timed:en.auto-generated when the original is the author's captions:
-    shown is the author's, named as for dual (review B4)."""
-    transcript = info[common.TRANSCRIPT_KEY]
-    transcript["kind"] = "manual"
-    versions, notes, _ = transcripts.resolve_versions([("timed", "en.auto-generated")], transcript)
-    assert versions == [("timed", None)]
-    assert notes == [f"timed:en.auto-generated: the original is {transcript['name']} (author); "
-                     "shown as timed"]
-    assert transcripts.resolve_versions([("timed", "en.author")], transcript)[1] == []
-    transcript["kind"] = "auto"
-    assert transcripts.resolve_versions([("plain", "en.auto-generated")], transcript)[1] == []
-    assert transcripts.resolve_versions([("plain", "en.author")], transcript)[1] == [
-        f"plain:en.author: the original is {transcript['name']} (auto-generated); shown as plain"]
+@pytest.mark.parametrize("original, version, shown, notes, absent", [
+    ("auto", "plain:en.author", [], ["plain:en.author: not available (the original is English, "
+                                     "auto-generated)"], "en.author"),
+    ("manual", "timed:en.auto-generated", [], ["timed:en.auto-generated: not available (the "
+                                               "original is English, by the author)"],
+     "en.auto-generated"),
+    ("auto", "plain:en.own", [], ["plain:en.own: not available (the original is English, "
+                                  "auto-generated)"], "en.own"),
+    ("auto", "plain:en-GB.translated", [], ["plain:en-GB.translated: not available (the original "
+                                            "is English, auto-generated)"], "en-GB.translated"),
+    ("auto", "dual:en.author", [("timed", None)],
+     ["dual:en.author: en.author not available (the original is English, auto-generated); shown "
+      "as timed"], "en.author"),
+    ("auto", "dual:en.author+pl", [("timed", "pl")],
+     ["dual:en.author+pl: en.author not available (the original is English, auto-generated); "
+      "shown as timed:pl"], "en.author"),
+    ("auto", "plain:en.auto-generated", [("plain", None)], [], None),     # its own kind
+    ("manual", "timed:en.author", [("timed", None)], [], None)])
+def test_a_kind_is_literal_in_the_original_s_language_too(info, original, version, shown, notes,
+                                                          absent):
+    """Nothing takes the place of a kind that is not there (the user,
+    01.01.2027; until 0.18.1 the original did, review B4)."""
+    transcript = {**info[common.TRANSCRIPT_KEY], "kind": original}
+    found = transcripts.resolve_versions(cli.transcript_spec(version), transcript)
+    assert found == (shown, notes, [(version, absent)] if absent else [])
+
+
+def test_the_page_says_which_kind_the_original_is(capsys, saved, youtube):
+    code, out = run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "use:given",
+                    "--transcript", "timed,plain:en.author")
+    assert code == 0 and "in the saved data; the page is made without it" not in out
+    assert ("  Transcript: plain:en.author: not available (the original is English, "
+            "auto-generated).\n") in out
+    html = next(saved.parent.glob("*.html")).read_text("utf-8")
+    assert ("; English, by the author: not available (the original is English, auto-generated)"
+            in row(html, "Transcript"))
 
 
 def test_a_dual_without_its_translation_is_the_original_as_timed(info):

@@ -507,12 +507,14 @@ def source_words(transcript: dict, source: str | None, info: dict | None = None)
         return f"{name}, {kind}, fixed"
     code, its_kind = transcripts.split_code(source)
     if its_kind in transcripts.TRACK_KINDS:
-        track = (transcript.get("tracks") or {}).get(source) or {}
+        entry = (transcript.get("tracks") or {}).get(source) or {}
         words = "by the author" if its_kind == "author" else "auto-generated"
-        return f"{track.get('name') or videofile.language_name(info or {}, [], code)}, {words}"
-    entry = transcripts.translation_entry(transcript, source) or {}
-    words = "own translation" if its_kind == "own" else "auto-translated"
-    return f"{entry.get('name') or videofile.language_name(info or {}, [], code)}, {words}"
+    else:
+        entry = transcripts.translation_entry(transcript, source) or {}
+        words = "own translation" if its_kind == "own" else "auto-translated"
+    its_name = (entry.get("name") or (name if code == transcript.get("language") else None)
+                or videofile.language_name(info or {}, [], code))
+    return f"{its_name}, {words}"
 
 
 def transcript_title(transcript: dict, source: str | None, info: dict | None = None) -> str:
@@ -1501,7 +1503,8 @@ def about_transcript(info: dict, spec: list, folder: Path | None = None,
             why = "no fixes in the saved data"
         else:
             entry = why_missing(missing, source)
-            why = short_gap(entry) if entry else "not in the saved data"
+            why = (short_gap(entry) if entry else
+                   transcripts.other_than_original(transcript, source) or "not in the saved data")
         parts.append(f"{common.esc(source_words(transcript, source, info))}: "
                      f"not available ({common.esc(why)})")
     return "; ".join(parts)

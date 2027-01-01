@@ -1687,6 +1687,37 @@ def test_a_video_run_with_formats_ends_the_reason(tmp_path, youtube):
 
 
 
+def test_a_track_youtube_does_not_have_is_asked_for_once(tmp_path, youtube, capsys):
+    """--json add does not ask again, as for captions; refresh and ovr do (the
+    user, 01.01.2027; until 0.18.1 each run asked for the list of formats)."""
+    youtube["fresh"] = DUBS
+
+    def go(mode, video="audio:ko,audio:pl"):
+        before = youtube["fetches"]
+        assert cli.main([URL, "-o", str(tmp_path), "--json", mode, "--video", video]) == 0
+        return youtube["fetches"] - before, capsys.readouterr().out
+    assert go("add")[0] == 1
+    said = ("No extra audio ko (YouTube offers no such audio track); not asked for again (--json "
+            "refresh --video audio:ko asks).\n")
+    asked, out = go("add")
+    assert asked == 0 and said in out
+    gaps = saved_data(tmp_path)[common.NOT_SAVED_KEY]
+    assert gaps["audio ko"]["again"] is False
+    asked, out = go("add", "audio:ko,audio:pl,ovr")
+    assert asked == 1 and said not in out
+    asked, out = go("refresh")
+    assert asked == 1 and said not in out
+
+
+def test_a_page_without_data_still_gets_its_files(tmp_path, youtube, capsys):
+    """Nothing to add to, but --video has its files to add (the user, 01.01.2027)."""
+    cli.main([URL, "-o", str(tmp_path)])
+    capsys.readouterr()
+    assert cli.main([URL, "-o", str(tmp_path), "--json", "add", "--video"]) == 0
+    assert "Skipped (page exists, no saved data to add to: " in capsys.readouterr().out
+    assert len(youtube["downloads"]) == 1
+
+
 def test_add_with_video_keeps_the_page_as_it_was_made(tmp_path, youtube, capsys):
     """--json add --video (the user, 31.12.2026 and 01.01.2027): the files are
     added and the page is made again with its own --page and --transcript, not

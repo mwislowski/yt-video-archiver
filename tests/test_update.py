@@ -25,7 +25,8 @@ def test_a_refused_translation_is_added(capsys, saved, youtube):
     assert re.search(r"\n\[yt2html\]   Waiting (1\d|2\d|30) s \(real \d+ s\)\.\.\.\n", out), out
     # German: YouTube did not offer it, so it is not asked for again
     assert ("No translation into 'de' in the saved data (YouTube offers no translation of this "
-            "transcript into 'de'); not asked for again.") in out
+            "transcript into 'de'); not asked for again (--json refresh --transcript dual:de "
+            "asks).") in out
     asked = [url for url in youtube["ydl"].urls if "tlang" in url]
     assert len(asked) == 1 and "tlang=pl" in asked[0]      # Italian: not in YouTube's list
     assert f"Updated metadata: {saved}" in out
@@ -140,7 +141,7 @@ def test_the_whole_transcript_when_the_data_have_none(capsys, saved, youtube):
                     "--transcript")
     assert code == 0 and youtube["extracted"] == 1 and saved.read_bytes() == before
     assert ("No transcript in the saved data (the video has no captions); not asked for "
-            "again.") in out
+            "again (--json refresh --transcript plain asks).") in out
     # a note to ask again: asked again
     data[common.NOT_SAVED_KEY]["transcript"]["again"] = True
     args = cli.parse_args(["TESTVIDEO01", "--json", "add", "--transcript"])
@@ -241,14 +242,13 @@ def test_without_saved_data(capsys, tmp_path, youtube, info, monkeypatch):
     assert f"No saved data for {URL}: downloading everything." in out
     data = page(out_dir).with_suffix(".info.json")
     assert data.exists()
-    # a page without data: skipped, nothing replaced (no --overwrite hidden in it)
+    # a page without data: it fails, nothing replaced (no --overwrite hidden in it)
     data.unlink()
     monkeypatch.setattr(cli, "fetch_info", lambda s, a: pytest.fail("no download"))
     code, out = run(capsys, URL, "-o", str(out_dir), "--json", "add")
-    assert code == 0
-    assert ("Skipped (page exists, no saved data to add to): " in out
-            and "Use --page ovr --json add to download everything again with the data."
-            in out)
+    assert code == 1
+    assert (f"FAILED: {URL}: page exists, no saved data to add to: {page(out_dir)}; --page ovr "
+            "--json add downloads everything again with the data\n") in out
     # also when only the fetched data show the id (an address without it)
     monkeypatch.setattr(common, "video_id_from_url", lambda url: None)
     monkeypatch.setattr(cli, "fetch_info", lambda s, a: json.loads(json.dumps(info)))

@@ -150,6 +150,51 @@ def test_a_transcript_the_data_lack_only_when_named(refresh, saved, youtube):
     assert options(refresh.folder)[1:] == ("plain,srt", "plain")
 
 
+@pytest.mark.parametrize("gap, version, comes", [
+    ("transcript pl.author", "plain:pl.author", "pl.author"), ("transcript fr", "dual:fr", "fr")])
+def test_what_youtube_did_not_have_is_asked_for_when_named(refresh, saved, youtube, fresh,
+                                                           monkeypatch, gap, version, comes):
+    """Only by refresh, which reads what YouTube has now anyway (the user,
+    01.01.2027); --json add names the command."""
+    data = json.loads(saved.read_text("utf-8"))
+    data[common.NOT_SAVED_KEY] = {gap: {"reason": "not there", "date": "2026-11-05",
+                                        "again": False}}
+    data[common.TRANSLATIONS_KEY] = {"pl": "Polish"}           # French: not offered then
+    saved.write_text(json.dumps(data), encoding="utf-8")
+    now = cli.fetch_info
+    monkeypatch.setattr(cli, "fetch_info", lambda source, args: {
+        **now(source, args), common.TRANSLATIONS_KEY: {"pl": "Polish", "fr": "French"},
+        "subtitles": {"pl": caption_formats("Polish")}})
+
+    def there(data):
+        transcript = data[common.TRANSCRIPT_KEY]
+        return comes in {**transcript.get("translations", {}), **transcript.get("tracks", {})}
+    out, data = refresh("--transcript", version, mode="add")
+    assert (f"(not there); not asked for again (--json refresh --transcript {version} asks).\n"
+            in out) and not there(data)
+    assert not there(refresh()[1])                             # the page's own: left
+    _, data = refresh("--transcript", version)
+    assert there(data) and gap not in data.get(common.NOT_SAVED_KEY, {})
+
+
+def test_captions_that_came_later(refresh, saved, youtube, monkeypatch):
+    """A video without captions then: refresh names the transcript, and takes
+    the track YouTube names now (the saved data know none)."""
+    data = json.loads(saved.read_text("utf-8"))
+    del data[common.TRANSCRIPT_KEY], data[common.CAPTION_KEY]
+    data[common.NOT_SAVED_KEY] = {"transcript": {"reason": "the video has no captions",
+                                                 "date": "2026-11-05", "again": False}}
+    saved.write_text(json.dumps(data), encoding="utf-8")
+    now = cli.fetch_info
+    monkeypatch.setattr(cli, "fetch_info", lambda source, args: {
+        **now(source, args), common.CAPTION_KEY: {"language": "en", "kind": "asr"},
+        "subtitles": {"en": caption_formats("English")}})
+    assert common.TRANSCRIPT_KEY not in refresh()[1]
+    data = refresh("--transcript", "plain")[1]
+    assert data[common.TRANSCRIPT_KEY]["kind"] == "auto"       # as YouTube's page opens with
+    assert data[common.CAPTION_KEY] == {"language": "en", "kind": "asr"}
+
+
 def test_comments_interrupted_before_do_not_stop_a_refresh(refresh, saved):
     """Ctrl+C in an earlier run, no comments asked for in this one: the run
     goes on to the next video."""

@@ -157,7 +157,8 @@ def show_saved(args: argparse.Namespace) -> int:
     playlists as the index page keeps them, nothing read from YouTube), at
     the level of show:LEVEL (SHOW_LEVELS; a line for each with brief), then
     a summary for several. 1 when a source given in the command has no
-    readable data; a video of the list without data is only counted."""
+    readable data; a video of the list or of a pattern without data is only
+    counted (NoCopy)."""
     output_dir = Path(args.output_dir)
     without = []
     if args.index is not None:
@@ -180,6 +181,9 @@ def show_saved(args: argparse.Namespace) -> int:
             info = datafile.read_saved(data_path)
             lines, facts = show.show_block(info, data_path, level)
         except (OSError, ValueError) as error:
+            if isinstance(error, NoCopy) and source in args.by_pattern:
+                without.append(common.id_in_name(source, playlists=False))
+                continue
             common.log(f"FAILED: {source}: {getattr(error, 'strerror', None) or error}")
             failed += 1
             continue
@@ -293,7 +297,13 @@ def update_transcript(info: dict, args: argparse.Namespace, whole: bool,
             fresh = ydl.sanitize_info(ydl.extract_info(f"{common.YOUTUBE}/watch?v={info.get('id')}",
                                                        download=False))
             fetching.note_bot_check(fresh, seen, args)
-        # the track and the languages as the saved data know them
+        # the track and the languages as the saved data know them; what --json
+        # refresh read now: the languages YouTube translates into, and all of it
+        # when the data have no transcript to go with (a video without captions then)
+        now = ({key: fresh[key] for key in transcripts.PAGE_CHOICE_KEYS if fresh.get(key)}
+               if common.TRANSCRIPT_KEY not in info else
+               {key: fresh[key] for key in (common.TRANSLATIONS_KEY,) if fresh.get(key)})
+        info.update(now)
         data = transcripts.with_page_choices(fresh, info)
         not_before = transcripts.Deadline(started, transcripts.translation_wait())
         if whole:
@@ -439,10 +449,19 @@ def replaced_data_note(path: Path, fresh: dict, video: bool = False) -> str:
 # One video: its page made, added to, refreshed, merged (archive())
 # --------------------------------------------------------------------------
 
-def kept_missing(args: argparse.Namespace) -> str:
+class NoCopy(ValueError):
+    """The folder lacks what the run works on: the saved data or the page
+    (`lacks`). A video named in the command fails for it; one from a pattern,
+    a list file or a playlist is passed over (the user, 01.01.2027)."""
+    def __init__(self, lacks: str, text: str):
+        super().__init__(text)
+        self.lacks = lacks
+
+
+def kept_missing(args: argparse.Namespace) -> NoCopy:
     """Why --json use and --json refresh cannot make a video's page as it was."""
-    return ("no existing page to take --page and --transcript from; give them with "
-            f"--json {args.json}:given")
+    return NoCopy("a page", "no existing page to take --page and --transcript from; give them with "
+                            f"--json {args.json}:given")
 
 
 def kept_args(args: argparse.Namespace, page: Path | None) -> argparse.Namespace:
@@ -464,7 +483,7 @@ def kept_args(args: argparse.Namespace, page: Path | None) -> argparse.Namespace
         return args
     options = render.read_page_options(page)
     if options is None:
-        raise ValueError(kept_missing(args))
+        raise kept_missing(args)
     kept = argparse.Namespace(**vars(args))
     kept.page = page_spec(options["page"]) if options.get("page") else None
     if args.page is not None:   # (only with page_grows)
@@ -540,12 +559,17 @@ def archive(source: str, args: argparse.Namespace, playlist: dict | None = None,
         if adding:
             found = common.existing_page(output_dir, common.video_id_from_url(source))
             if found:
-                common.log(f"Skipped (page exists, no saved data to add to): {found}. Use "
-                           "--page ovr --json add to download everything again with the data.")
+                text = ("page exists, no saved data to "
+                        + ("refresh" if args.refresh_json else "add to")
+                        + ": {}; --page ovr --json add downloads everything again with the data")
+                if args.video is None:
+                    raise NoCopy("saved data", text.format(found))
+                common.log(f"Skipped ({text.format(found)}).")   # (the files can still be added)
                 outcome["target"] = found
                 return None
             if args.refresh_json:   # (the user, 01.01.2027: refresh starts no copy)
-                raise ValueError("no saved data to refresh; --json add downloads the video")
+                raise NoCopy("saved data",
+                             "no saved data to refresh; --json add downloads the video")
             common.log(f"No saved data for {source}: downloading everything.")
             add_json = True
         fetching.taking(args, common.video_id_from_url(source) or source)
@@ -623,7 +647,8 @@ def archive(source: str, args: argparse.Namespace, playlist: dict | None = None,
                             if args.load_page and saved else []):
         # not there and never noted: the page is made without it, and says so
         # (review B10/D3, the user's decision of 07.12.2026)
-        if not render.why_missing(missing, source or ""):
+        if not (render.why_missing(missing, source or "")
+                or transcripts.other_than_original(saved, source)):
             common.log(f"  Note: no {written} in the saved data; the page is made without it.")
 
     # An existing page (possibly renamed by the user) keeps its name when it
@@ -1256,8 +1281,8 @@ def saved_data_path(source: str, output_dir: Path) -> Path:
         raise ValueError(f"no such file: {source}")
     found = common.file_with_id(output_dir, video_id, (".info.json",), "saved data files")
     if not found:
-        raise ValueError(f"no saved data for {video_id} in {output_dir} "
-                         f"(looked for *[{video_id}]*.info.json)")
+        raise NoCopy("saved data", f"no saved data for {video_id} in {output_dir} "
+                                   f"(looked for *[{video_id}]*.info.json)")
     return found
 
 
@@ -1344,14 +1369,17 @@ def collect_sources(args: argparse.Namespace) -> list[str]:
                 passed.append(path)
         return [path for path in found if path not in passed]
 
-    if files:
-        args.sources = [path for source in args.sources for path in pages(source)]
-    else:
-        adding = args.update_json or args.refresh_json
-        args.sources = [update_source(path) if adding else common.source_from_page_name(path)
-                        for source in args.sources
-                        for path in (pages(source)
-                                     if adding and "://" not in source else [source])]
+    adding = args.update_json or args.refresh_json
+    found = []   # (source, whether a pattern gave it)
+    for source in args.sources:
+        pattern = (files or adding) and "://" not in source and common.has_wildcards(source)
+        for path in pages(source) if files or pattern else [source]:
+            found.append((path if files else update_source(path) if adding else
+                          common.source_from_page_name(path), pattern))
+    args.sources = [source for source, _ in found]
+    # those no one named: without a copy they are passed over (NoCopy)
+    args.by_pattern = ({source for source, pattern in found if pattern}
+                       - {source for source, pattern in found if not pattern})
 
     def new(source: str) -> bool:
         key = (source if args.merge_json   # (two SRT files of one video: both merged)
@@ -1830,7 +1858,7 @@ def run_command(argv=None) -> int:
     if getattr(args, "reversed", None):
         return index.write_reverse(*args.reversed)
     counts = {"saved": 0, "skipped": 0, "failed": 0, "left": 0, "unchanged": 0}
-    without_data = []   # --json use --index: videos of the list without saved data
+    passed = {"saved data": 0, "a page": 0}   # without them, not named in the command (NoCopy)
     videos = {"downloaded": 0, "skipped": 0, "failed": 0}
     notes = set()   # --video: notes told once, and whether YouTube was asked
     transcripts.caption_cache.clear()   # caption tracks: once per run
@@ -1838,10 +1866,18 @@ def run_command(argv=None) -> int:
 
     run = fetching.Run()
 
-    def attempt(source: str, action):
+    def attempt(source: str, action, named: bool = True):
         """Run one step; a failure is reported and counted, the run goes on."""
         try:
             return action()
+        except NoCopy as error:
+            if named:
+                common.log(f"FAILED: {source}: {error}")
+                counts["failed"] += 1
+            else:
+                common.log(f"Skipped (without {error.lacks}): {source}")
+                passed[error.lacks] += 1
+            return None
         except fetching.TakeReached:
             left_for_next_run()
             return None
@@ -1877,7 +1913,7 @@ def run_command(argv=None) -> int:
 
     refused = [0]   # videos refused with "not a bot" in a row, in this run only
 
-    def archive_video(source: str, playlist: dict | None = None):
+    def archive_video(source: str, playlist: dict | None = None, named: bool = True):
         if args.video is not None and "requested" in notes and not fetching.take_exhausted(args):
             # a moment between videos that asked YouTube for a video file
             notes.discard("requested")
@@ -1887,7 +1923,7 @@ def run_command(argv=None) -> int:
         outcome = {}
         try:
             result = attempt(source, lambda: archive(source, args, playlist, outcome)
-                             or "skipped")
+                             or "skipped", named)
         except datafile.CommentsInterrupted:
             counts["saved"] += 1  # the page was made, then the run stops
             raise
@@ -2005,12 +2041,8 @@ def run_command(argv=None) -> int:
         for url, playlist_id in videos:
             if args.load_page:
                 url = common.video_id_from_url(url)   # looked up in the output folder
-                if not common.file_with_id(Path(args.output_dir), url, (".info.json",),
-                                           "saved data files"):
-                    common.log(f"No saved data for {url}; skipped.")
-                    without_data.append(url)
-                    continue
-            archive_video(url, playlist_context(run, playlist_id, url) if playlist_id else None)
+            archive_video(url, playlist_context(run, playlist_id, url) if playlist_id else None,
+                          named=False)
 
     if args.video_formats:
         return list_formats(args)
@@ -2049,7 +2081,8 @@ def run_command(argv=None) -> int:
                 seen.add(video_id)
             queue.append((source, None))
         for source, playlist in queue:
-            archive_video(source, playlist_context(run, playlist, source) if playlist else None)
+            archive_video(source, playlist_context(run, playlist, source) if playlist else None,
+                          named=not playlist and source not in args.by_pattern)
     except KeyboardInterrupt:
         interrupted = True
         common.log("Interrupted (Ctrl+C). Run the same command again to continue: "
@@ -2067,14 +2100,16 @@ def run_command(argv=None) -> int:
                    "here: the videos after them are as they were. Run the same command again later"
                    + (" or with --cookies BROWSER." if not args.cookies else "."))
     index_failed = listing and not index.write_index(args, lists)
-    if sum(counts.values()) > 1 or playlists or listing or interrupted or offline or blocked:
+    if (sum(counts.values()) + sum(passed.values()) > 1 or playlists or listing or interrupted
+            or offline or blocked):
         # --json merge counts files, not pages (the user, 30.12.2026)
         done = (f"{counts['saved']} merged"
                 + (f", {counts['unchanged']} unchanged" if counts["unchanged"] else "")
                 if args.merge_json else
                 f"{counts['saved']} saved, {counts['skipped']} skipped (page exists)")
         common.log(f"Done: {done}, {counts['failed']} failed"
-                   + (f", {len(without_data)} without saved data" if without_data else "")
+                   + "".join(f", {number} without {lacks}"
+                             for lacks, number in passed.items() if number)
                    + (f", {counts['left']} left for the next run" if counts["left"] else "")
                    + (", stopped: no connection" if offline else "")
                    + (", stopped: not a bot" if blocked else "") + "."

@@ -233,11 +233,11 @@ def test_the_files_of_one_video_count_once(capsys, tmp_path, monkeypatch):
     code, out = run(capsys, "*", "--json", "show")   # the page made above as well
     assert code == 0 and "Ignored 3 duplicate files given on the command line." in out
     assert "videos:" not in out   # no summary: one video
-    # a video without data: one FAILED, not one for each of its files
+    # a video without data: counted once, not for each of its files
     for name in ("Other [TESTVIDEO02].mp4", "Other [TESTVIDEO02].html"):
         (tmp_path / name).write_bytes(b"1")
     code, out = run(capsys, "*", "--json", "show")
-    assert code == 1 and out.count("FAILED") == 1
+    assert code == 0 and "; no saved data for 1 (TESTVIDEO02)\n" in out
     assert "Ignored 4 duplicate files given on the command line." in out
 
 

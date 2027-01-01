@@ -58,6 +58,19 @@ def test_all_videos_are_archived_in_playlist_order(tmp_path, capsys, youtube):
     assert len(pages(tmp_path)) == 3
 
 
+def test_a_video_of_a_playlist_without_data_is_passed_over(tmp_path, capsys, youtube):
+    """Nobody named it, so it is no failure (the user, 01.01.2027)."""
+    folder = ["-o", str(tmp_path)]
+    assert cli.main([url(1), *folder]) == 0                    # a page alone
+    capsys.readouterr()
+    assert cli.main([PLAYLIST, *folder, "--json", "add"]) == 0
+    out = capsys.readouterr().out
+    assert f"Skipped (without saved data): {url(1)}\n" in out
+    assert ("Done: 2 saved, 0 skipped (page exists), 0 failed, 1 without saved data." in out)
+    assert cli.main([url(1), PLAYLIST, *folder, "--json", "add"]) == 1    # named
+    assert f"FAILED: {url(1)}: page exists, no saved data to add to: " in capsys.readouterr().out
+
+
 def test_video_twice_in_the_playlist(tmp_path, capsys, youtube):
     youtube.playlists[PLAYLIST] = [entry(1), entry(1), entry(2)]
     cli.main([PLAYLIST, "-o", str(tmp_path)])

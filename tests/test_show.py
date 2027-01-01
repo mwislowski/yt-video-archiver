@@ -725,6 +725,16 @@ def test_the_page_keeps_its_image_notes(tmp_path, info):
     assert render.page_image_notes(page) is None
 
 
+def test_a_page_without_data_from_a_pattern_is_only_counted(capsys, tmp_path, saved):
+    """As with --index; named as it is, it fails (the user, 01.01.2027)."""
+    (tmp_path / "Other [PAGEONLY001].html").write_text("<title>x</title>", encoding="utf-8")
+    code, out = run(capsys, "*", "-o", str(tmp_path), "--json", "show:brief")
+    assert code == 0 and "FAILED" not in out
+    assert "; no saved data for 1 (PAGEONLY001)\n" in out
+    code, out = run(capsys, "PAGEONLY001", "-o", str(tmp_path), "--json", "show:brief")
+    assert code == 1 and "FAILED: PAGEONLY001: no saved data for PAGEONLY001" in out
+
+
 def test_the_images_in_contents(capsys, tmp_path, saved):
     html = tmp_path / f"Title [{ID}].html"
     html.write_text('<meta name="yt2html:not-saved" content="{}"><title>x</title>',

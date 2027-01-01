@@ -861,7 +861,7 @@ def download_video(source: str, args: argparse.Namespace, page: Path,
     `notes` keeps the notes told once per run. `page_made`: whether the page
     is made now (saved data put aside by --json add with nothing missing are
     `page_info` for a page left as it is)."""
-    spec = args.video
+    spec = {**args.video, "audio": tracks_to_ask(args, page_info)}
     folder = page.parent
     ident = common.video_id_from_url(source) or source_id(page)
     previous = previous or {}
@@ -1134,6 +1134,26 @@ def subtitle_tracks(info: dict) -> dict:
             if code.endswith("-orig") and fmts}
     return {"author": {c: u for c, u in sorted(author.items()) if u},
             "auto-generated": {c: u for c, u in sorted(auto.items()) if u}}
+
+
+def tracks_to_ask(args: argparse.Namespace, page_info: dict | None) -> list:
+    """The audio: parameters of --video without the tracks the saved data note
+    as not on YouTube: --json add does not ask for them again, as for captions
+    (the user, 01.01.2027; until 0.18.1 it asked each time); --json refresh
+    and ovr do."""
+    gaps = (page_info or {}).get(common.NOT_SAVED_KEY) or {}
+    asked = []
+    for code, role, text in args.video["audio"]:
+        key = audio_gap_key(code, role)
+        entry = gaps.get(key)
+        if (entry and not entry.get("again") and not args.video["ovr"]
+                and not args.refresh_json):
+            track = key.partition(" ")[2]
+            common.log(f"No extra audio {track} ({entry['reason']}); not asked for again "
+                       f"(--json refresh --video audio:{track} asks).")
+        else:
+            asked.append((code, role, text))
+    return asked
 
 
 def files_at_hand(folder: Path, ident: str | None, spec: dict) -> list | None:

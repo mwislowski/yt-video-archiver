@@ -488,7 +488,9 @@ def column_source(transcript: dict, token: str | None, in_dual: bool) -> str | N
     the original as the page shows it, ORIGINAL_YOUTUBE or ORIGINAL_FIXED,
     else version_source(). A code in the original's language (any region) is
     the original (the user, 08.12.2026: without a kind with one's own
-    corrections, .fixed those explicitly, its own kind YouTube's text)."""
+    corrections, .fixed those explicitly, its own kind YouTube's text);
+    another kind there is not available, as in any language (the user,
+    01.01.2027; until 0.18.1 it showed the original)."""
     if token is None:
         return None
     original = transcript.get("language")
@@ -498,8 +500,20 @@ def column_source(transcript: dict, token: str | None, in_dual: bool) -> str | N
             return None if has_fixes(transcript) else ORIGINAL_FIXED
         if kind == original_kind(transcript) and has_fixes(transcript):
             return ORIGINAL_YOUTUBE
-        return None
+        return None if kind in (None, original_kind(transcript)) else token
     return version_source(transcript, token)
+
+
+def other_than_original(transcript: dict, source: str | None) -> str | None:
+    """Why a kind named in the original's language is not available: which one
+    the original is."""
+    code, kind = split_code(source)
+    original = transcript.get("language")
+    if (not original or kind in (None, "fixed")
+            or base_language(code) != base_language(original)):
+        return None
+    return (f"the original is {transcript.get('name') or original}, "
+            f"{'by the author' if original_kind(transcript) == 'author' else 'auto-generated'}")
 
 
 def source_token(transcript: dict, source: str | None) -> str | None:
@@ -564,8 +578,9 @@ def resolve_versions(spec: list, transcript: dict | None
             if not all(there):
                 entry = ("timed", sources[there.index(True)])
                 lost = tokens[there.index(False)]
-                notes.append(f"{written}: {lost} not available; shown as "
-                             f"{shown_text(transcript, entry)}")
+                why = other_than_original(transcript, lost)
+                notes.append(f"{written}: {lost} not available{f' ({why})' if why else ''}; "
+                             f"shown as {shown_text(transcript, entry)}")
             elif sources[0] == sources[1]:
                 entry = ("timed", sources[0])
                 notes.append(f"{written}: the original is {name}; shown as timed"
@@ -579,18 +594,12 @@ def resolve_versions(spec: list, transcript: dict | None
             else:
                 entry = ("dual", tuple(sources))
         else:
-            code, kind = split_code(language)
             source = column_source(transcript, language, False)
-            original = transcript.get("language")
-            if (code and kind in TRACK_KINDS and original
-                    and base_language(code) == base_language(original)
-                    and kind != original_kind(transcript)):
-                # the original's own captions of the other kind are not in the data
-                # (review B4): what is shown, named as for dual
-                notes.append(f"{written}: the original is {name} "
-                             f"({original_kind(transcript)}); shown as {version}")
             if not available(transcript, source):
                 absent.append((written, source))
+                why = other_than_original(transcript, source)
+                if why:
+                    notes.append(f"{written}: not available ({why})")
                 continue
             entry = (version, source)
         if entry in versions:

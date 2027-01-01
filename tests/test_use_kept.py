@@ -83,6 +83,52 @@ def test_no_page_to_keep(capsys, tmp_path, data):
     assert not list(tmp_path.glob("*.html"))
 
 
+@pytest.mark.parametrize("mode, skipped, done", [
+    ("use", {"PAGEONLY001": "saved data", "DATAONLY001": "a page"}, "1 saved"),
+    ("use:given", {"PAGEONLY001": "saved data"}, "2 saved"),
+    ("add", {"PAGEONLY001": "saved data"}, "1 saved, 1 skipped")])
+def test_a_video_that_cannot_be_done(capsys, tmp_path, data, mode, skipped, done):
+    """Named in the command it fails, from a pattern or a list it is passed
+    over with the reason (the user, 01.01.2027)."""
+    folder = ["-o", str(tmp_path)]
+    other = json.loads(data.read_text(encoding="utf-8"))
+    other["id"] = "PAGEONLY001"
+    only = tmp_path / "Page [PAGEONLY001].info.json"
+    only.write_text(json.dumps(other), encoding="utf-8")
+    assert run(capsys, ID, "PAGEONLY001", *folder, "--json", "use:given")[0] == 0
+    only.unlink()
+    (tmp_path / "Data [DATAONLY001].info.json").write_text(
+        json.dumps({**other, "id": "DATAONLY001"}), encoding="utf-8")
+    listing = tmp_path / "list.txt"
+    listing.write_text(f"{ID}\nPAGEONLY001\nDATAONLY001\n", encoding="utf-8")
+    data_page = tmp_path / "Data.html"
+    for sources in (["*"], ["--index", str(listing)]):
+        code, out = run(capsys, *sources, *folder, "--json", mode)
+        assert code == 0 and "FAILED" not in out, out
+        lines = [line for line in out.splitlines() if "Skipped (without " in line]
+        assert len(lines) == len(skipped)
+        for video, lacks in skipped.items():
+            assert any(f"Skipped (without {lacks}): " in line and video in line for line in lines)
+        summary = out[out.index("Done: "):]
+        assert done in summary and "0 failed" in summary
+        for lacks in skipped.values():
+            assert f", 1 without {lacks}" in summary
+        for page in tmp_path.glob("*[[]DATAONLY001[]].html"):   # (made by use:given and add)
+            page.unlink()
+    for video in skipped:                                       # named: each fails
+        code, out = run(capsys, video, *folder, "--json", mode)
+        assert code == 1 and f"FAILED: {video}: " in out
+    assert not data_page.exists()
+
+
+def test_a_video_named_beside_a_pattern_fails(capsys, tmp_path, data):
+    name = "Title [TESTVIDEO01].info.json"
+    code, out = run(capsys, name, "-o", str(tmp_path), "--json", "use")
+    assert code == 1 and "FAILED: " in out
+    code, out = run(capsys, str(tmp_path / name), "*.info.json", "-o", str(tmp_path), "--json", "use")
+    assert code == 1 and "FAILED: " in out
+
+
 @pytest.mark.parametrize("given", [["--page", "cards:no"], ["--transcript"],
                                    ["--transcript", "plain,dual:pl"]])
 def test_kept_with_page_or_transcript_is_an_error(capsys, given):

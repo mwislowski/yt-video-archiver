@@ -1349,7 +1349,7 @@ def test_load_json_with_a_list(tmp_path, youtube, capsys, saved):
     assert cli.main(["--json", "use:given", "--index", listing, "-o", str(folder)]) == 0
     out = capsys.readouterr().out
     assert youtube.fetched == [] and f"Reading {saved}" in out
-    assert "No saved data for TESTVIDEO02; skipped." in out
+    assert "Skipped (without saved data): TESTVIDEO02\n" in out
     assert "Done: 1 saved, 0 skipped (page exists), 0 failed, 1 without saved data." in out
     assert (folder / "series.html").is_file()
 

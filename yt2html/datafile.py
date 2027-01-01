@@ -246,7 +246,8 @@ def missing_for_update(info: dict, args: argparse.Namespace) -> tuple[bool, list
     """What --transcript asks for and the saved data lack: (the transcript
     itself, the languages of the translations to fetch). What NOT_SAVED_KEY
     notes with `again` (YouTube refused it) is asked for again; what YouTube
-    does not have is not."""
+    did not have only by --json refresh, which reads the video's data anyway
+    and gets here only what the command names (the user, 01.01.2027)."""
     if not args.transcript:
         return False, []
     saved = info.get(common.TRANSCRIPT_KEY) or {}
@@ -258,9 +259,9 @@ def missing_for_update(info: dict, args: argparse.Namespace) -> tuple[bool, list
         return True, transcripts.source_keys(args.transcript, None)
     if common.TRANSCRIPT_KEY not in info:
         note = transcripts.transcript_gap(info)
-        if note and not note.get("again"):
+        if note and not note.get("again") and not args.refresh_json:
             common.log(f"No transcript in the saved data ({note.get('reason') or 'none'}); not "
-                       "asked for again.")
+                       "asked for again (--json refresh --transcript plain asks).")
             return False, []
         return True, transcripts.source_keys(args.transcript, None)
     wanted = transcripts.source_keys(args.transcript, saved.get("language"), own)
@@ -271,9 +272,11 @@ def missing_for_update(info: dict, args: argparse.Namespace) -> tuple[bool, list
         entry = missing.get(key)
         if transcripts.available(transcript, key):
             return False
-        if entry and not entry.get("again"):
-            what = f"translation into '{key}'" if "." not in key else f"subtitles {key}"
-            common.log(f"No {what} in the saved data ({entry['reason']}); not asked for again.")
+        if entry and not entry.get("again") and not args.refresh_json:
+            what, version = ((f"subtitles {key}", "plain") if "." in key else
+                             (f"translation into '{key}'", "dual"))
+            common.log(f"No {what} in the saved data ({entry['reason']}); not asked for again "
+                       f"(--json refresh --transcript {version}:{key} asks).")
             return False
         return True
 
