@@ -846,7 +846,9 @@ def test_json_write_adds_subtitles_of_their_own(capsys, saved, youtube):
                      "--transcript", "timed:pl.author"]) == 0
     after = json.loads(saved.read_text("utf-8"))[common.NOT_SAVED_KEY]
     assert after["transcript pl.author"]["reason"] == "YouTube has no subtitles by the author in 'pl'"
-    capsys.readouterr()
+    out = capsys.readouterr().out   # said once (the user, 01.01.2027)
+    assert "[yt2html] YouTube has no subtitles by the author in 'pl'.\n" in out
+    assert out.count("subtitles by the author in 'pl'") == 1
     assert datafile.missing_for_update(json.loads(saved.read_text("utf-8")), args) == (False, [])
     assert ("No subtitles pl.author in the saved data (YouTube has no subtitles by the author "
             "in 'pl'); not asked for again (--json refresh --transcript plain:pl.author asks)."

@@ -296,7 +296,7 @@ def wait_for(deadline: float) -> None:
     """Until `deadline`, said with the gap YouTube sees (the one drawn, or
     longer when it has passed) and the real wait, even when none is left
     (the user, 15.12.2026: while it is watched whether translations come
-    after gaps this short; TRANSLATION_WAIT 10–30 s since 0.16.8)."""
+    after gaps this short; TRANSLATION_WAIT)."""
     real = max(0.0, deadline - time.monotonic())
     gap = getattr(deadline, "gap", None)
     if gap is not None:
@@ -804,6 +804,15 @@ def subtitles_hint(code: str, tokens: list[str], where: str = "YouTube has") -> 
             f"the translation. To show them, name the kind: plain:{tokens[0]}.")
 
 
+def missing_line(what: str, reason: str) -> str:
+    """What did not come, and why; said once when the reason names it itself
+    ("YouTube has no subtitles by the author in 'pl'"; the user,
+    01.01.2027: before, "No subtitles by the author in 'pl': ..." too)."""
+    if reason.startswith(("YouTube has no", "YouTube offers no", "YouTube returned")):
+        return f"{reason}."
+    return f"No {what}: {reason}."
+
+
 def add_tracks(ydl: yt_dlp.YoutubeDL, info: dict, transcript: dict, keys: list[str],
                gaps: dict) -> None:
     """Subtitles of their own in other languages ("pl.author", "pl.auto-generated"),
@@ -837,7 +846,7 @@ def add_tracks(ydl: yt_dlp.YoutubeDL, info: dict, transcript: dict, keys: list[s
                     gaps.pop(gap_key(key), None)
                     continue
                 reason = f"YouTube returned {what} empty"
-        common.log(f"No {what}: {reason}.")
+        common.log(missing_line(what, reason))
         fetching.note_gap(gaps, gap_key(key), reason, again)
 
 
@@ -862,7 +871,7 @@ def add_translations(ydl: yt_dlp.YoutubeDL, info: dict, transcript: dict, url: s
             gaps.pop(gap_key(target), None)
         except TranslationUnavailable as reason:
             refused = isinstance(reason, TranslationRefused)
-            common.log(f"No translation into '{target}': {reason}.")
+            common.log(missing_line(f"translation into '{target}'", str(reason)))
             if refused:
                 hint = (common.TRANSLATION_HINT if "HTTP 429" in str(reason)
                         else " Try again later.")

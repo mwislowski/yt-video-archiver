@@ -4,6 +4,11 @@ All notable changes to this project. Versions before 1.0: the third number for f
 
 ## [Unreleased]
 
+### Changed
+
+- **The wait before a machine translation is a random 10 to 20 seconds** (was 10 to 30).
+- **What YouTube does not have is said once:** `YouTube has no subtitles by the author in 'pl'.` (before: `No subtitles by the author in 'pl': YouTube has no subtitles by the author in 'pl'.`); the same for a translation it does not offer.
+
 ## [0.18.2] - 2027-01-01
 
 ### Added

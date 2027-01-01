@@ -229,7 +229,7 @@ class TestFetching:
 
     def test_wait_is_random_within_the_range(self, monkeypatch):
         monkeypatch.setattr(cli.random, "uniform", lambda a, b: (a, b))
-        assert transcripts.translation_wait() == (10, 30)
+        assert transcripts.translation_wait() == (10, 20)
 
     @pytest.mark.parametrize("target, kwargs, message", [
         ("fr", {}, "(available: de, pl)"),
@@ -245,7 +245,9 @@ class TestFetching:
         assert message in gaps[f"transcript {target}"]["reason"]
         assert gaps[f"transcript {target}"]["again"] is False
         out = capsys.readouterr().out
-        assert f"No translation into '{target}': " in out and "--page ovr" not in out
+        # said once: the reason names the translation itself (the user, 01.01.2027)
+        assert f"[yt2html] {gaps[f'transcript {target}']['reason']}.\n" in out
+        assert "No translation into" not in out and "--page ovr" not in out
 
     def test_no_translation_into_the_original_itself(self, fake_ydl, capsys):
         # plain:en of an English video is the original: nothing to ask, nothing missing

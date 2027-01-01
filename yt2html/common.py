@@ -49,12 +49,13 @@ AVATARS_UP_TO = 500
 # requested soon after the video data was fetched (about a minute in early
 # November 2026; since mid-November often for good, for yt-dlp alone too).
 # Original captions are not affected. So a translation is requested once,
-# a random 10-30 s after fetching started (a fixed delay may look automated;
-# 70-100 s until 15.12.2026, 50-70 s until 24.12.2026: a longer wait did not
-# make translations come more often), and not retried: refused, it is left
+# a random 10-20 s after fetching started (a fixed delay may look automated;
+# 70-100 s until 15.12.2026, 50-70 s until 24.12.2026, 10-30 s until
+# 01.01.2027: a longer wait did not make translations come more often), and
+# not retried: refused, it is left
 # out with a note (subtitle files: the run reports a failure, and the next run
 # with --video tries again).
-TRANSLATION_WAIT = (10, 30)
+TRANSLATION_WAIT = (10, 20)
 TRANSLATION_HINT = (" YouTube refuses auto-translated captions to downloads at times "
                     "(HTTP 429); try again later.")
 

@@ -166,15 +166,15 @@ def test_fetch_info_keeps_the_download_settings(monkeypatch, info, capsys):
                                             "timestamp": c["timestamp"]}, "seen": today}
     monkeypatch.setattr(videofile.shutil, "which", lambda name: name == "deno" and "/bin/deno")
     assert cli.fetch_info("u", args)[common.DOWNLOAD_KEY]["deno"] is True
-    # --transcript dual: translations a random 10-30 s after fetching started
+    # --transcript dual: translations a random 10-20 s after fetching started
     asked = []
     monkeypatch.setattr(transcripts, "fetch_transcript",
                         lambda ydl, i, gaps, languages, not_before: asked.append((languages, not_before)))
     monkeypatch.setattr(cli.time, "monotonic", lambda: 1000.0)
     monkeypatch.setattr(cli.random, "uniform", lambda a, b: a + b)
     fetched = cli.fetch_info("u", cli.parse_args(["u", "--transcript", "dual:pl"]))
-    assert asked == [(["pl"], 1040.0)] and common.NOT_SAVED_KEY not in fetched
-    assert asked[0][1].gap == 40.0          # the gap kept for the console
+    assert asked == [(["pl"], 1030.0)] and common.NOT_SAVED_KEY not in fetched
+    assert asked[0][1].gap == 30.0          # the gap kept for the console
     # what did not come is in the data
     monkeypatch.setattr(transcripts, "fetch_transcript", lambda ydl, i, gaps, languages, not_before:
                         fetching.note_gap(gaps, "transcript pl", "refused", again=True))
