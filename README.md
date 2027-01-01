@@ -95,7 +95,7 @@ Four options say what to make, one for each kind of file next to the page:
 | Add a transcript to a page that is there, which keeps the rest | `yt2html VIDEO_ID --json add --transcript dual:pl` |
 | Add what the pages lack, e.g. translations YouTube refused before | `yt2html "*" --json add` |
 | Refresh the top of the pages (counts, title, description), as they were otherwise | `yt2html "*" --json refresh` |
-| Refresh the comments too, with the options of the command | `yt2html VIDEO_ID --json refresh:given --transcript` |
+| Refresh the comments too | `yt2html "*" --json refresh --page comments:all` |
 | Make pages again as they were, offline, e.g. with a new version of yt2html | `yt2html "*" --json use` |
 | Make a page again from its saved data with other options, offline | `yt2html VIDEO_ID --json use:given --transcript plain,dual:pl` |
 | Merge a translation of your own into the saved data | `yt2html --json merge "Title [id].pl.own.srt"` |
@@ -157,7 +157,7 @@ The data a page is made from can be saved next to it as `Title [id].info.json`. 
 |---|---|---|
 | `add` | added to: what the page or the command asks for and they lack (for a new video, all of it: downloaded and saved with its page); the page keeps what it has and gets the `--page` and `--transcript` you give; `add:given` makes it with those of the command alone | for what is new or missing |
 | `use` | used as they are: the page made again from them alone, as it was made (a newer look after an update); `use:given` makes it with the `--page` and `--transcript` of the command (other versions, fewer comments) | no |
-| `refresh` | refreshed at the top: counts, title and description, the page otherwise as it was made; `refresh:given` does what `add:given` does and refreshes the comments too (new ones added, removed ones kept and marked) | yes |
+| `refresh` | refreshed: counts, title and description, and the comments with `--page comments:all` (new ones added, removed ones kept and marked); the page keeps what it has and gets what you give; `refresh:given` makes it with the options of the command alone | yes |
 | `merge` | a translation or corrections of your own (an SRT file) merged into them; with `--transcript` also the page, which keeps what it has and gets the versions you give | no |
 | `show` | shown: what they hold and what they lack; nothing changes (`show:brief`: one line per video) | no |
 

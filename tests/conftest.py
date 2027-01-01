@@ -519,6 +519,8 @@ def refreshed(saved, youtube, monkeypatch, info):
         fresh[common.YT_COUNT_KEY] = "10"
         fresh[common.ARCHIVED_KEY] = dt.date.today().isoformat()
         fresh["automatic_captions"] = {"en-orig": caption_formats("English (Original)")}
+        if args.no_comments:
+            del fresh["comments"]
         return fresh
 
     monkeypatch.setattr(cli, "fetch_info", fetch_info)

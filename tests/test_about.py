@@ -673,7 +673,7 @@ def test_a_cut_after_ctrl_c_counts_as_limited(capsys, tmp_path, info):
     assert row(html, "Comments").endswith("; limited to 5")
     code, out, html = rebuild(capsys, tmp_path, info, "--page", "comments:100")
     assert row(html, "Comments").endswith("; interrupted (Ctrl+C)")
-    assert ("The saved data has only 7 comments; --json refresh:given --page comments:all adds "
+    assert ("The saved data has only 7 comments; --json refresh --page comments:all adds "
             "the rest.") in out
 
 
@@ -681,7 +681,7 @@ def test_a_larger_limit_cannot_widen_the_saved_data(capsys, tmp_path, info):
     info["comments"] = info["comments"][:5]
     info[common.LIMIT_KEY] = 5
     _, out, html = rebuild(capsys, tmp_path, info, "--page", "comments:50")
-    assert ("The saved data has only 5 comments; --json refresh:given --page comments:all adds "
+    assert ("The saved data has only 5 comments; --json refresh --page comments:all adds "
             "the rest.") in out
     assert row(html, "Comments").endswith("; limited to 5")
     assert "--page comments:5" in command(html)

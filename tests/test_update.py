@@ -469,7 +469,7 @@ def test_a_refresh_without_a_limit_completes_limited_comments(info):
 
 def test_refresh(capsys, saved, youtube, refreshed):
     code, out = run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "refresh:given",
-                    "--transcript", "dual:pl")
+                    "--transcript", "dual:pl", "--page", "comments:all")
     assert code == 0, out
     assert "Fetching TESTVIDEO01 (to refresh the saved data)" in out
     # the transcript as saved; the translation from the same data (no second fetch)
@@ -526,7 +526,8 @@ def test_refresh_without_comments_now(capsys, saved, youtube, refreshed, monkeyp
     monkeypatch.setattr(cli, "fetch_info",
                         lambda s, a: {**json.loads(json.dumps(info)), "comments": None,
                                       "view_count": 5})
-    code, out = run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "refresh:given")
+    code, out = run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "refresh:given",
+                    "--page", "comments:all")
     data = json.loads(saved.read_text("utf-8"))
     assert code == 0 and "Nothing to add" not in out
     assert len(data["comments"]) == 7 and data["view_count"] == 5
@@ -540,16 +541,10 @@ def test_refresh_without_comments_now(capsys, saved, youtube, refreshed, monkeyp
 def test_refresh_interrupted_stops_the_run(capsys, saved, youtube, monkeypatch, info):
     monkeypatch.setattr(cli, "fetch_info",
                         lambda s, a: {**json.loads(json.dumps(info)), "comment_count": None})
-    code, out = run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "refresh:given")
+    code, out = run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "refresh:given",
+                    "--page", "comments:all")
     assert code == 130 and "Comments were interrupted (Ctrl+C)" in out
     assert page(saved.parent).exists()
-
-
-def test_refresh_without_saved_data(capsys, tmp_path, youtube, info, monkeypatch):
-    monkeypatch.setattr(cli, "fetch_info", lambda s, a: json.loads(json.dumps(info)))
-    code, out = run(capsys, URL, "-o", str(tmp_path), "--json", "refresh:given")
-    assert code == 0 and "downloading everything." in out
-    assert page(tmp_path).with_suffix(".info.json").exists()
 
 
 def test_downloaded_names_the_runs(info):
@@ -628,7 +623,8 @@ def test_comments_turned_off_after_the_download(capsys, saved, youtube, monkeypa
         return {**json.loads(json.dumps(info)), "comments": None,
                 common.COMMENTS_MESSAGE_KEY: "Comments are turned off."}
     monkeypatch.setattr(cli, "fetch_info", turned_off)
-    assert run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "refresh:given")[0] == 0
+    assert run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "refresh:given",
+                    "--page", "comments:all")[0] == 0
     data = json.loads(saved.read_text("utf-8"))
     today = dt.date.today().isoformat()
     assert len(data["comments"]) == 7          # kept, none marked as gone
@@ -641,12 +637,14 @@ def test_comments_turned_off_after_the_download(capsys, saved, youtube, monkeypa
     # still off at the next refresh: the first day stays
     data[common.COMMENTS_CLOSED_KEY][0]["from"] = "2026-11-20"
     saved.write_text(json.dumps(data), encoding="utf-8")
-    run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "refresh:given")
+    run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "refresh:given",
+                    "--page", "comments:all")
     data = json.loads(saved.read_text("utf-8"))
     assert data[common.COMMENTS_CLOSED_KEY] == [{"from": "2026-11-20", "turned_off": True}]
     # on again: the note goes, the data keep when they were off
     monkeypatch.setattr(cli, "fetch_info", lambda s, a: json.loads(json.dumps(info)))
-    run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "refresh:given")
+    run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "refresh:given",
+                    "--page", "comments:all")
     data = json.loads(saved.read_text("utf-8"))
     assert data[common.COMMENTS_CLOSED_KEY] == [
         {"from": "2026-11-20", "turned_off": True, "until": today}]
@@ -654,7 +652,8 @@ def test_comments_turned_off_after_the_download(capsys, saved, youtube, monkeypa
     assert "can no longer be seen there" not in html and "as of" not in row(html, "Comments")
     # off once more: a new entry
     monkeypatch.setattr(cli, "fetch_info", turned_off)
-    run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "refresh:given")
+    run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "refresh:given",
+                    "--page", "comments:all")
     closed = json.loads(saved.read_text("utf-8"))[common.COMMENTS_CLOSED_KEY]
     assert closed[-1] == {"from": today, "turned_off": True} and len(closed) == 2
 
@@ -781,8 +780,9 @@ def test_saved_data_survive_an_interrupted_save(capsys, saved, youtube, monkeypa
 def test_refresh_interrupted_does_not_advise_overwrite(capsys, saved, youtube, monkeypatch, info):
     monkeypatch.setattr(cli, "fetch_info",
                         lambda s, a: {**json.loads(json.dumps(info)), "comment_count": None})
-    code, out = run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "refresh:given")
-    assert code == 130 and ("use --json refresh:given again for this video to get the rest "
+    code, out = run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "refresh:given",
+                    "--page", "comments:all")
+    assert code == 130 and ("run the same command again for this video to get the rest "
                             "(--page ovr would replace the saved comments).") in out
 
 

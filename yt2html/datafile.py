@@ -208,7 +208,7 @@ def narrow_saved_comments(info: dict, args: argparse.Namespace, note: bool = Tru
         info["comment_count"] = limit  # cut by the limit, not by Ctrl+C any more
     elif note and comment_status(info) in ("limited", "interrupted"):
         common.log(f"  The saved data has only {common.plural(len(comments), 'comment')}; "
-                   f"--json refresh:given --page comments:all adds the rest.")
+                   f"--json refresh --page comments:all adds the rest.")
 
 
 def left_as_it_is_warning(audio: bool, saved: bool) -> str:

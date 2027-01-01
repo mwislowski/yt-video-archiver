@@ -203,20 +203,3 @@ def test_a_refresh_keeps_the_mark_of_the_limit_that_stays():
     assert merged((5000, False), (200, True)) == (5000, False)   # the wider stays
     assert merged(None, (5000, False)) == (5000, False)          # nothing saved before
     assert merged((5000, False), (5000, None)) == (5000, True)   # no mark: taken as given
-
-
-def test_refresh_says_when_the_default_limit_cut_the_comments(capsys, tmp_path, info, monkeypatch):
-    saved = tmp_path / "Title [TESTVIDEO01].info.json"
-    saved.write_text(json.dumps(info), encoding="utf-8")
-    fresh = {**json.loads(json.dumps(info)), "comments": many_comments(5000),
-             "comment_count": 5000, common.LIMIT_KEY: common.DEFAULT_COMMENTS,
-             common.YT_COUNT_KEY: "9000"}
-    monkeypatch.setattr(cli, "fetch_info", lambda source, args: json.loads(json.dumps(fresh)))
-    note = ("Comments refreshed up to the default limit of 5,000; --page comments:all "
-            "refreshes all of them.")
-    assert cli.main(["TESTVIDEO01", "-o", str(tmp_path), "--json", "refresh:given"]) == 0
-    assert note in capsys.readouterr().out
-    # a limit given on purpose: no advice
-    assert cli.main(["TESTVIDEO01", "-o", str(tmp_path), "--json", "refresh:given",
-                     "--page", "comments:5000"]) == 0
-    assert note not in capsys.readouterr().out

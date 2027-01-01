@@ -11,6 +11,9 @@ All notable changes to this project. Versions before 1.0: the third number for f
 - **`--json add` makes the page again from the data, without asking YouTube, when nothing is missing but the page is not what was asked for**, was made before the data changed (`--json merge`) or lacks an SRT file of `--transcript srt`. Before, it stayed, with the command that makes it.
 - **`--json merge … --transcript` adds the versions to the page too**, instead of making it with them alone.
 - **`--json add --transcript ovr` downloads again every version the page was asked for**, not only `plain`.
+- **`--json refresh` takes options, added to those of the page as with `--json add`**, and `--video` and `--olang` too (before, they needed `refresh:given`). What the command names is asked for: `yt2html "*" --json refresh --page comments:all` refreshes the comments of a folder, every page with its own sections. Alone it refreshes the top of the page, as before.
+- **The comments are refreshed only when the command names them** (`--page comments:N` or `comments:all`), also with `refresh:given`, which refreshed up to 5,000 by default. `refresh:given` and `refresh` now differ only in where the page's options come from.
+- **`--json refresh` starts no copy:** without saved data and a page the video fails, with `--json add` named (`refresh:given` downloaded it).
 - **The hints of `--json show` are shorter**, since `--json add` keeps the page: they name only a version the page was not asked for.
 - **A comment whose replies YouTube did not send says on which day, when the page has replies that came before:** `1 reply · replies not received on 31.12.2026` (before: `1 reply · replies not received`, which read as a contradiction). Without earlier replies it stays `replies not received`.
 - **After a refused translation `--json add` at a copy that is there only says to try again later.** Before, it said that the page is made without the translation, also when the page stayed as it was.
@@ -18,6 +21,7 @@ All notable changes to this project. Versions before 1.0: the third number for f
 
 ### Fixed
 
+- **`--json refresh` no longer stops at a video whose comments were interrupted (`Ctrl+C`) in an earlier run.** It asked for no comments, but ended the run there, so the videos after it were not refreshed.
 - **No more note about comment avatars the existing page did not have.** A page made with `avatars:no` holds the channel's own avatar; when the channel had commented too, a page of more than 500 comments made again by default said that it was made `without the comment avatars the existing page had`.
 
 ## [0.18.1] - 2026-12-31

@@ -133,7 +133,7 @@ def contents_comments(info: dict, gaps: dict, page=None) -> list[tuple]:
     if status in ("turned-off", "unavailable"):
         reason = datafile.comments_gap_reason(info) or ""
         return [("comments", NOT_SAVED, [f"{reason.rstrip('.') if day else reason}{day}",
-                                         "(--json refresh:given asks again)"])]
+                                         "(--json refresh --page comments:all asks again)"])]
     saved = info["comments"]
     count_text, _ = fetching.youtube_comment_count(info)
     text = common.format_int(len(saved)) + (f" of {count_text}" if count_text else "")
@@ -146,7 +146,7 @@ def contents_comments(info: dict, gaps: dict, page=None) -> list[tuple]:
         text += f", {common.format_int(gone)} not on YouTube"
     texts = [text + (day if status == "interrupted" else "")]
     if status == "interrupted":
-        texts.append("(--json refresh:given gets the rest)")
+        texts.append("(--json refresh --page comments:all gets the rest)")
     closed = info.get(common.COMMENTS_CLOSED_KEY) or []
     if closed and not closed[-1].get("until"):
         texts.append(f"turned off on YouTube since {common.format_date(closed[-1]['from'])}")

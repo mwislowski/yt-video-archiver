@@ -490,9 +490,9 @@ def test_the_full_map_has_the_formats_as_saved(capsys, tmp_path, saved):
               ["the video page was not read, 23.11.2026 (not asked for again)"])),
     ({common.CARDS_KEY: []}, ("info cards", "saved", ["none"])),
     ({"comments": None}, ("comments", "not saved", ["none came, reason unknown",
-                                                     "(--json refresh:given asks again)"])),
+                                                     "(--json refresh --page comments:all asks again)"])),
     ({"comment_count": None}, ("comments", "partly saved", ["7 of 9, interrupted (Ctrl+C)",
-                                                            "(--json refresh:given gets the rest)"])),
+                                                            "(--json refresh --page comments:all gets the rest)"])),
     ({common.PLAYLIST_KEY: None}, ("playlist", "not asked for", ["downloaded on its own"])),
     ({common.MARKERS_KEY: [], "chapters": None}, ("markers", "saved", ["none"])),
     ({common.NOT_SAVED_KEY: {"video": {"reason": "HTTP Error 403: Forbidden", "date": "2026-11-23",
@@ -651,16 +651,16 @@ def test_comments_not_all_there_with_the_day(info):
     info[common.NOT_SAVED_KEY] = {"comments": {"reason": "Comments are turned off.",
                                                "date": "2026-11-20", "again": False}}
     assert ("comments", "not saved", ["Comments are turned off, 20.11.2026",
-                                      "(--json refresh:given asks again)"]) in show.show_contents(info)
+                                      "(--json refresh --page comments:all asks again)"]) in show.show_contents(info)
     del info[common.NOT_SAVED_KEY]   # no day (data saved before): YouTube's text as it is
     assert ("comments", "not saved", ["Comments are turned off.",
-                                      "(--json refresh:given asks again)"]) in show.show_contents(info)
+                                      "(--json refresh --page comments:all asks again)"]) in show.show_contents(info)
     info.update(comments=info["comments"] or [{"id": "a", "text": "x"}], comment_count=None)
     info[common.NOT_SAVED_KEY] = {"comments": {"reason": "interrupted (Ctrl+C)",
                                                "date": "2026-11-21", "again": True}}
     rows = show.show_contents(info)
     assert ("comments", "partly saved", ["1 of 9, interrupted (Ctrl+C), 21.11.2026",
-                                         "(--json refresh:given gets the rest)"]) in rows
+                                         "(--json refresh --page comments:all gets the rest)"]) in rows
 
 
 # The images: notes in the page (commit 6 of the series; the user's decisions 26-27.11.2026)
