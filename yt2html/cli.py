@@ -615,7 +615,7 @@ def archive(source: str, args: argparse.Namespace, playlist: dict | None = None,
     # user, 11.12.2026; --json refresh always records its run, so never)
     same = updating and not idle and render.data_mark(datafile.data_text(info)) == read_mark
     idle = idle or same
-    nothing = "Nothing new for the saved data" if same else "Nothing missing in the saved data"
+    nothing = "Nothing new for the saved data" if same else "Nothing to add to the saved data"
 
     saved = info.get(common.TRANSCRIPT_KEY) or {}
     missing = transcripts.transcript_gaps(info)
@@ -651,10 +651,13 @@ def archive(source: str, args: argparse.Namespace, playlist: dict | None = None,
         common.log(f"{nothing}; the page is made again from them.")
     if deferred and args.video is None:
         common.log(f"{nothing}; the page stays as it is: {found}")
+        datafile.note_what_only_refresh_brings(info, args)
         if not render.made_from(found, read_mark):
             common.log(render.PAGE_WITHOUT_DATA_NOTE)
         outcome["target"] = found
         return None
+    if data_path and not args.refresh_json:
+        datafile.note_what_only_refresh_brings(info, args)
     output_dir.mkdir(parents=True, exist_ok=True)
     target = found or videofile.output_path(info, output_dir)
     if args.video is not None:
@@ -674,14 +677,14 @@ def archive(source: str, args: argparse.Namespace, playlist: dict | None = None,
     if not (deferred or page_only or args.load_page) and found and not fetching.connected():
         raise fetching.NoConnection("the connection was lost before the page was made again")
 
-    def shown(note: bool = False) -> dict:
+    def shown() -> dict:
         """What the page shows: from saved data, the comments narrowed by
         --page comments:no or comments:N and the cards left out with
         cards:no (the data keep all of them)."""
         if not data_path:
             return info
         view = dict(info)
-        datafile.narrow_saved_comments(view, args, note)
+        datafile.narrow_saved_comments(view, args)
         if args.no_cards:
             view.pop(common.CARDS_KEY, None)
         return view
@@ -731,7 +734,7 @@ def archive(source: str, args: argparse.Namespace, playlist: dict | None = None,
                            f"(the {'ones' if both else 'one'} before {'are' if both else 'is'} "
                            f"not kept).")
         keyed, reuse = kept.get("keyed"), not args.overwrite
-        view = shown(note=True)
+        view = shown()
         if args.no_avatars is None and without_avatars() and keyed:
             # (the channels' own avatars are in every page, also when they commented)
             had = {fetching.image_key(url)
@@ -825,6 +828,10 @@ def archive(source: str, args: argparse.Namespace, playlist: dict | None = None,
         common.log(render.uncertain_warning(info))
     outcome.update(target=target, info=info, rebuild=rebuild, updating=updating)
     # (a refresh that asked for no comments stops for no earlier Ctrl+C)
+    if args.overwrite and not add_json and common.files_with_id(
+            output_dir, info.get("id"), (".info.json",)):
+        common.log("  Note: the saved data stay as they were, so --json use would bring the old "
+                   "page back; --page ovr --json add replaces them too.")
     if (not data_path or (args.refresh_json and args.comments_named)) \
             and datafile.comments_interrupted(info):
         common.log("  Comments were interrupted (Ctrl+C): the page has those fetched so far "
@@ -1544,6 +1551,8 @@ def parse_args(argv=None) -> argparse.Namespace:
     args.taken = set()   # the videos that asked YouTube in this run (taking())
     apply_page_spec(args)
     args.comments_named = args.page is not None and args.page["comments"] is not None
+    args.cards_named = (args.page is not None and "cards" in args.page["given"]
+                        and args.page["cards"])
     apply_json_parameter(args)
     args.transcript_given = args.transcript   # as written, for kept_args()
     args.transcript = with_plain(args.transcript)
@@ -1688,7 +1697,7 @@ def parse_args(argv=None) -> argparse.Namespace:
     if (args.load_page or args.merge_json or args.show_json) and args.cookies:
         common.log(f"Note: --cookies has no effect with "
                    f"--json {args.json} "
-                   f"(nothing is downloaded).")
+                   f"(nothing it asks for needs a sign-in).")
     try:
         args.sources = collect_sources(args)
     except ValueError as error:
@@ -1939,10 +1948,7 @@ def run_command(argv=None) -> int:
         changes = result.pop("_gaps", {})
         image_new = result.pop("_image_new", False)
         if outcome.get("deferred") is not None:   # --json add, nothing missing in the data
-            known = outcome["deferred"].get(common.NOT_SAVED_KEY) or {}
-            if not new and videofile.video_gaps(known, changes, args.video["ovr"]) == known:
-                return   # nothing added or noted: the page and the data stay as they are
-            outcome["info"] = outcome["deferred"]
+            outcome["info"] = outcome["deferred"]   # (below: files the data know: both stay)
         if new and not outcome.get("rebuild"):   # a page that was there and is left as it is
             common.log(datafile.left_as_it_is_warning(bool(result.get("extra_audio")), bool(
                 outcome.get("id") and common.file_with_id(outcome["target"].parent, outcome["id"],
@@ -1962,6 +1968,11 @@ def run_command(argv=None) -> int:
             if formats:
                 info["formats"] = formats   # the list the video was chosen from
                 info.pop(fetching.NO_FORMATS_KEY, None)
+            if not new and outcome.get("deferred") is not None:
+                # downloaded by a run without --json (the user, 01.01.2027; until
+                # 0.18.1 described only when the page was made again anyway)
+                common.log("The files next to the page were not in the saved data: they and the "
+                           "page describe them now.")
             info[common.VIDEO_KEY] = record
             fetching.set_gaps(info, gaps)
             if outcome.get("updating"):

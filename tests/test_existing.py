@@ -502,7 +502,7 @@ def test_files_at_a_page_found_by_the_fetched_id_name_the_saved_data(capsys, tmp
     (tmp_path / "Title [TESTVIDEO01].info.json").write_text("{}", "utf-8")
     monkeypatch.setattr(videofile, "download_video", lambda *a, **k: ({}, None, True))
     assert cli.main(["https://example.test/unusual-link", "-o", str(tmp_path), "--video"]) == 0
-    assert "the saved data are left as they are" in capsys.readouterr().out
+    assert "To add them: the same command with --json add" in capsys.readouterr().out
 
 
 def test_the_counts_of_images_agree_with_their_number(capsys, monkeypatch):

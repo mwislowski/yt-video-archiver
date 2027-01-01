@@ -673,21 +673,21 @@ def test_a_cut_after_ctrl_c_counts_as_limited(capsys, tmp_path, info):
     assert row(html, "Comments").endswith("; limited to 5")
     code, out, html = rebuild(capsys, tmp_path, info, "--page", "comments:100")
     assert row(html, "Comments").endswith("; interrupted (Ctrl+C)")
-    assert ("The saved data has only 7 comments; --json refresh --page comments:all adds "
-            "the rest.") in out
+    assert ("  The saved data have 7 of 9 comments; --json refresh --page comments:all gets "
+            "the rest.\n") in out
 
 
 def test_a_larger_limit_cannot_widen_the_saved_data(capsys, tmp_path, info):
     info["comments"] = info["comments"][:5]
     info[common.LIMIT_KEY] = 5
     _, out, html = rebuild(capsys, tmp_path, info, "--page", "comments:50")
-    assert ("The saved data has only 5 comments; --json refresh --page comments:all adds "
-            "the rest.") in out
+    assert ("  The saved data have 5 of 9 comments; --json refresh --page comments:all gets "
+            "the rest.\n") in out
     assert row(html, "Comments").endswith("; limited to 5")
     assert "--page comments:5" in command(html)
     _, out, _ = rebuild(capsys, tmp_path, dict(info, comments=info["comments"], **{
         common.LIMIT_KEY: None}), "--page", "comments:50")  # complete: nothing to say
-    assert "saved data has only" not in out
+    assert "The saved data have" not in out
 
 
 def test_no_comments_leaves_out_the_saved_ones(capsys, tmp_path, info):

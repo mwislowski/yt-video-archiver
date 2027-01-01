@@ -59,7 +59,7 @@ def test_a_refused_translation_is_added(capsys, saved, youtube):
     code, out = run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "add",
                     "--transcript", "dual:pl,dual:fr")
     assert code == 0 and youtube["extracted"] == 1
-    assert "Nothing missing in the saved data; the page stays as it is: " in out
+    assert "Nothing to add to the saved data; the page stays as it is: " in out
 
 
 def test_refused_again(capsys, saved, youtube):
@@ -116,7 +116,7 @@ def test_nothing_missing_asks_youtube_nothing(capsys, saved, youtube):
     code, out = run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "add",
                     "--transcript", "timed")
     assert code == 0 and youtube["extracted"] == 0
-    assert "Nothing missing in the saved data; the page stays as it is: " in out
+    assert "Nothing to add to the saved data; the page stays as it is: " in out
     assert "Saved page" not in out and "Downloading thumbnail" not in out
     assert (saved.stat().st_mtime_ns, page(saved.parent).stat().st_mtime_ns) == (data, html)
 
@@ -399,8 +399,7 @@ def test_merge_with_none_in_common_puts_the_new_ones_first():
     merged, _ = datafile.merge_comments(saved, fresh, False, DAY)
     assert [c["id"] for c in merged] == ["N1", "N1r", "N2", "S1", "S1r", "S2"]
     info = {"comments": merged}
-    datafile.narrow_saved_comments(info, argparse.Namespace(no_comments=False, max_comments=3),
-                                   note=False)
+    datafile.narrow_saved_comments(info, argparse.Namespace(no_comments=False, max_comments=3))
     assert [c["id"] for c in info["comments"]] == ["N1", "N1r", "N2"]
     roots, children = datafile.build_comment_tree(merged)
     assert [c["id"] for c in children["S1"]] == ["S1r"] and len(roots) == 4
@@ -784,6 +783,7 @@ def test_refresh_interrupted_does_not_advise_overwrite(capsys, saved, youtube, m
                     "--page", "comments:all")
     assert code == 130 and ("run the same command again for this video to get the rest "
                             "(--page ovr would replace the saved comments).") in out
+    assert "The saved data have" not in out                   # (refresh is the way already)
 
 
 def test_the_same_video_twice_in_a_list_is_updated_once(capsys, saved, youtube, tmp_path):
@@ -939,7 +939,7 @@ def test_the_page_keeps_the_mark_of_its_data(capsys, saved, youtube):
     # nothing missing, the page made from these data: nothing said
     code, out = run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "add",
                     "--transcript", "dual:pl")
-    assert "Nothing missing" in out and "not made from these saved data" not in out
+    assert "Nothing to add" in out and "not made from these saved data" not in out
 
 
 def test_a_page_without_saved_data_has_no_mark(capsys, saved, youtube, monkeypatch):

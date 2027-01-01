@@ -188,12 +188,12 @@ def skipped_srt_hint(args: argparse.Namespace) -> str:
             "or --page ovr)" if getattr(args, "transcript_srt", False) else "")
 
 
-def narrow_saved_comments(info: dict, args: argparse.Namespace, note: bool = True) -> None:
+def narrow_saved_comments(info: dict, args: argparse.Namespace) -> None:
     """--page comments:no and comments:N with saved data: they can only narrow
     the saved comments, as if the download had used them. The first N are
     kept, in the saved (yt-dlp's) order, replies counted: the comments a
     download with that limit gets. Only the page shows the result (`info`
-    is a copy for it); `note` tells when more cannot come from the data."""
+    is a copy for it)."""
     if args.no_comments:
         info.pop("comments", None)
         return
@@ -206,27 +206,40 @@ def narrow_saved_comments(info: dict, args: argparse.Namespace, note: bool = Tru
         info["comments"] = comments[:limit]
         info[common.LIMIT_KEY] = limit
         info["comment_count"] = limit  # cut by the limit, not by Ctrl+C any more
-    elif note and comment_status(info) in ("limited", "interrupted"):
-        common.log(f"  The saved data has only {common.plural(len(comments), 'comment')}; "
-                   f"--json refresh --page comments:all adds the rest.")
+
+
+def note_what_only_refresh_brings(info: dict, args: argparse.Namespace) -> None:
+    """Comments (comments:N or all) and info cards (cards:yes) the command
+    names and the saved data do not hold: --json add and use cannot bring
+    them, --json refresh does (the user, 01.01.2027)."""
+    saved = len(info.get("comments") or [])
+    if (args.comments_named and not args.no_comments
+            and (args.comment_limit is None or args.comment_limit > saved)
+            and comment_status(info) in ("not-downloaded", "limited", "interrupted")):
+        count = fetching.youtube_comment_count(info)[1]
+        common.log(f"  The saved data have {common.format_int(saved)}"
+                   + (f" of {common.format_int(count)}" if count else "")
+                   + " comments; --json refresh --page comments:all gets the rest.")
+    if args.cards_named and common.CARDS_KEY not in info:
+        common.log("  The saved data have no info cards; --json refresh gets them.")
 
 
 def left_as_it_is_warning(audio: bool, saved: bool) -> str:
-    """--video at a page left as it is (no --json): what the page lacks, and,
-    when it has saved data, that they are left as they are too, so which
-    YouTube formats the files came from is lost: --json add later finds them
-    next to the page, without it (described() takes it only from data that
-    recorded the download); only a new download keeps it (the user,
-    07.12.2026)."""
+    """--video at a page left as it is (no --json): what the page lacks and the
+    command that adds it, which finds the files and downloads none again. With
+    saved data these are left as they are too, so which YouTube formats the
+    files came from is lost: --json add later describes them by name and size
+    (described() takes the rest only from data that recorded the download; the
+    user, 07.12.2026 and 01.01.2027)."""
     lacks = ("  Warning: the page was not made again, so its Video file row does not list the "
              "new files" + (" and the player has no switch for the new audio tracks"
                             if audio else ""))
     if not saved:
-        return lacks + ". To add them: --page ovr (everything again from YouTube)."
-    return (lacks + "; the saved data are left as they are, so which YouTube formats the files "
-            "came from is not kept. To add the files as found next to the page: --json add; to "
-            "keep their formats: download them again with --json add and ovr in --video. Next "
-            "time, give --json add with --video.")
+        return (lacks + ". To add them: --page ovr with the same --video (the page again from "
+                "YouTube, the files as they are).")
+    return (lacks + ". To add them: the same command with --json add (nothing is downloaded "
+            "again, but their quality is no longer known). Next time, give --json add with "
+            "--video.")
 
 
 def missing_for_update(info: dict, args: argparse.Namespace) -> tuple[bool, list[str]]:

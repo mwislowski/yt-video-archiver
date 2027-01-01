@@ -55,7 +55,7 @@ def test_what_the_page_asks_for_is_added(add, saved, youtube, mode):
     out = add(mode=mode)
     assert youtube["extracted"] == 1 and add.stamps() == stamps
     page = common.existing_page(add.folder, ID)
-    assert f"Nothing missing in the saved data; the page stays as it is: {page}\n" in out
+    assert f"Nothing to add to the saved data; the page stays as it is: {page}\n" in out
 
 
 def test_the_command_adds_to_the_page(add, youtube):
@@ -76,7 +76,7 @@ def test_the_page_from_the_data_when_only_the_page_lacks_it(add, youtube, monkey
     out = add("--transcript", "timed", "--page", "theme:light")
     assert options(add.folder) == ("comments:3,theme:light", "plain,dual:fr,toc,timed",
                                    "plain,dual:fr.translated,timed")
-    assert "Nothing missing in the saved data; the page is made again from them.\n" in out
+    assert "Nothing to add to the saved data; the page is made again from them.\n" in out
     assert "Replaced page: " in out and "metadata" not in out
     add("--page", "cards:no")                  # --page alone is enough
     assert options(add.folder)[0] == "comments:3,cards:no,theme:light"
@@ -193,6 +193,38 @@ def test_refused_again_the_page_stays(add, saved, youtube):
                                        "plain,dual:fr.translated,timed")
 
 
+COMMENTS = "  The saved data have {} of 9 comments; --json refresh --page comments:all gets the rest.\n"
+CARDS = "  The saved data have no info cards; --json refresh gets them.\n"
+
+
+@pytest.mark.parametrize("change, given, note", [
+    ({"comments": [{"id": "a", "text": "x"}], common.LIMIT_KEY: 1}, "comments:all", COMMENTS.format(1)),
+    ({"comments": [{"id": "a", "text": "x"}], common.LIMIT_KEY: 1}, "comments:5", COMMENTS.format(1)),
+    ({"comments": [{"id": "a", "text": "x"}], common.LIMIT_KEY: 1}, "comments:1", None),
+    ({"comments": [{"id": "a", "text": "x"}], common.LIMIT_KEY: 1}, "comments:no", None),
+    ({"comments": [{"id": "a", "text": "x"}], common.LIMIT_KEY: 1}, "theme:dark", None),
+    ({"comments": None}, "comments:all", None),                 # turned off: no more to get
+    ({"comment_count": None}, "comments:all", COMMENTS.format(7)),            # Ctrl+C
+    ({}, "comments:all", None),                                  # all there
+    ("no comments", "comments:200", COMMENTS.format(0)),
+    ({}, "cards:yes", CARDS), ({common.CARDS_KEY: []}, "cards:yes", None),
+    ({}, "cards:no", None)])
+def test_what_only_a_refresh_brings_is_said(add, saved, change, given, note):
+    """comments: and cards: that the data do not hold (the user, 01.01.2027):
+    also when the page stays as it is."""
+    data = json.loads(saved.read_text("utf-8"))
+    if change == "no comments":
+        del data["comments"]
+    else:
+        data.update(change)
+    saved.write_text(json.dumps(data), encoding="utf-8")
+    for _ in range(2):
+        out = add("--page", given)
+        assert out.count("  The saved data have ") == (1 if note else 0)
+        assert note is None or note in out
+    assert "the page stays as it is" in out
+
+
 @pytest.mark.parametrize("mode", ["add", "add:given"])
 def test_data_without_a_page(capsys, saved, youtube, mode):
     """No page to keep: the command alone."""
@@ -210,11 +242,19 @@ def test_the_first_download_is_the_same_in_every_form(capsys, tmp_path, info, mo
     assert options(tmp_path) == ("theme:dark", "plain,srt", "plain")
 
 
-def test_page_ovr_takes_the_command_alone(add, info, monkeypatch):
+def test_page_ovr_takes_the_command_alone(add, info, monkeypatch, capsys):
     """As if there were no copy (the user, 01.01.2027)."""
     monkeypatch.setattr(cli, "fetch_info", lambda source, args: json.loads(json.dumps(info)))
-    add("--page", "ovr", "--transcript", "timed")
+    note = ("  Note: the saved data stay as they were, so --json use would bring the old page "
+            "back; --page ovr --json add replaces them too.\n")
+    assert note not in add("--page", "ovr", "--transcript", "timed")
     assert options(add.folder) == ("", "timed", "timed")
+    # without --json the data are not touched, which is said
+    assert cli.main([ID, "-o", str(add.folder), "--page", "ovr"]) == 0
+    assert note in capsys.readouterr().out
+    next(add.folder.glob("*.info.json")).unlink()              # no data: nothing to say
+    assert cli.main([ID, "-o", str(add.folder), "--page", "ovr"]) == 0
+    assert note not in capsys.readouterr().out
 
 
 def test_the_parameter():

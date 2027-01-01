@@ -716,6 +716,7 @@ def test_json_write_with_nothing_missing_leaves_page_and_files(tmp_path, youtube
     assert cli.main([URL, "-o", str(tmp_path), "--video", "audio:pl", "--json", "add"]) == 0
     out = capsys.readouterr().out
     assert len(youtube["downloads"]) == 3 and "Updated page" in out
+    assert "describe them now" not in out                         # (downloaded: said by itself)
     assert (render.read_page_metadata(html_path)["yt2html:data"]
             == render.data_mark(data_path.read_bytes()))          # made again from them
     saved = json.loads(data_path.read_text("utf-8"))
@@ -915,7 +916,7 @@ def test_update_json_records_the_files(tmp_path, youtube, capsys):
                      "--page", "comments:100"]) == 0
     out = capsys.readouterr().out
     assert f"Updated metadata: {data_path}" in out
-    assert out.count("The saved data has only 7 comments") == 1       # told once
+    assert out.count("The saved data have 7 of 9 comments; ") == 1       # told once
     data = json.loads(data_path.read_text("utf-8"))
     assert len(data["comments"]) == 7
     assert [a["audio"] for a in data[common.VIDEO_KEY]["extra_audio"]] == ["pl"]
@@ -1015,7 +1016,7 @@ def test_files_all_there_ask_youtube_nothing(tmp_path, youtube, monkeypatch, cap
     capsys.readouterr()
     assert cli.main(command + ["--json", "add"]) == 0
     out = capsys.readouterr().out
-    assert out.count("Nothing missing in the saved data") == 2
+    assert out.count("Nothing to add to the saved data") == 2
     assert subtitles["fetches"] == fetches and subtitles["sleeps"] == []
     assert "fetching the current list of formats" not in out
     assert out.count("Audio skipped (file exists): ") == 2
@@ -1068,26 +1069,45 @@ def test_files_added_to_a_page_left_as_it_is_are_named(tmp_path, youtube, capsys
     assert cli.main([URL, "-o", str(tmp_path), "--video", "audio:pl"]) == 0
     assert ("  Warning: the page was not made again, so its Video file row does not list the "
             "new files and the player has no switch for the new audio tracks. To add them: "
-            "--page ovr (everything again from YouTube).") in capsys.readouterr().out
+            "--page ovr with the same --video (the page again from YouTube, the files as they "
+            "are).") in capsys.readouterr().out
     # nothing new: nothing to say
     assert cli.main([URL, "-o", str(tmp_path), "--video", "audio:pl"]) == 0
     assert "Warning: the page was not made again" not in capsys.readouterr().out
 
 
-def test_files_added_to_a_page_with_saved_data_left_as_it_is(tmp_path, youtube, capsys):
-    """The saved data are left as they are too: which formats the files came
-    from is lost, as --json add later finds them next to the page (the user,
-    07.12.2026)."""
+def test_files_added_without_json_come_into_the_data_later(tmp_path, youtube, capsys):
+    """The saved data are left as they are too; the same command with --json add
+    finds the files next to the page and describes them, downloading nothing
+    and asking YouTube nothing (the user, 01.01.2027; until 0.18.1 only when
+    the page was made again for another reason)."""
     youtube["fresh"] = DUBS
-    cli.main([URL, "-o", str(tmp_path)])
-    page(tmp_path).with_name("Title [TESTVIDEO01].info.json").write_text("{}", "utf-8")
+    cli.main([URL, "-o", str(tmp_path), "--json", "add", "--transcript"])
     capsys.readouterr()
-    assert cli.main([URL, "-o", str(tmp_path), "--video"]) == 0
+    assert cli.main([URL, "-o", str(tmp_path), "--video", "audio:pl"]) == 0
     assert ("  Warning: the page was not made again, so its Video file row does not list the new "
-            "files; the saved data are left as they are, so which YouTube formats the files came "
-            "from is not kept. To add the files as found next to the page: --json add; to keep "
-            "their formats: download them again with --json add and ovr in --video. Next time, "
-            "give --json add with --video.") in capsys.readouterr().out
+            "files and the player has no switch for the new audio tracks. To add them: the same "
+            "command with --json add (nothing is downloaded again, but their quality is no "
+            "longer known). Next time, give --json add with --video.\n") in capsys.readouterr().out
+    before = youtube["fetches"], len(youtube["downloads"])
+
+    def add(*argv):
+        assert cli.main([URL, "-o", str(tmp_path), "--json", "add", *argv]) == 0
+        html = page(tmp_path).read_text("utf-8")
+        return capsys.readouterr().out, html, page(tmp_path).stat().st_mtime_ns
+    out, html, _ = add()                       # files are --video's: not looked for
+    assert row(html, "Video file").startswith("not downloaded")
+    out, html, stamp = add("--video", "audio:pl")
+    assert "they and the page describe them now.\n" in out and "Updated page" in out
+    assert row(html, "Video file").startswith("next to the page: video ")
+    assert "extra audio m4a: pl (dubbed)" in row(html, "Video file") and "pl.dubbed.m4a" in html
+    assert render.read_page_options(page(tmp_path))["transcript"] == "plain"
+    data = json.loads(page(tmp_path).with_suffix(".info.json").read_text("utf-8"))
+    assert "date" not in data[common.VIDEO_KEY]["video"] and common.UPDATES_KEY not in data
+    # the same again: the data know them, both stay
+    out, _, again = add("--video", "audio:pl")
+    assert again == stamp and "describe them now" not in out
+    assert (youtube["fetches"], len(youtube["downloads"])) == before
 
 
 # --------------------------------------------------------------------------
@@ -1577,7 +1597,7 @@ def test_the_saved_original_language_chooses_the_sound_with_nothing_missing(tmp_
                                      common.OLANG_KEY: "pl"}), encoding="utf-8")
     capsys.readouterr()
     assert cli.main([URL, "-o", str(tmp_path), "--json", "add", "--video"]) == 0
-    assert "Nothing missing in the saved data" in capsys.readouterr().out
+    assert "Nothing to add to the saved data" in capsys.readouterr().out
     assert [d["format"] for d in youtube["downloads"]] == ["399+140-1"]   # the Polish track
 
 
