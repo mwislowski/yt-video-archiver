@@ -4,6 +4,10 @@ All notable changes to this project. Versions before 1.0: the third number for f
 
 ## [Unreleased]
 
+### Changed
+
+- **USAGE and `--help` say which comments `--json refresh --page comments:N` brings:** the pinned comment's thread first, then the newest threads, replies counted (before, "the newest N"). What the program does is unchanged.
+
 ## [0.18.3] - 2027-01-01
 
 ### Added

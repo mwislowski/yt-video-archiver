@@ -460,7 +460,7 @@ def refresh_saved(info: dict, fresh: dict) -> dict | None:
     info["comments"] = merged
     # None (Ctrl+C) as yt-dlp leaves it; else the number kept, as for a download
     info["comment_count"] = None if fresh.get("comment_count") is None else len(merged)
-    # the wider limit stays: a smaller one adds the newest and keeps the rest,
+    # the wider limit stays: a smaller one adds what came and keeps the rest,
     # which the page then narrows (narrow_saved_comments(); review B13, the
     # user, 07.12.2026: the data said "limited to 2" with hundreds)
     limits = [(fresh.get(common.LIMIT_KEY), fresh.get(common.LIMIT_GIVEN_KEY, True))]

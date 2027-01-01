@@ -134,7 +134,7 @@ Nothing takes the place of a version that is not there: it is left out, and the 
 | a new video, `--page ovr`, `--json …:given` | the options of the command, the rest by default |
 | `--json add`, `refresh`, `use`, and `merge` with `--transcript` | the options it was made with and those of the command: a `--page` parameter in place of the same one, the versions of `--transcript` after its own |
 
-A page keeps what it was asked for, also a translation YouTube refused, so `--json add` alone asks for it again. What a page leaves out (`comments:200`, a version not named with `:given`) stays in the saved data. Only with `--json refresh` a number of comments does not narrow the page: `comments:200` asks for the newest 200, and a page that shows more keeps showing them.
+A page keeps what it was asked for, also a translation YouTube refused, so `--json add` alone asks for it again. What a page leaves out (`comments:200`, a version not named with `:given`) stays in the saved data. Only with `--json refresh` a number of comments does not narrow the page: `comments:200` is how many to ask for, and a page that shows more keeps showing them.
 
 ### Common tasks
 
@@ -203,7 +203,7 @@ Options combine, e.g. `yt2html --index series.txt -o "D:\Videos" --page comments
 | `avatars:yes`, `avatars:no` | the avatars of comment authors, or letters instead (a smaller file; the channel's avatar stays, also at full size). By default the avatars come when the page shows at most 500 comments, replies counted, and letters with more; a page made again by default that comes over 500 (after its comments were refreshed, say) loses the avatars it had, with a note in the console: `avatars:yes` keeps them |
 | `theme:dark`, `theme:light` | the page always dark or always light (default `auto`: it follows the device that opens it) |
 
-Neither `comments:0` nor `comments:no` asks YouTube for comments. With saved data (`--json use`, `--json add`), `comments:N` and `comments:no` narrow only the page; the data keep all their comments, so `--json use --page comments:all` shows all of them again; the default limit does not narrow saved comments. With `--json refresh`, `comments:N` asks YouTube for the newest N: they are added to the saved ones, and the page's own limit stays when it is wider. `cards:no` leaves the saved cards in the data the same way.
+Neither `comments:0` nor `comments:no` asks YouTube for comments. With saved data (`--json use`, `--json add`), `comments:N` and `comments:no` narrow only the page; the data keep all their comments, so `--json use --page comments:all` shows all of them again; the default limit does not narrow saved comments. With `--json refresh`, `comments:N` asks YouTube for N comments (which ones: see *Saved data*): they are added to the saved ones, and the page's own limit stays when it is wider. `cards:no` leaves the saved cards in the data the same way.
 
 `Ctrl+C` while the comments download stops it and still makes the page from the comments fetched so far; such a page counts as finished on the next run (`--page ovr` gets all of them). With several videos or a playlist the run stops there; run the same command again to continue with the videos that have no page yet.
 
@@ -332,7 +332,7 @@ What stays: the comments, the counts (views, likes), the description and the cop
 
 What the command names is added to the page, as with `--json add`, and asked of YouTube too:
 
-- **`--page comments:N`** or `comments:all`: the newest N comments are asked for, or all (`yt2html "*" --json refresh --page comments:all`), and merged with the saved ones. The page does not show fewer than before: its own limit stays, unless N is wider (to narrow the page: `--json use --page comments:N`). Without `comments:` nothing is asked about them, and the page shows the saved ones.
+- **`--page comments:N`** or `comments:all`: N comments are asked for, or all (`yt2html "*" --json refresh --page comments:all`), and merged with the saved ones. N comments come in YouTube's order: the pinned comment's thread first, then the newest threads, replies counted, so a long pinned thread can take a small N alone. New replies in older threads are sure to come only with `comments:all`. The page does not show fewer than before: its own limit stays, unless N is wider (to narrow the page: `--json use --page comments:N`). Without `comments:` nothing is asked about them, and the page shows the saved ones.
 - **`--transcript VERSIONS`**: the versions the data lack, also a translation YouTube refused before, and what it did not have then. What the page itself was asked for and did not get is left to `--json add`, so a refresh does not wait 10–20 s for each refused translation.
 - **`--video`** and **`--olang`** work as with `--json add`; an `audio:` track YouTube did not have is asked for again.
 

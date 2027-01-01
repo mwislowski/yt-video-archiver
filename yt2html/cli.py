@@ -466,7 +466,7 @@ def kept_missing(args: argparse.Namespace) -> NoCopy:
 def page_limit_stays(own: str | int | None, asked: str | int | None) -> bool:
     """Whether a page keeps its own limit of comments (`own`, its comments:
     parameter; None, the default, shows all that are saved) when --json
-    refresh asks for the newest `asked`: a page keeps what it shows, so its
+    refresh asks for `asked` comments: a page keeps what it shows, so its
     limit only widens (the user, 01.01.2027; until 0.18.2 comments:200
     narrowed it). no and 0 ask for none and shape the page."""
     return (isinstance(asked, int) and asked > 0
@@ -1510,9 +1510,10 @@ def parse_args(argv=None) -> argparse.Namespace:
              "command alone; with --page ovr everything is downloaded again and replaces them), "
              "refresh (refresh the top of the page: the counts, title and description; the page "
              "keeps its own --page and --transcript and gets those of the command, and what the "
-             "command names is asked for too: the comments with --page comments:N|all (the newest "
-             "N; the page keeps its own limit when it is wider), merged with the saved ones, those "
-             "YouTube no longer has kept and marked, versions of the transcript the data lack, "
+             "command names is asked for too: the comments with --page comments:N|all (N: the "
+             "pinned comment's thread first, then the newest threads, replies counted; the page "
+             "keeps its own limit when it is wider), merged with the saved ones, those YouTube no "
+             "longer has kept and marked, versions of the transcript the data lack, "
              "--video files; a video gone from YouTube is recorded; refresh:given makes the page "
              "with the options of the command alone), merge (add a translation of your own, SRT "
              "files 'Title [ID].CODE.own.srt', or your corrections of the transcript, 'Title "
