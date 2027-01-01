@@ -6,7 +6,7 @@ All notable changes to this project. Versions before 1.0: the third number for f
 
 ### Changed
 
-- **The wait before a machine translation is a random 10 to 20 seconds** (was 10 to 30).
+- **The wait before a machine translation is a random 10 to 20 seconds** (was 10 to 30), and the console gives only the time it still waits: `Waiting 9 s before asking YouTube...` (before: `Waiting 18 s (real 9 s)...`), with no line when that time has passed during the download.
 - **What YouTube does not have is said once:** `YouTube has no subtitles by the author in 'pl'.` (before: `No subtitles by the author in 'pl': YouTube has no subtitles by the author in 'pl'.`); the same for a translation it does not offer.
 
 ## [0.18.2] - 2027-01-01

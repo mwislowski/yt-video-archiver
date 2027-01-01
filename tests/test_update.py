@@ -21,8 +21,8 @@ def test_a_refused_translation_is_added(capsys, saved, youtube):
                     "--transcript", "dual:pl,dual:de,dual:fr,dual:it")
     assert code == 0 and youtube["extracted"] == 1
     assert "Fetching the video's data (no comments) for what is missing..." in out
-    # the gap drawn for the translation and the real wait (the user, 15.12.2026)
-    assert re.search(r"\n\[yt2html\]   Waiting (1\d|20) s \(real \d+ s\)\.\.\.\n", out), out
+    # how long it waits (the user, 01.01.2027)
+    assert re.search(r"\n\[yt2html\]   Waiting (\d|1\d|20) s before asking YouTube\.\.\.\n", out), out
     # German: YouTube did not offer it, so it is not asked for again
     assert ("No translation into 'de' in the saved data (YouTube offers no translation of this "
             "transcript into 'de'); not asked for again (--json refresh --transcript dual:de "

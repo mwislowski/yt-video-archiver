@@ -101,7 +101,7 @@ def fetch_info(url: str, args: argparse.Namespace) -> dict:
                 gaps = dict(info.get(common.NOT_SAVED_KEY) or {})   # the watch page's notes stay
                 transcript = transcripts.fetch_transcript(
                     ydl, info, gaps, transcripts.source_keys(args.transcript, None),
-                    not_before=transcripts.Deadline(started, transcripts.translation_wait()))
+                    not_before=started + transcripts.translation_wait())
                 if transcript:   # none: only its note says so (transcript_gap())
                     info[common.TRANSCRIPT_KEY] = transcript
                 fetching.set_gaps(info, gaps)
@@ -305,7 +305,7 @@ def update_transcript(info: dict, args: argparse.Namespace, whole: bool,
                {key: fresh[key] for key in (common.TRANSLATIONS_KEY,) if fresh.get(key)})
         info.update(now)
         data = transcripts.with_page_choices(fresh, info)
-        not_before = transcripts.Deadline(started, transcripts.translation_wait())
+        not_before = started + transcripts.translation_wait()
         if whole:
             saved = info.get(common.TRANSCRIPT_KEY)
             own = transcripts.own_of(saved or {})

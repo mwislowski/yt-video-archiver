@@ -225,16 +225,6 @@ def translation_wait() -> float:
     return random.uniform(*common.TRANSLATION_WAIT)
 
 
-class Deadline(float):
-    """When a translation may be asked for (a time.monotonic() value): `gap`
-    seconds after `start`, the gap kept for the console."""
-
-    def __new__(cls, start: float, gap: float):
-        deadline = super().__new__(cls, start + gap)
-        deadline.gap = gap
-        return deadline
-
-
 # When YouTube was last asked for a translation in this run (time.monotonic());
 # the next one waits translation_wait() after it, not only after the video's
 # data (the user, 29.11.2026: worth trying, as YouTube's side is unknown).
@@ -244,16 +234,16 @@ last_translation = None
 def caption_data(url: str, fetch, not_before: float = 0.0) -> dict:
     """A caption track's json3 data, downloaded with `fetch(url) -> bytes`
     once per run ({} when YouTube sends nothing). A translation waits until
-    `not_before` (a Deadline) and a while after the one asked for before it
-    (sent or refused); a failure is kept and raised again for the same
-    track."""
+    `not_before` (a time.monotonic() value) and a while after the one asked
+    for before it (sent or refused); a failure is kept and raised again for
+    the same track."""
     global last_translation
     key = caption_key(url)
     if key not in caption_cache:
         translation = bool(
             dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(url).query)).get("tlang"))
         if translation and last_translation is not None:
-            not_before = max(not_before, Deadline(last_translation, translation_wait()))
+            not_before = max(not_before, last_translation + translation_wait())
         wait_for(not_before)   # (only a translation is given a deadline)
         try:
             raw = fetch(with_query(url, fmt="json3")).decode("utf-8", errors="replace")
@@ -293,17 +283,13 @@ def with_query(url: str, **params: str) -> str:
 
 
 def wait_for(deadline: float) -> None:
-    """Until `deadline`, said with the gap YouTube sees (the one drawn, or
-    longer when it has passed) and the real wait, even when none is left
-    (the user, 15.12.2026: while it is watched whether translations come
-    after gaps this short; TRANSLATION_WAIT)."""
+    """Until `deadline`, said with the real wait; nothing when none is left,
+    since the time has passed while the video's data and comments came (the
+    user, 01.01.2027: from 15.12.2026 on also the gap YouTube sees, while it
+    was watched whether its length matters)."""
     real = max(0.0, deadline - time.monotonic())
-    gap = getattr(deadline, "gap", None)
-    if gap is not None:
-        gap = max(gap, time.monotonic() - (deadline - gap))
-        common.log(f"  Waiting {gap:.0f} s (real {real:.0f} s)...")
-    elif real:
-        common.log(f"  Waiting {real:.0f} s...")
+    if real >= 0.5:
+        common.log(f"  Waiting {real:.0f} s before asking YouTube...")
     if real:
         time.sleep(real)
 
