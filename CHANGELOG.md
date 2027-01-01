@@ -6,8 +6,14 @@ All notable changes to this project. Versions before 1.0: the third number for f
 
 ### Changed
 
+- **`--json add` only adds to a page that is there:** it keeps the `--page` and `--transcript` it was made with and gets those of the command, a `--page` parameter in place of the page's own, the versions after its own. Before, the page was made with the options of the command alone when something was added (`--json add --transcript dual:pl` left that transcript only, `--json add --video` none), and not at all when nothing was missing. It also asks again for what the page lacks, such as translations YouTube refused, so `yt2html "*" --json add` completes the copies of a folder. `add:kept` is now the same as `add` and takes options too; a first download is as before.
+- **`--json add:given` makes the page with the options of the command alone**, always, also when nothing is missing in the data.
+- **`--json add` makes the page again from the data, without asking YouTube, when nothing is missing but the page is not what was asked for**, was made before the data changed (`--json merge`) or lacks an SRT file of `--transcript srt`. Before, it stayed, with the command that makes it.
+- **`--json merge … --transcript` adds the versions to the page too**, instead of making it with them alone.
+- **`--json add --transcript ovr` downloads again every version the page was asked for**, not only `plain`.
+- **The hints of `--json show` are shorter**, since `--json add` keeps the page: they name only a version the page was not asked for.
 - **A comment whose replies YouTube did not send says on which day, when the page has replies that came before:** `1 reply · replies not received on 31.12.2026` (before: `1 reply · replies not received`, which read as a contradiction). Without earlier replies it stays `replies not received`.
-- **After a refused translation `--json add:kept` only says to try again later.** Before, it said that the page is made without the translation, though the page stayed as it was, and named `--json add`, which alone does not ask for what the pages ask for.
+- **After a refused translation `--json add` at a copy that is there only says to try again later.** Before, it said that the page is made without the translation, also when the page stayed as it was.
 - **`--json show` writes the numbers of comments as the page does:** `1 189 of 1 177` (before: `1189 of 1 177`).
 
 ### Fixed

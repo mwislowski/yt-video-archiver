@@ -188,7 +188,7 @@ def merge_own_translation(source: str, args: argparse.Namespace,
         folder = "" if args.output_dir == common.DEFAULT_OUTPUT_DIR else f' -o "{args.output_dir}"'
         options = render.read_page_options(page)
         common.log(f"  The page is unchanged; to show the translation: yt2html \"{data_path.name}\""
-                   f"{folder}{common.kept_page(options, f'dual:{language}', load=True)}")
+                   f"{folder}{common.kept_page(options, f'dual:{language}')}")
     return data_path
 
 
@@ -202,7 +202,8 @@ def merged_later(source: str, sources: list[str]) -> bool:
 
 def data_page_args(args: argparse.Namespace) -> argparse.Namespace:
     """The options of --json merge as those of --json use, for the page made
-    from the merged data when --transcript is given."""
+    from the merged data when --transcript is given: added to those of the
+    page that is there (page_grows, kept_args())."""
     use = argparse.Namespace(**vars(args))
     use.json, use.merge_json, use.load_page = "use", False, True
     return use

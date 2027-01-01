@@ -92,8 +92,8 @@ Four options say what to make, one for each kind of file next to the page:
 | The same, at most 720p at 30 frames per second, with the Polish dub as an extra track | `yt2html "URL" --video 720p30,audio:pl` |
 | List the qualities and tracks a download can take, without making a page | `yt2html "URL" --video formats` |
 | Also save the data the page is made from | `yt2html "URL" --json add` |
-| Add to saved data what is missing, e.g. a translation YouTube refused before | `yt2html VIDEO_ID --json add --transcript dual:pl` |
-| Add what the pages themselves ask for and their data lack, e.g. translations YouTube refused before | `yt2html "*" --json add:kept` |
+| Add a transcript to a page that is there, which keeps the rest | `yt2html VIDEO_ID --json add --transcript dual:pl` |
+| Add what the pages lack, e.g. translations YouTube refused before | `yt2html "*" --json add` |
 | Refresh the top of the pages (counts, title, description), as they were otherwise | `yt2html "*" --json refresh` |
 | Refresh the comments too, with the options of the command | `yt2html VIDEO_ID --json refresh:given --transcript` |
 | Make pages again as they were, offline, e.g. with a new version of yt2html | `yt2html "*" --json use` |
@@ -133,7 +133,7 @@ Options combine, e.g. `yt2html --index series.txt -o "D:\Videos" --page comments
 | `srt` | each version also as an SRT file next to the page, for a player such as VLC |
 | `toc` | with several versions, the titles of all of them under each *Transcript* heading, as links to them |
 
-Another language comes from your own translation (see *Saved data*), else YouTube's machine translation; the author's own subtitles in that language need their kind (`plain:pl.author`). **YouTube often refuses machine translations** (`HTTP 429`): the program waits 10 to 30 seconds before asking for each one (the wait is shown), and a translation refused even then is left out with a note (naming the subtitles of their own the video has in that language, if any); the page is made all the same. Add it later with `--json add` and the same `--transcript`, or translate the subtitles yourself and merge them. If YouTube shows the original language wrongly (it happens with automatically dubbed videos), set it: `--olang CODE`.
+Another language comes from your own translation (see *Saved data*), else YouTube's machine translation; the author's own subtitles in that language need their kind (`plain:pl.author`). **YouTube often refuses machine translations** (`HTTP 429`): the program waits 10 to 30 seconds before asking for each one (the wait is shown), and a translation refused even then is left out with a note (naming the subtitles of their own the video has in that language, if any); the page is made all the same. Add it later with `--json add`, or translate the subtitles yourself and merge them. If YouTube shows the original language wrongly (it happens with automatically dubbed videos), set it: `--olang CODE`.
 
 ### Downloading the video: `--video`
 
@@ -151,14 +151,14 @@ A file already next to the page is kept, also when renamed (it is found by the i
 
 ### Saved data: `--json`
 
-The data a page is made from can be saved next to it as `Title [id].info.json`. They let you make the page again later without YouTube (a newer look after an update), add what is missing, and refresh what changes. They keep no download addresses and no IP address. Each parameter says what happens to the data, and the page follows them: it is made again when the data change and left as it is when they do not.
+The data a page is made from can be saved next to it as `Title [id].info.json`. They let you make the page again later without YouTube (a newer look after an update), add what is missing, and refresh what changes. They keep no download addresses and no IP address. Each parameter says what happens to the data, and the page follows them: it is made again when the data change or it is not what you ask for.
 
 | Parameter | What happens to the data | Asks YouTube |
 |---|---|---|
-| `add` | added to: what the options ask for and they lack (for a new video, all of it: downloaded and saved with its page; nothing missing: nothing changes); `add:kept` adds what the page's own `--page` and `--transcript` ask for | for what is new or missing |
+| `add` | added to: what the page or the command asks for and they lack (for a new video, all of it: downloaded and saved with its page); the page keeps what it has and gets the `--page` and `--transcript` you give; `add:given` makes it with those of the command alone | for what is new or missing |
 | `use` | used as they are: the page made again from them alone, as it was made (a newer look after an update); `use:given` makes it with the `--page` and `--transcript` of the command (other versions, fewer comments) | no |
-| `refresh` | refreshed at the top: counts, title and description, the page otherwise as it was made; `refresh:given` does what `add` does with the options of the command and refreshes the comments too (new ones added, removed ones kept and marked) | yes |
-| `merge` | a translation or corrections of your own (an SRT file) merged into them; with `--transcript` also the page, as `use:given` makes it | no |
+| `refresh` | refreshed at the top: counts, title and description, the page otherwise as it was made; `refresh:given` does what `add:given` does and refreshes the comments too (new ones added, removed ones kept and marked) | yes |
+| `merge` | a translation or corrections of your own (an SRT file) merged into them; with `--transcript` also the page, which keeps what it has and gets the versions you give | no |
 | `show` | shown: what they hold and what they lack; nothing changes (`show:brief`: one line per video) | no |
 
 What you save is not lost by accident: a refresh keeps comments YouTube no longer shows, earlier titles, descriptions and chapters, and your own translations (only `--transcript ovr` replaces them with YouTube's, and says so). Only `--page ovr --json add` starts again from YouTube, and the console names what it replaces.
@@ -168,7 +168,7 @@ What you save is not lost by accident: a refresh keeps comments YouTube no longe
 1. `yt2html "URL" --json add --transcript srt` saves the data and the original's subtitles, e.g. `Title [id].en.auto-generated.srt`.
 2. Translate that file (by hand or with a tool), keeping its lines and times, and save it as `Title [id].pl.own.srt`.
 3. `yt2html --json merge "Title [id].pl.own.srt"` adds it to the data.
-4. `yt2html VIDEO_ID --json use:given --transcript plain,dual:pl` shows it on the page (or 3 and 4 at once: add `--transcript plain,dual:pl` to the merge).
+4. `yt2html VIDEO_ID --json add --transcript dual:pl` shows it on the page (or 3 and 4 at once: add `--transcript dual:pl` to the merge).
 
 Corrections of the original's text go the same way, as `Title [id].en.fixed.srt`.
 

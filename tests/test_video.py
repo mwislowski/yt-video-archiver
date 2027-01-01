@@ -705,11 +705,12 @@ def test_json_write_with_nothing_missing_leaves_page_and_files(tmp_path, youtube
     assert "not made from these saved data" not in out
     assert (data_path.stat().st_mtime_ns, html_path.stat().st_mtime_ns) == before
     assert len(youtube["downloads"]) == 2
-    # the data changed without the page: said, both left as they are
+    # the data changed without the page: it is made again from them, the files stay
     edited = data_path.read_text("utf-8").replace('"title": "', '"title": "Edited ', 1)
     data_path.write_text(edited, encoding="utf-8")
     assert cli.main([URL, "-o", str(tmp_path), "--video", "audio:pl", "--json", "add"]) == 0
-    assert "The page was not made from these saved data" in capsys.readouterr().out
+    assert "Edited " in html_path.read_text("utf-8") and len(youtube["downloads"]) == 2
+    assert data_path.read_text("utf-8") == edited
     # a track that is not there yet: downloaded, then the data and the page follow
     (tmp_path / (html_path.stem + ".pl.dubbed.m4a")).unlink()
     assert cli.main([URL, "-o", str(tmp_path), "--video", "audio:pl", "--json", "add"]) == 0
@@ -1666,16 +1667,16 @@ def test_a_video_run_with_formats_ends_the_reason(tmp_path, youtube):
 
 
 
-def test_add_kept_with_video_keeps_the_page_as_it_was_made(tmp_path, youtube, capsys):
-    """--json add:kept --video (the user, 31.12.2026): the files are added and
-    the page is made again with its own --page and --transcript, not with the
-    defaults of the command."""
+def test_add_with_video_keeps_the_page_as_it_was_made(tmp_path, youtube, capsys):
+    """--json add --video (the user, 31.12.2026 and 01.01.2027): the files are
+    added and the page is made again with its own --page and --transcript, not
+    with the defaults of the command."""
     assert cli.main([URL, "-o", str(tmp_path), "--json", "add", "--page", "theme:dark,cards:no",
                      "--transcript", "plain"]) == 0
     before = render.read_page_options(page(tmp_path))
     assert (before["page"], before["transcript"]) == ("cards:no,theme:dark", "plain")
     capsys.readouterr()
-    assert cli.main([URL, "-o", str(tmp_path), "--json", "add:kept", "--video"]) == 0
+    assert cli.main([URL, "-o", str(tmp_path), "--json", "add", "--video"]) == 0
     assert len(youtube["downloads"]) == 1
     now = render.read_page_options(page(tmp_path))
     assert (now["page"], now["transcript"]) == (before["page"], before["transcript"])

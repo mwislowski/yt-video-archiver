@@ -312,9 +312,9 @@ def test_the_hint_asks_for_youtube_s_translation_beside_an_own_one(capsys, tmp_p
 
 
 def test_the_hints_keep_the_page_as_it_is(capsys, tmp_path, saved, youtube):
-    """A page with its options (yt2html:options): the commands that ask again
-    make it again with its --transcript and --page, so it keeps its sections
-    (the user, 17.12.2026); the refused version is added once."""
+    """A page with its options (yt2html:options): --json add keeps its
+    --transcript and --page, so the commands that ask again name only what
+    it was not asked for (the user, 17.12.2026 and 01.01.2027)."""
     code, _ = run(capsys, ID, "-o", str(tmp_path), "--json", "use:given", "--page", "cards:no",
                   "--transcript", "plain,dual:pl,toc")
     assert code == 0
@@ -326,10 +326,8 @@ def test_the_hints_keep_the_page_as_it_is(capsys, tmp_path, saved, youtube):
     saved.write_text(json.dumps(data), encoding="utf-8")
     code, out = run(capsys, ID, "-o", str(tmp_path), "--json", "show")
     folder = f'-o "{tmp_path}"'
-    assert (f"(to try again: yt2html {ID} {folder} --json add --video audio:de "
-            f"--page cards:no --transcript plain,dual:pl,toc)") in out
-    hint = (f"yt2html {ID} {folder} --json add --page cards:no "
-            f"--transcript plain,dual:pl,toc,dual:fr")
+    assert f"(to try again: yt2html {ID} {folder} --json add --video audio:de)" in out
+    hint = f"yt2html {ID} {folder} --json add --transcript dual:fr"
     assert f"(to try again: {hint})" in out
     # the data changed since: the page again from them, as it is (--json use, 28.12.2026)
     assert (f'(to make the page from these data: yt2html "{saved.name}" {folder} '
@@ -338,23 +336,23 @@ def test_the_hints_keep_the_page_as_it_is(capsys, tmp_path, saved, youtube):
     code, _ = run(capsys, *shlex.split(hint)[1:])
     assert code == 0
     page = next(tmp_path.glob("*.html"))
-    assert render.read_page_options(page)["sections"] == "plain,dual:pl.translated,dual:fr.translated"
-    # a version the page asked for already: not twice
+    options = render.read_page_options(page)
+    assert (options["sections"], options["page"]) == (
+        "plain,dual:pl.translated,dual:fr.translated", "cards:no")
+    # a version the page was asked for already: --json add alone
     data = json.loads(saved.read_text(encoding="utf-8"))
     data[common.NOT_SAVED_KEY] = {"transcript pl": {"reason": "YouTube refused (HTTP 429)",
                                                     "date": "2026-12-17", "again": True}}
     saved.write_text(json.dumps(data), encoding="utf-8")
     code, out = run(capsys, ID, "-o", str(tmp_path), "--json", "show")
-    assert (f"(to try again: yt2html {ID} {folder} --json add --page cards:no "
-            f"--transcript plain,dual:pl,toc,dual:fr)") in out
+    assert f"(to try again: yt2html {ID} {folder} --json add)" in out
 
 
 def test_the_hints_for_a_page_without_a_transcript(tmp_path, info):
     options = {"schema": 1, "transcript": "", "sections": "", "page": "", "original": {}}
-    assert common.kept_page(options, "dual:fr") == " --transcript plain,dual:fr"
-    assert common.kept_page(options) == ""
-    assert common.kept_page(options, load=True) == " --json use:given"
-    assert common.kept_page(None, load=True) == " --json use:given --transcript"   # as before
+    assert common.kept_page(options, "dual:fr") == " --json use:given --transcript plain,dual:fr"
+    assert common.kept_page(options) == " --json use:given"
+    assert common.kept_page(None) == " --json use:given --transcript"
 
 
 def test_a_page_not_made_from_its_data(capsys, tmp_path, saved):
@@ -420,7 +418,7 @@ def test_the_levels_of_show():
 @pytest.mark.parametrize("value, message", [
     ("show:short", "'show:short': show takes brief, standard (the default) or full after the colon"),
     ("show:", "'show:': show takes brief"),
-    ("add:full", "'add:full': add takes given (the default) or kept after the colon"),
+    ("add:full", "'add:full': add takes kept (the default) or given after the colon"),
 ])
 def test_a_level_it_does_not_know(capsys, value, message):
     with pytest.raises(SystemExit):
@@ -802,5 +800,4 @@ def test_the_same_hint_once(tmp_path, monkeypatch):
     monkeypatch.setattr(render, "read_page_options",
                         lambda page: {"transcript": "plain,dual:de,dual:ru,toc", "page": ""})
     assert show.show_hints(info, tmp_path, tmp_path / "page.html") == [
-        f'to try again: yt2html {ID} -o "{tmp_path}" --json add --transcript '
-        f"plain,dual:de,dual:ru,toc"]
+        f'to try again: yt2html {ID} -o "{tmp_path}" --json add']

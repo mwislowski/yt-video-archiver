@@ -59,11 +59,7 @@ def test_a_refused_translation_is_added(capsys, saved, youtube):
     code, out = run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "add",
                     "--transcript", "dual:pl,dual:fr")
     assert code == 0 and youtube["extracted"] == 1
-    # the way to make it again has this command's options: --json use alone would
-    # leave the transcript out (the user, 30.12.2026)
     assert "Nothing missing in the saved data; the page stays as it is: " in out
-    assert (f'(to make it again with these options: yt2html TESTVIDEO01 -o "{saved.parent}" '
-            f"--json use:given --transcript dual:pl,dual:fr)") in out
 
 
 def test_refused_again(capsys, saved, youtube):
@@ -72,7 +68,7 @@ def test_refused_again(capsys, saved, youtube):
     code, out = run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "add",
                     "--transcript", "dual:pl")
     assert code == 0                    # decision C: the page counts as finished
-    assert "to add the translation later: --json add (keeps the comments)" in out
+    assert common.TRANSLATION_HINT in out
     data = json.loads(saved.read_text("utf-8"))
     assert data[common.NOT_SAVED_KEY]["transcript pl"]["date"] == "2026-11-05"
     assert common.UPDATES_KEY not in data                      # nothing added
@@ -118,7 +114,7 @@ def test_nothing_missing_asks_youtube_nothing(capsys, saved, youtube):
     # data and page: nothing missing, both stay as they are
     data, html = saved.stat().st_mtime_ns, page(saved.parent).stat().st_mtime_ns
     code, out = run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "add",
-                    "--transcript", "plain,timed", "--page", "theme:dark")
+                    "--transcript", "timed")
     assert code == 0 and youtube["extracted"] == 0
     assert "Nothing missing in the saved data; the page stays as it is: " in out
     assert "Saved page" not in out and "Downloading thumbnail" not in out
@@ -944,23 +940,6 @@ def test_the_page_keeps_the_mark_of_its_data(capsys, saved, youtube):
     code, out = run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "add",
                     "--transcript", "dual:pl")
     assert "Nothing missing" in out and "not made from these saved data" not in out
-    # the data changed without the page (an edit, --json merge): said, the page left as it is
-    data = json.loads(saved.read_text("utf-8"))
-    data["title"] = "Edited by hand"
-    saved.write_text(json.dumps(data), encoding="utf-8")
-    html = page(saved.parent).read_bytes()
-    code, out = run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "add",
-                    "--transcript", "dual:pl")
-    assert code == 0 and page(saved.parent).read_bytes() == html
-    assert ("The page was not made from these saved data (after --json merge, an interrupted "
-            "run or an edit of the file); --json use makes it again from them.") in out
-    # a page without the mark is not one made from them (the user, 07.12.2026: pages of
-    # 0.12.3 and before no longer count as made from them)
-    page(saved.parent).write_text(html.decode("utf-8").replace("yt2html:data", "yt2html:x"),
-                                  encoding="utf-8")
-    code, out = run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "add",
-                    "--transcript", "dual:pl")
-    assert "not made from these saved data" in out
 
 
 def test_a_page_without_saved_data_has_no_mark(capsys, saved, youtube, monkeypatch):
@@ -1166,19 +1145,3 @@ def test_an_html_file_that_is_not_a_page_is_not_read_as_data(capsys, saved, yout
     assert f"Skipped (an index, not a video's page): {folder / 'list.html'}" in captured.out
     assert "nothing to do: none of the files given is a video's" in captured.err
     assert youtube["extracted"] == 0
-
-
-def test_the_page_stays_with_the_way_to_make_it_again(capsys, saved, youtube):
-    """Nothing missing for the command: the page stays, and the command that
-    makes it with this one's options is given whole (the user, 30.12.2026)."""
-    assert run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "use:given")[0] == 0
-    code, out = run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "add",
-                    "--page", "cards:no,theme:dark", "--transcript", "plain,dual:fr,toc")
-    assert code == 0 and youtube["extracted"] == 0
-    assert "Nothing missing in the saved data; the page stays as it is: " in out
-    assert ("[TESTVIDEO01].html (to make it again with these options: "
-            f'yt2html TESTVIDEO01 -o "{saved.parent}" --json use:given --page cards:no,theme:dark '
-            "--transcript plain,dual:fr,toc)") in out
-    # without options: the command alone
-    code, out = run(capsys, "TESTVIDEO01", "-o", str(saved.parent), "--json", "add")
-    assert f'(to make it again with these options: yt2html TESTVIDEO01 -o "{saved.parent}" --json use:given)' in out

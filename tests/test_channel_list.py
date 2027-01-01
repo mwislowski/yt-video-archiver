@@ -299,7 +299,7 @@ def test_check_video_gives_the_day_and_the_title(monkeypatch):
 
 
 def test_more_videos_to_check_than_take(tmp_path, capsys, channel):
-    channel["entries"] = [entry(n, 2) for n in range(1, 5)]
+    channel["entries"] = [entry(n, 0) for n in range(1, 5)]
     code, out = run(capsys, "@somebody", str(tmp_path / "list.txt"), str(TODAY.year),
                     "--take", "3")
     assert code == 1 and channel["asked"] == []
@@ -314,7 +314,7 @@ def test_more_videos_to_check_than_take(tmp_path, capsys, channel):
 
 
 def test_the_default_take_for_a_period(tmp_path, capsys, channel):
-    channel["entries"] = [entry(n, 2) for n in range(1, 102)]
+    channel["entries"] = [entry(n, 0) for n in range(1, 102)]
     code, out = run(capsys, "@somebody", str(tmp_path / "list.txt"), str(TODAY.year))
     assert code == 1 and "That is more than --take 100 (the default) to check" in out
     channel["days"] = {e["id"]: TODAY for e in channel["entries"]}
@@ -364,7 +364,7 @@ def test_nothing_in_the_period(tmp_path, capsys, channel):
 
 
 def test_ctrl_c_and_failures_write_nothing(tmp_path, capsys, channel, monkeypatch):
-    channel["entries"] = [entry(1, 2)]
+    channel["entries"] = [entry(1, 0)]
     channel["days"] = {"CHANNELVI01": KeyboardInterrupt()}
 
     def interrupted(video_id, args):

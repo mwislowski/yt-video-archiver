@@ -115,7 +115,8 @@ def test_a_command_made_from_a_kept_page_still_asks_for_srt(capsys, tmp_path, da
     assert run(capsys, ID, "-o", str(tmp_path), "--json", "use")[0] == 0
     kept = options(tmp_path)["transcript"]
     assert kept == "plain,dual:pl,srt" and not list(tmp_path.glob("*.srt"))
-    assert common.kept_page(options(tmp_path), "dual:fr") == " --transcript plain,dual:pl,srt,dual:fr"
+    assert common.kept_page(options(tmp_path), "dual:fr") == (
+        " --json use:given --transcript plain,dual:pl,srt,dual:fr")
     # given in a command, they are written; the row names them
     assert run(capsys, ID, "-o", str(tmp_path), "--json", "use:given", "--transcript", kept)[0] == 0
     assert len(list(tmp_path.glob("*.srt"))) == 2

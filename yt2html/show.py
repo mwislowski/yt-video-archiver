@@ -292,29 +292,36 @@ def show_hints(info: dict, folder: Path = Path(common.DEFAULT_OUTPUT_DIR),
                page: Path | None = None) -> list[str]:
     """The commands that ask again for what is noted with `again`, for data
     in `folder` (review D1: with its -o, and an id starting with "-" as an
-    address), keeping the `page` next to them as it is (kept_page()). A
-    translation into a language of one's own translation is named
-    `.translated`: without a kind the version takes one's own
-    (source_keys()). Each command once: a page that shows both of two
-    refused translations gives the same one for each (the user, 30.12.2026)."""
+    address). --json add alone asks for what the `page` next to them was
+    asked for, and a version given is added to it; without a page the version
+    stands beside the original. A translation into a language of one's own
+    translation is named `.translated`: without a kind the version takes
+    one's own (source_keys()). Each command once: a page that asks for both
+    of two refused translations gives the same one for each (the user,
+    30.12.2026)."""
     hints = []
     video = common.command_source(info.get("id") or "") + common.folder_option(folder)
-    own = transcripts.own_of(info.get(common.TRANSCRIPT_KEY) or {})
+    transcript = info.get(common.TRANSCRIPT_KEY) or {}
+    own = transcripts.own_of(transcript)
     options = render.read_page_options(page)
+    asked = transcripts.source_keys(
+        [(version, token or None) for version, _, token in
+         (item.partition(":") for item in ((options or {}).get("transcript") or "").split(","))],
+        transcript.get("language"), set(own))
     for key, entry in sorted((info.get(common.NOT_SAVED_KEY) or {}).items()):
         kind, _, source = key.partition(" ")
         if entry.get("again") and source and kind == "transcript":
             version = (f"plain:{source}" if "." in source else
                        f"dual:{source}.translated" if source in own else f"dual:{source}")
             hints.append(f"to try again: yt2html {video} --json add"
-                         f"{common.kept_page(options, version)}")
+                         + ("" if source in asked else
+                            f" --transcript {'plain,' if options is None else ''}{version}"))
         elif entry.get("again") and kind == "audio":
-            hints.append(f"to try again: yt2html {video} --json add --video audio:{source}"
-                         + common.kept_page(options))
+            hints.append(f"to try again: yt2html {video} --json add --video audio:{source}")
         elif entry.get("again") and key == common.VIDEO_GAP:
             parameters = render.video_parameters(info)
             hints.append(f"to try again: yt2html {video} --json add --video"
-                         + (f" {parameters}" if parameters else "") + common.kept_page(options))
+                         + (f" {parameters}" if parameters else ""))
     return list(dict.fromkeys(hints))
 
 

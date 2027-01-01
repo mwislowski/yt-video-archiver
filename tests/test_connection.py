@@ -168,7 +168,7 @@ def test_another_failure_is_a_refusal_with_its_own_hint(capsys, saved, youtube, 
     assert code == 0
     assert ("No translation into 'pl': the download failed (HTTP Error 500: Internal Server "
             "Error).") in out
-    assert "or --page ovr. Try again later." in out and "(HTTP 429)" not in out
+    assert "  Try again later.\n" in out and "(HTTP 429)" not in out
 
 
 def test_429_keeps_its_hint(capsys, saved, youtube):

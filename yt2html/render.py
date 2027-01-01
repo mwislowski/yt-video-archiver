@@ -921,10 +921,10 @@ def data_mark(content: bytes) -> str:
     return hashlib.sha256(content).hexdigest()[:12]
 
 
-# --json add or --json show, when a page's yt2html:data is not that of its data
-PAGE_BEHIND_NOTE = ("  The page was not made from these saved data (after --json merge, an "
-                    "interrupted run or an edit of the file); --json use makes it again from "
-                    "them.")
+# --json add, when the page has no yt2html:data: it may be newer than the data
+# next to it, so it is not made again from them unasked (the user, 01.01.2027)
+PAGE_WITHOUT_DATA_NOTE = ("  The page was not made from these saved data (--page ovr without "
+                          "--json); --json use makes it again from them.")
 
 
 def page_shows(page: Path | None, data_path: Path, source: str | None = None) -> bool:
@@ -945,6 +945,20 @@ def made_from(page: Path, mark: str | None) -> bool:
     """Whether the page was made from the saved data with `mark` (its
     yt2html:data)."""
     return read_page_metadata(page).get("yt2html:data") == mark
+
+
+def behind(page: Path, mark: str | None) -> bool:
+    """Whether the page was made from saved data that have changed since
+    (--json merge, an interrupted run, an edit of the file)."""
+    return read_page_metadata(page).get("yt2html:data") not in (None, mark)
+
+
+def made_with(page: Path, spec: dict | None, versions: list | None) -> bool:
+    """Whether the page was made with these --page and --transcript
+    (page_options())."""
+    options = read_page_options(page) or {}
+    return ((options.get("page"), options.get("transcript"))
+            == (format_page_spec(spec), format_transcript_spec(versions or [])))
 
 
 def read_page_metadata(path: Path) -> dict[str, str]:

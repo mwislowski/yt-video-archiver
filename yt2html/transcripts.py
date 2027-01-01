@@ -843,9 +843,8 @@ def add_translations(ydl: yt_dlp.YoutubeDL, info: dict, transcript: dict, url: s
     """Translations of the transcript (its track at `url`) into `targets`,
     added to it; what does not come is noted in `gaps` with the reason and
     whether YouTube refused it (asked for again by --json add). `kept`
-    (--json add:kept): a refusal says only to try again later; the page as a
-    rule stays, and --json add alone would not ask for the page's versions
-    (the user, 31.12.2026)."""
+    (--json add): a refusal says only to try again later; the page as a rule
+    stays, and the same command asks again (the user, 31.12.2026)."""
     translations = transcript.setdefault("translations", {})
     for target in targets:
         try:
