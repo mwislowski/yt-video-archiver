@@ -1089,8 +1089,8 @@ def test_follow_goes_through_subtitles_of_their_own_in_the_browser(info, chromiu
 
 @pytest.mark.browser
 def test_shift_s_repeats_the_sentence_and_shift_d_goes_to_the_next(info, chromium, tmp_path):
-    """↺ and Shift+S: the start of the sentence being said, in its first half
-    second of listening the one before; ↻ and Shift+D: the next sentence."""
+    """↺ and Shift+S: the start of the sentence being said, in its first 0.7 s
+    of listening the one before; ↻ and Shift+D: the next sentence."""
     page = open_player(chromium, tmp_path, rendered(info, [("timed", None)]))
     spy(page, now=8, total=600)                         # 2 s into the sentence at 0:06
     page.click(".player [data-do=repeat]")

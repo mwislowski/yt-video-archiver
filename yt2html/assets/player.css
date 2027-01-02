@@ -37,8 +37,11 @@
 .player button{width:50px;padding:7px 0;border:0;border-radius:18px;background:var(--chip);
   color:var(--text);font:inherit;font-weight:600;cursor:pointer}
 .player button:hover{filter:var(--hover)}
-/* the sentence arrows are small glyphs: larger, the buttons keep their height */
-.player button[data-do=repeat],.player button[data-do=next]{font-size:19px}
+/* the symbols, drawn (player.py, SYMBOLS), as high as a line of text, so every
+   button of the row has its height; Play shows one of its two */
+.player button svg{display:block;width:24px;height:20px;margin:0 auto;fill:currentColor}
+.player button.main .pause,.player button.main.playing .play{display:none}
+.player button.main.playing .pause{display:block}
 .player button.main{width:108px;background:var(--accent);color:var(--on-accent)}
 .player .speed button{width:50px;padding:4px 0;font-size:12px}
 .player .speed button[aria-pressed=true]{background:var(--accent);color:var(--on-accent)}
@@ -71,6 +74,7 @@
 .player .now-playing .chapter:empty{display:none}
 /* Subtitles: the mode as small dots, hollow (sentence only) or filled (context lines) */
 .player .dots{display:inline-flex;gap:3px;margin-left:5px;vertical-align:1px}
+.player .dots:empty{display:none}   /* (off: the word in the middle) */
 .player .dots i{width:6px;height:6px;border-radius:50%;border:1.5px solid currentColor;
   box-sizing:border-box}
 .player .dots i.full{background:currentColor}

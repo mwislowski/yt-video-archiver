@@ -37,6 +37,11 @@ function playerCore(panel) {
       still = setTimeout(function () { frame.classList.add('still'); }, 2000);
     }
   }
+  // A click on the picture is Play (the user, 02.01.2027): at once, not after
+  // a wait for a second click; the two of a double click undo each other.
+  video.addEventListener('click', function () {
+    if (core.enabled('toggle', 'picture')) core.actions.toggle();
+  });
   video.addEventListener('dblclick', fullScreen);
   frame.addEventListener('mousemove', stillLater);
   document.addEventListener('fullscreenchange', stillLater);
@@ -85,8 +90,8 @@ function playerCore(panel) {
     keys: {' ': ['toggle'], 'ArrowLeft': ['back'], 'ArrowRight': ['forward'],
            'Shift+ArrowLeft': ['back', SHORT_STEP], 'Shift+ArrowRight': ['forward', SHORT_STEP],
            'Ctrl+ArrowLeft': ['start'], 'Ctrl+ArrowRight': ['end'], 'F': ['fullScreen']},
-    // whether an action may run now; `from`: 'key' or 'media' (a button that
-    // may not be used is disabled by its player)
+    // whether an action may run now; `from`: 'key', 'media' or 'picture' (a
+    // button that may not be used is disabled by its player)
     enabled: function (action, from) { return true; },
     // one of the browser's own controls (its picture-in-picture window, the
     // media keys) does an action
@@ -121,12 +126,13 @@ function playerCore(panel) {
     panel.querySelector('.total').textContent = clock(video.duration);
   });
   video.addEventListener('timeupdate', showTime);
-  video.addEventListener('play', function () {
-    toggle.textContent = '❚❚'; toggle.setAttribute('aria-label', 'Pause');
-  });
-  video.addEventListener('pause', function () {
-    toggle.textContent = '▶'; toggle.setAttribute('aria-label', 'Play');
-  });
+  // the play button shows and says what a press would do
+  function showToggle(playing) {
+    toggle.classList.toggle('playing', playing);
+    toggle.setAttribute('aria-label', playing ? 'Pause' : 'Play');
+  }
+  video.addEventListener('play', function () { showToggle(true); });
+  video.addEventListener('pause', function () { showToggle(false); });
   video.addEventListener('enterpictureinpicture', function () { body.classList.add('pip'); });
   video.addEventListener('leavepictureinpicture', function () { body.classList.remove('pip'); });
   core.media('seekbackward', 'back');

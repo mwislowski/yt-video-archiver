@@ -27,6 +27,11 @@ PLAYING = ("() => { const v = document.querySelector('video');"
 PAUSED = "() => document.querySelector('video').paused"
 READY = "() => document.querySelector('video').readyState >= 1"
 FOCUS = "document.activeElement.tagName"
+# what the play button says, and the symbol it shows of the two it has
+SAYS = ("word => document.querySelector('.player [data-do=toggle]')"
+        ".getAttribute('aria-label') === word")
+SYMBOL = """() => Array.from(document.querySelectorAll('.player [data-do=toggle] svg'))
+    .filter(e => getComputedStyle(e).display !== 'none').map(e => e.getAttribute('class')).join()"""
 FULL = "document.fullscreenElement && document.fullscreenElement.className"
 
 # the handlers a player gives the browser's media controls, kept to be called
@@ -109,8 +114,7 @@ def player(kind, chromium, tmp_path, info):
         page.wait_for_function(READY)
     page.evaluate("""() => { const v = document.querySelector('video');
         v.loop = true; v.pause(); v.currentTime = 0; document.activeElement.blur(); }""")
-    page.wait_for_function("() => document.querySelector('.player [data-do=toggle]')"
-                           ".textContent === '▶'")
+    page.wait_for_function(SAYS, arg="Play")
     yield page
     page.close()
 
@@ -121,22 +125,86 @@ def test_space_and_the_play_button_play_and_pause(player):
     """The button shows and says what a press would do; a click leaves the
     focus on no button, so the space key stays the video's."""
     toggle = player.locator(".player [data-do=toggle]")
-    words = lambda: (toggle.text_content(), toggle.get_attribute("aria-label"))
-    assert words() == ("▶", "Play") and player.evaluate(PAUSED)
+    assert player.evaluate(SYMBOL) == "play" and player.evaluate(PAUSED)
     player.keyboard.press(" ")
     player.wait_for_function(PLAYING)
-    player.wait_for_function("() => document.querySelector('.player [data-do=toggle]')"
-                             ".textContent === '❚❚'")
-    assert words() == ("❚❚", "Pause")
+    player.wait_for_function(SAYS, arg="Pause")
+    assert player.evaluate(SYMBOL) == "pause"
     toggle.click()
     player.wait_for_function(PAUSED)
-    player.wait_for_function("() => document.querySelector('.player [data-do=toggle]')"
-                             ".textContent === '▶'")
-    assert words() == ("▶", "Play") and player.evaluate(FOCUS) == "BODY"
+    player.wait_for_function(SAYS, arg="Play")
+    assert player.evaluate(SYMBOL) == "play" and player.evaluate(FOCUS) == "BODY"
     toggle.click()
     player.wait_for_function(PLAYING)
     player.keyboard.press(" ")
     player.wait_for_function(PAUSED)
+
+
+def test_a_click_on_the_picture_plays_and_pauses(player):
+    """A click anywhere on the picture (the user, 02.01.2027) does at once
+    what the play button does; the two clicks of a double click undo each
+    other, so full screen leaves the video playing or stopped as it was."""
+    picture = player.locator(".player video")
+    picture.click(position={"x": 30, "y": 30})
+    player.wait_for_function(PLAYING)
+    picture.click()
+    player.wait_for_function(PAUSED)
+    picture.dblclick()
+    player.wait_for_function(f"({FULL} || '').split(' ')[0] === 'screen'")
+    assert player.evaluate(PAUSED)
+    picture.click()                                   # on the full screen too
+    player.wait_for_function(PLAYING)
+    picture.dblclick()
+    player.wait_for_function(f"!({FULL})")
+    player.wait_for_function(PLAYING)
+
+
+# each symbol of the first row: its size, how far its middle is from the button's, its outline
+SYMBOLS = """() => Object.fromEntries(Array.from(document.querySelectorAll(
+    '.player .buttons:not(.speed):not(.follow) [data-do]')).flatMap(button => {
+  const svg = Array.from(button.querySelectorAll('svg'))
+    .find(e => getComputedStyle(e).display !== 'none');
+  if (!svg) return [];
+  const s = svg.querySelector('path').getBoundingClientRect(), b = button.getBoundingClientRect();
+  return [[button.dataset.do, [s.width, s.height, (s.left + s.right - b.left - b.right) / 2,
+                               (s.top + s.bottom - b.top - b.bottom) / 2,
+                               svg.querySelector('path').getAttribute('d')]]];
+}))"""
+
+
+def test_the_symbols_stand_in_the_middle_and_match_in_pairs(player, kind):
+    """The symbols are drawn, not characters of a font (the user, 02.01.2027:
+    the index's next file was larger than the previous one, the sentence
+    arrows stood low): each in the middle of its button, each pair alike."""
+    symbols = player.evaluate(SYMBOLS)
+    pairs = [("start", "end"), ("repeat", "next") if kind == "page" else ("previous", "next")]
+    assert set(symbols) == {"toggle"}.union(*pairs)
+    for width, height, aside, down, _ in symbols.values():
+        assert width >= 10 and height >= 12 and abs(aside) < 0.5 and abs(down) < 0.5
+    for one, other in pairs:
+        assert symbols[one][:2] == pytest.approx(symbols[other][:2], abs=0.1)
+        assert symbols[one][4] != symbols[other][4]   # (each points its own way)
+    heights = player.evaluate("""() => Array.from(document.querySelectorAll(
+        '.player .buttons:not(.speed):not(.follow) button')).map(b => b.offsetHeight)""")
+    assert set(heights) == {34}
+
+
+def test_subtitles_keeps_its_word_and_dots_in_the_middle(chromium, tmp_path, info):
+    """The word Subtitles with its dots, if any, stands in the middle of the
+    button in each of its modes."""
+    page = open_player(chromium, tmp_path, page_html(info))
+    aside = """() => {
+      const b = document.querySelector('.player [data-do=subtitles]'), word = new Range();
+      word.selectNodeContents(b.firstChild);
+      const r = [word, ...b.querySelectorAll('.dots i')].map(e => e.getBoundingClientRect());
+      const q = b.getBoundingClientRect();
+      return [r.length - 1, (r[0].left + r[r.length - 1].right - q.left - q.right) / 2];
+    }"""
+    for dots in (0, 1, 1, 2):
+        found, off = page.evaluate(aside)
+        assert found == dots and abs(off) < 0.5
+        page.click(".player [data-do=subtitles]")
+    page.close()
 
 
 LABELS = """() => ['back', 'forward'].map(d => {

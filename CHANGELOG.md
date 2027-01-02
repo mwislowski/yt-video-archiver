@@ -4,9 +4,22 @@ All notable changes to this project. Versions before 1.0: the third number for f
 
 ## [Unreleased]
 
+## [0.18.4] - 2027-01-02
+
+### Added
+
+- **A click on the picture plays and pauses** in both players, anywhere on it, also full screen. A double click is full screen as before, and the video goes on, or stays stopped, as it was.
+
 ### Changed
 
+- **The symbols on the players' buttons are drawn, no longer characters of a font,** so they stand in the middle of their buttons and look the same in every browser. The arrows of ↺ and ↻ point back and forward. The buttons keep their sizes and places.
+- **↺ goes to the previous sentence within the first 0.7 seconds of the current one** (it was half a second), counted in your time, whatever the speed.
 - **USAGE and `--help` say which comments `--json refresh --page comments:N` brings:** the pinned comment's thread first, then the newest threads, replies counted (before, "the newest N"). What the program does is unchanged.
+
+### Fixed
+
+- **The next file button of the index's player** had a larger symbol than the previous file button.
+- **↺ and ↻ stood low in their buttons,** and the word *Subtitles* a little to the left while it has no dots.
 
 ## [0.18.3] - 2027-01-01
 
@@ -840,7 +853,8 @@ First release.
 - Themes with `--theme`: `auto` (follows the device), `dark`, `light`.
 - `--save-json` and `--from-json` to keep the data and rebuild pages without downloading.
 
-[Unreleased]: https://github.com/mwislowski/yt-video-archiver/compare/v0.18.3...HEAD
+[Unreleased]: https://github.com/mwislowski/yt-video-archiver/compare/v0.18.4...HEAD
+[0.18.4]: https://github.com/mwislowski/yt-video-archiver/compare/v0.18.3...v0.18.4
 [0.18.3]: https://github.com/mwislowski/yt-video-archiver/compare/v0.18.2...v0.18.3
 [0.18.2]: https://github.com/mwislowski/yt-video-archiver/compare/v0.18.1...v0.18.2
 [0.18.1]: https://github.com/mwislowski/yt-video-archiver/compare/v0.18.0...v0.18.1

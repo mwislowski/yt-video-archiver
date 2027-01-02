@@ -441,8 +441,8 @@ def test_player_buttons_repeat_and_no_pop_out(info):
     row = html[html.index('<div class="buttons">'):html.index('<div class="buttons speed">')]
     assert re.findall(r'data-do="(\w+)"', row) == ["start", "back", "repeat", "toggle", "next",
                                                     "forward", "end"]
-    assert ">↺</button>" in row and "(Shift+S)" in row and 'aria-label="Repeat sentence"' in row
-    assert ">↻</button>" in row and "(Shift+D)" in row and 'aria-label="Next sentence"' in row
+    assert "(Shift+S)" in row and 'aria-label="Repeat sentence"' in row
+    assert "(Shift+D)" in row and 'aria-label="Next sentence"' in row
     assert 'data-do="pip"' not in html
 
 
@@ -457,18 +457,17 @@ def player_function(name):
 @pytest.mark.browser
 def test_repeat_goes_to_the_current_sentence_and_at_once_to_the_previous(chromium):
     """↺ (the user, 29.11.2026): the start of the current sentence; in its
-    first half second (of the listener's time, whatever the speed: the user,
-    29.12.2026) the previous one, so clicks in a row go back one by one;
+    first 0.7 s (of the listener's time, whatever the speed; the user,
+    02.01.2027) the previous one, so clicks in a row go back one by one;
     more than 20 s back or before the first sentence: 5 s back."""
     times = [10, 13, 17, 50]
     cases = [(15.5, 1, 13),     # in the middle of a sentence: its start
              (13.0, 1, 10),     # just after a jump to its start: the previous one
              (12.97, 1, 10),    # the jump landed a little early
-             (13.4, 1, 10),     # in its first half second
-             (13.5, 1, 13),     # half a second in: the current one again
-             (13.9, 1, 13),     # (until 29.12.2026 still the previous one)
-             (13.9, 2, 10),     # at 2x speed 0.9 s of the video is 0.45 s of listening
-             (13.3, 0.5, 13),   # at 0.5x 0.3 s of the video is 0.6 s
+             (13.6, 1, 10),     # in its first 0.7 s
+             (13.75, 1, 13),    # after them: the current one again
+             (14.3, 2, 10),     # at 2x speed 1.3 s of the video is 0.65 s of listening
+             (13.4, 0.5, 13),   # at 0.5x 0.4 s of the video is 0.8 s
              (10.4, 1, 10),     # the first sentence: its start, there is no previous
              (30.0, 1, 17),     # 13 s since the sentence began (a pause after it): its start
              (37.0, 1, 17),     # exactly 20 s since it began: still its start

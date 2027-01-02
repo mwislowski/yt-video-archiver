@@ -33,30 +33,60 @@ SEEK_ROW = ('<div class="seek"><span class="now">0:00</span>'
             '<input type="range" min="0" max="0" step="0.1" value="0" aria-label="Position">'
             '<span class="total">0:00</span></div>')
 
+# The symbols of the buttons, as the outline of each in a box of 24 × 20,
+# its middle in the middle of the box, whole pixels where it has straight
+# edges. Drawn, since a font's characters (|◀ ▶ ❚❚ ↺) stand at another height
+# and have another size in each of them (the user, 02.01.2027). Pairs are
+# mirror images; the arrows of ↺ and ↻ point the way the video goes.
+SYMBOLS = {
+    "play": "M7 4v12l10-6z",
+    "pause": "M6 4h4v12H6zM14 4h4v12h-4z",
+    "start": "M5 4h2v12H5zM19 4v12L9 10z",
+    "end": "M19 4h-2v12h2zM5 4v12l10-6z",
+    "previous file": "M1 4h2v12H1zM14 4v12l-9-6zM23 4v12l-9-6z",
+    "next file": "M23 4h-2v12h2zM10 4v12l9-6zM1 4v12l9-6z",
+    "sentence again": ("M5 12.6A7.1 7.1 0 1 0 13 4.6"
+                       "L13.4 1.3L7.1 4.9L12.2 10L12.7 6.7A4.9 4.9 0 1 1 7.1 12.3z"),
+    "next sentence": ("M19 12.6A7.1 7.1 0 1 1 11 4.6"
+                      "L10.6 1.3L16.9 4.9L11.8 10L11.3 6.7A4.9 4.9 0 1 0 16.9 12.3z"),
+}
+
+
+def symbol(name: str) -> str:
+    """One of SYMBOLS, in the button's colour (PLAYER_CSS); its class is for
+    Play, which has both of its symbols and shows one (PLAYER_CORE_JS)."""
+    kind = f' class="{name}"' if name in ("play", "pause") else ""
+    return f'<svg{kind} viewBox="0 0 24 20" aria-hidden="true"><path d="{SYMBOLS[name]}"/></svg>'
+
+
 # The buttons of the core's actions (PLAYER_CORE_JS): the action, the title
-# (with its key), the spoken name, the symbol. Buttons that show symbols or
-# codes have an aria-label: the name screen readers and voice control use,
-# invisible on the page.
+# (with its key), the spoken name, what it shows: one of SYMBOLS or a text.
+# Buttons that show symbols or codes have an aria-label: the name screen
+# readers and voice control use, invisible on the page.
 CORE_BUTTONS = {
-    "start": ("To the start (Ctrl+←)", "To the start", "|◀"),
+    "start": ("To the start (Ctrl+←)", "To the start", "start"),
     "back": ("10 s back (←)", "10 seconds back", "−10 s"),
-    "toggle": ("Play / pause (space)", "Play", "▶"),
+    "toggle": ("Play / pause (space)", "Play", "play"),
     "forward": ("10 s forward (→)", "10 seconds forward", "+10 s"),
-    "end": ("To the end (Ctrl+→)", "To the end", "▶|"),
+    "end": ("To the end (Ctrl+→)", "To the end", "end"),
 }
 
 
 def control_buttons(*buttons: str | tuple[str, str, str, str]) -> str:
     """The buttons of the first row, in the order given: a name is one of
-    CORE_BUTTONS, a tuple a player's own (action, title, spoken name,
-    symbol). Play ("toggle") is the main one, in the accent colour."""
+    CORE_BUTTONS, a tuple a player's own (action, title, spoken name, one of
+    SYMBOLS or a text). Play ("toggle") is the main one, in the accent colour,
+    with the symbol of Pause beside its own."""
     out = []
     for button in buttons:
-        do, title, label, text = ((button, *CORE_BUTTONS[button]) if isinstance(button, str)
-                                  else button)
+        do, title, label, shows = ((button, *CORE_BUTTONS[button]) if isinstance(button, str)
+                                   else button)
         main = ' class="main"' if do == "toggle" else ""
+        face = symbol(shows) if shows in SYMBOLS else common.esc(shows)
+        if do == "toggle":
+            face += symbol("pause")
         out.append(f'<button type="button" data-do="{do}"{main} title="{common.esc(title)}" '
-                   f'aria-label="{common.esc(label)}">{common.esc(text)}</button>')
+                   f'aria-label="{common.esc(label)}">{face}</button>')
     return "".join(out)
 
 
@@ -118,9 +148,9 @@ def render_page_player(video_names: list[str], video_files: list[str] | None = N
         + control_buttons(
             "start", "back",
             ("repeat", "Repeat sentence (Shift+S); twice quickly: previous",
-             "Repeat sentence", "↺"),
+             "Repeat sentence", "sentence again"),
             "toggle",
-            ("next", "Next sentence (Shift+D)", "Next sentence", "↻"),
+            ("next", "Next sentence (Shift+D)", "Next sentence", "next sentence"),
             "forward", "end")
         + '</div>'
         + speed_row()
@@ -184,9 +214,9 @@ def render_index_player() -> str:
         + SEEK_ROW
         + '<div class="buttons ix-controls">'
         + control_buttons(
-            ("previous", "Previous file (Shift+P)", "Previous file", "|◀◀"),
+            ("previous", "Previous file (Shift+P)", "Previous file", "previous file"),
             "start", "back", "toggle", "forward", "end",
-            ("next", "Next file (Shift+N)", "Next file", "▶▶|"))
+            ("next", "Next file (Shift+N)", "Next file", "next file"))
         + '<button type="button" data-do="autoplay" aria-pressed="false" '
         'title="Autoplay: play the next file when this one ends" aria-label="Autoplay">A</button>'
         '</div>'

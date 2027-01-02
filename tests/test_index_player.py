@@ -236,7 +236,7 @@ def test_after_a_failed_file_the_state_from_before_it(open_index, playing):
         button(page, "toggle").click()
     button(page, "next").click()
     page.wait_for_selector(".ix-failed:not([hidden])")
-    assert button(page, "toggle").text_content() == "▶"
+    assert button(page, "toggle").get_attribute("aria-label") == "Play"
     button(page, "next").click()
     wait_title(page, "b")
     if playing:
@@ -399,7 +399,7 @@ def test_without_autoplay_the_end_stops(open_index):
     thumb(page, 1).click()
     page.wait_for_function("() => document.querySelector('video').ended", timeout=10000)
     page.wait_for_timeout(300)
-    assert playing_title(page) == "a" and button(page, "toggle").text_content() == "▶"
+    assert playing_title(page) == "a" and button(page, "toggle").get_attribute("aria-label") == "Play"
 
 
 def test_autoplay_skips_failed_files_and_rows_without_a_file(open_index):
@@ -759,8 +759,10 @@ def test_full_screen_waits_for_the_first_play(open_index):
     page = open_index("# Series\na.webm\n", files=["a.webm"])
     full = "document.fullscreenElement && document.fullscreenElement.className"
     page.keyboard.press("F")
+    page.locator(".ix-player video").click()        # nor does a click on the empty picture
     page.wait_for_timeout(200)
-    assert page.evaluate(f"({full})") is None
+    assert page.evaluate(f"({full})") is None and page.evaluate(
+        "document.querySelector('video').paused")
     thumb(page, 1).click()
     page.wait_for_function(PLAYING)
     page.keyboard.press("F")                        # (the thumbnail keeps the focus)

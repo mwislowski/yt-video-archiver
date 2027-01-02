@@ -57,15 +57,15 @@
     return found;
   }
   // ↺ (the user, 29.11.2026): to the start of the current sentence; within
-  // its first half second (just after a jump, or a sentence that has only
-  // begun) to the previous one, so clicks in a row go back sentence by
-  // sentence. The half second is the listener's, whatever the speed `rate`
-  // (the user, 29.12.2026; until then a second of the video). A jump of more
-  // than 20 s (a long pause, music) or no sentence yet: 5 s back.
+  // its first 0.7 s (just after a jump, or a sentence that has only begun)
+  // to the previous one, so clicks in a row go back sentence by sentence.
+  // The 0.7 s is the listener's, whatever the speed `rate` (the user,
+  // 02.01.2027: a second was too long, half a second too short). A jump of
+  // more than 20 s (a long pause, music) or no sentence yet: 5 s back.
   function repeatTarget(times, t, rate) {
     var i = indexAt(times, t);
     if (i < 0) return t - 5;
-    var target = (t - times[i]) / (rate || 1) < 0.5 && i > 0 ? times[i - 1] : times[i];
+    var target = (t - times[i]) / (rate || 1) < 0.7 && i > 0 ? times[i - 1] : times[i];
     return t - target <= 20 ? target : t - 5;
   }
   // ↻ (the user, 29.12.2026): to the start of the sentence after the current

@@ -973,10 +973,9 @@ def test_the_player_is_shown_by_its_script(tmp_path):
 
 def test_the_player_panel():
     panel = player.render_index_player()
-    controls = re.findall(r'<button type="button" data-do="(\w+)"[^>]*>([^<]*)</button>', panel)
-    assert controls == [("previous", "|◀◀"), ("start", "|◀"), ("back", "−10 s"),
-                        ("toggle", "▶"), ("forward", "+10 s"), ("end", "▶|"),
-                        ("next", "▶▶|"), ("autoplay", "A")]
+    controls = re.findall(r'<button type="button" data-do="(\w+)"[^>]*>([^<]*)', panel)
+    assert controls == [("previous", ""), ("start", ""), ("back", "−10 s"), ("toggle", ""),
+                        ("forward", "+10 s"), ("end", ""), ("next", ""), ("autoplay", "A")]
     assert '<div class="buttons ix-controls">' in panel
     assert ('data-do="previous" title="Previous file (Shift+P)" aria-label="Previous file"'
             in panel)
