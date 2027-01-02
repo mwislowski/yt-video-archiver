@@ -4,6 +4,12 @@ All notable changes to this project. Versions before 1.0: the third number for f
 
 ## [Unreleased]
 
+## [0.18.5] - 2027-01-02
+
+### Changed
+
+- **The bar and the triangles of the players' symbols stand together** (to the start, to the end, the previous and next file), as such symbols usually do; 0.18.4 left a gap.
+
 ## [0.18.4] - 2027-01-02
 
 ### Added
@@ -853,7 +859,8 @@ First release.
 - Themes with `--theme`: `auto` (follows the device), `dark`, `light`.
 - `--save-json` and `--from-json` to keep the data and rebuild pages without downloading.
 
-[Unreleased]: https://github.com/mwislowski/yt-video-archiver/compare/v0.18.4...HEAD
+[Unreleased]: https://github.com/mwislowski/yt-video-archiver/compare/v0.18.5...HEAD
+[0.18.5]: https://github.com/mwislowski/yt-video-archiver/compare/v0.18.4...v0.18.5
 [0.18.4]: https://github.com/mwislowski/yt-video-archiver/compare/v0.18.3...v0.18.4
 [0.18.3]: https://github.com/mwislowski/yt-video-archiver/compare/v0.18.2...v0.18.3
 [0.18.2]: https://github.com/mwislowski/yt-video-archiver/compare/v0.18.1...v0.18.2

@@ -37,14 +37,15 @@ SEEK_ROW = ('<div class="seek"><span class="now">0:00</span>'
 # its middle in the middle of the box, whole pixels where it has straight
 # edges. Drawn, since a font's characters (|◀ ▶ ❚❚ ↺) stand at another height
 # and have another size in each of them (the user, 02.01.2027). Pairs are
-# mirror images; the arrows of ↺ and ↻ point the way the video goes.
+# mirror images; the arrows of ↺ and ↻ point the way the video goes; a tip
+# goes 1 px into the bar or the triangle it points at, so no gap shows.
 SYMBOLS = {
     "play": "M7 4v12l10-6z",
     "pause": "M6 4h4v12H6zM14 4h4v12h-4z",
-    "start": "M5 4h2v12H5zM19 4v12L9 10z",
-    "end": "M19 4h-2v12h2zM5 4v12l10-6z",
-    "previous file": "M1 4h2v12H1zM14 4v12l-9-6zM23 4v12l-9-6z",
-    "next file": "M23 4h-2v12h2zM10 4v12l9-6zM1 4v12l9-6z",
+    "start": "M6 4h2v12H6zM18 4v12L7 10z",
+    "end": "M18 4h-2v12h2zM6 4v12l11-6z",
+    "previous file": "M2 4h2v12H2zM13 4v12L3 10zM22 4v12l-10-6z",
+    "next file": "M22 4h-2v12h2zM11 4v12l10-6zM2 4v12l10-6z",
     "sentence again": ("M5 12.6A7.1 7.1 0 1 0 13 4.6"
                        "L13.4 1.3L7.1 4.9L12.2 10L12.7 6.7A4.9 4.9 0 1 1 7.1 12.3z"),
     "next sentence": ("M19 12.6A7.1 7.1 0 1 1 11 4.6"

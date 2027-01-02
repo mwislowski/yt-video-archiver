@@ -159,31 +159,39 @@ def test_a_click_on_the_picture_plays_and_pauses(player):
     player.wait_for_function(PLAYING)
 
 
-# each symbol of the first row: its size, how far its middle is from the button's, its outline
+# each symbol of the first row: its size, how far its middle is from the button's, its
+# outline, and whether it is one piece along its middle line
 SYMBOLS = """() => Object.fromEntries(Array.from(document.querySelectorAll(
     '.player .buttons:not(.speed):not(.follow) [data-do]')).flatMap(button => {
   const svg = Array.from(button.querySelectorAll('svg'))
     .find(e => getComputedStyle(e).display !== 'none');
   if (!svg) return [];
-  const s = svg.querySelector('path').getBoundingClientRect(), b = button.getBoundingClientRect();
+  const path = svg.querySelector('path'), box = path.getBBox();
+  const s = path.getBoundingClientRect(), b = button.getBoundingClientRect();
+  let whole = true;
+  for (let x = box.x + 0.25; x < box.x + box.width; x += 0.5)
+    whole = whole && path.isPointInFill(new DOMPoint(x, 10));
   return [[button.dataset.do, [s.width, s.height, (s.left + s.right - b.left - b.right) / 2,
                                (s.top + s.bottom - b.top - b.bottom) / 2,
-                               svg.querySelector('path').getAttribute('d')]]];
+                               path.getAttribute('d'), whole]]];
 }))"""
 
 
 def test_the_symbols_stand_in_the_middle_and_match_in_pairs(player, kind):
     """The symbols are drawn, not characters of a font (the user, 02.01.2027:
     the index's next file was larger than the previous one, the sentence
-    arrows stood low): each in the middle of its button, each pair alike."""
+    arrows stood low): each in the middle of its button, each pair alike, the
+    bar and the triangles of the start, the end and the files in one piece."""
     symbols = player.evaluate(SYMBOLS)
     pairs = [("start", "end"), ("repeat", "next") if kind == "page" else ("previous", "next")]
     assert set(symbols) == {"toggle"}.union(*pairs)
-    for width, height, aside, down, _ in symbols.values():
+    for width, height, aside, down, _, _ in symbols.values():
         assert width >= 10 and height >= 12 and abs(aside) < 0.5 and abs(down) < 0.5
     for one, other in pairs:
         assert symbols[one][:2] == pytest.approx(symbols[other][:2], abs=0.1)
         assert symbols[one][4] != symbols[other][4]   # (each points its own way)
+    for name in {"start", "end"} | (set() if kind == "page" else {"previous", "next"}):
+        assert symbols[name][5]
     heights = player.evaluate("""() => Array.from(document.querySelectorAll(
         '.player .buttons:not(.speed):not(.follow) button')).map(b => b.offsetHeight)""")
     assert set(heights) == {34}

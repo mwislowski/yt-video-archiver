@@ -4,4 +4,4 @@ The command is cli.main(); this file holds only the version.
 """
 
 # The program version; pyproject.toml reads it from here (single source).
-__version__ = "0.18.4"
+__version__ = "0.18.5"
